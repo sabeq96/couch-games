@@ -5,6 +5,7 @@ import type { ControllerLayout } from "@couch/games";
 import GamepadFrame from "./GamepadFrame.vue";
 import DpadLayout from "./layouts/DpadLayout.vue";
 import TiltLayout from "./layouts/TiltLayout.vue";
+import VersionTag from "./VersionTag.vue";
 import { isLeader, join, state } from "./session.ts";
 
 const layouts: Record<ControllerLayout, Component> = { tilt: TiltLayout, dpad: DpadLayout };
@@ -79,5 +80,6 @@ function submit() {
     <div v-if="state.toast" class="toast toast-top toast-center">
       <div class="alert alert-error text-xl">{{ state.toast }}</div>
     </div>
+    <VersionTag />
   </main>
 </template>

@@ -6,8 +6,8 @@ export default defineConfig({
   lint: {
     extends: [cloudflare],
     env: cloudflare.env,
-    // Vue compiler macros in <script setup>
-    globals: { defineProps: "readonly", defineEmits: "readonly" },
+    // Vue compiler macros in <script setup>; __APP_VERSION__ is injected by the apps' Vite define
+    globals: { defineProps: "readonly", defineEmits: "readonly", __APP_VERSION__: "readonly" },
     ignorePatterns: cloudflare.ignorePatterns,
     options: { typeCheck: true },
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],

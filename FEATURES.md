@@ -23,3 +23,4 @@
 - **Player colours.** As a player I want my own colour in the lobby and in every game so that I can spot myself at a glance; I keep it all evening and get it back if I rejoin.
 - **Pong power-ups.** As a player I want power-ups (speed, big paddle, small paddle for my opponent, multiball, shield) to appear on the court and go to whoever hit the ball last, with clear on-screen indicators, so that rallies swing and stay exciting.
 - **Pong neon look.** As a player I want glowing paddles in my colour, a ball and trail in the last hitter's colour, sparks on hits, a flash in the scorer's colour and both names under the score, so that the game is fun to watch.
+- **Version tag.** As a player or host I want a small version number in the bottom-right corner of the launcher and the gamepad so that I can check every screen runs the latest deploy and nothing is cached.

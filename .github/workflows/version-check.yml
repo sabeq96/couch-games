@@ -1,0 +1,23 @@
+name: Version bumped
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare package.json version with the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --depth=1 origin "$BASE_REF"
+          base=$(git show "origin/$BASE_REF:package.json" | jq -r .version)
+          head=$(jq -r .version package.json)
+          echo "base: $base, this PR: $head"
+          if [ "$base" = "$head" ]; then
+            echo "::error file=package.json::Bump the version in package.json (still $head)"
+            exit 1
+          fi

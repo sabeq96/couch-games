@@ -8,6 +8,7 @@ import { createSession } from "./session.ts";
 import GameScreen from "./screens/GameScreen.vue";
 import HomeScreen from "./screens/HomeScreen.vue";
 import SummaryScreen from "./screens/SummaryScreen.vue";
+import VersionTag from "./VersionTag.vue";
 
 const code = ref("");
 const toast = ref<string | null>(null);
@@ -65,5 +66,6 @@ onUnmounted(() => {
     <div v-if="toast" class="toast toast-top toast-center">
       <div class="alert alert-error text-xl">{{ toast }}</div>
     </div>
+    <VersionTag />
   </main>
 </template>

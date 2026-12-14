@@ -98,23 +98,29 @@ Naming of workspace packages (e.g. `@couch/net`, `@couch/games`) is left to the 
    host code) when the app loads and keeps it until the tab is closed. Phones stay connected across
    games; nobody rescans between rounds.
 1. **Launcher home:** list of registered games, plus the QR code, host code and connected players in a
-   corner so people can join early. Phones on Home show "Host is choosing a game…". User clicks Pong.
+   corner so people can join early. The leader picks a game with the D-pad + A on their phone (or
+   anyone clicks it with the mouse). Other phones show "Host is choosing a game…".
 2. **Lobby (launcher):** same room and code. Shows the QR code, the host code, the joined players in join order,
-   and the leader marked with a crown. Shows "waiting for leader to start" (or "need N more players" while
-   below `minPlayers`). The room itself has no player limit. When a game starts with more connected players than its
+   and the leader marked with a crown. Shows "Leader: press A to start" (or "need N more players" while
+   below `minPlayers`). B goes back to Home. The room itself has no player limit. When a game starts with more connected players than its
    `maxPlayers`, the first `maxPlayers` in join order play; the rest see "Waiting for the next game"
    (my call; doesn't arise with Pong in practice).
 3. **Phone joins:** scanning the QR opens `/couch-games/gamepad/?code=ABCD`, which pre-fills the code;
    otherwise the player types it. Player enters a name and taps Join. (On iOS this tap also asks for
    motion permission; see *Tilt* below.) Phone shows a waiting screen with the player list.
-4. **Leader = first phone to join.** Only the leader's phone shows a **Start** button, enabled once
-   `minPlayers` is reached. If the leader leaves, the next player in join order becomes leader.
-5. **Start:** leader taps Start → launcher starts the game → every phone switches to the layout the game
-   declares (`tilt` for Pong).
-6. **Game end:** the game emits the final scores → launcher shows the standard **summary screen**
-   (winner and scores) → phones return to the waiting screen. Leader's phone shows **Play again**
-   (back to the same game's lobby, ready to start) and the launcher shows **Back to games** (back to Home,
-   same room, phones stay connected).
+4. **Leader = first phone to join.** Outside a game the leader's phone shows the `dpad` layout
+   (D-pad + A/B) and works as the remote for the launcher. If the leader leaves, the next player in join
+   order becomes leader and their phone switches to the D-pad.
+5. **Start:** leader presses A in the lobby (once `minPlayers` is reached) → launcher starts the game →
+   every playing phone switches to the layout the game declares (`tilt` for Pong).
+6. **Quit (standard):** during any game the leader's phone shows a small **Quit** button in a corner,
+   with an "are you sure?" confirm. It is part of the gamepad's shared frame around every layout, so
+   layouts never implement it. The launcher also shows a Quit button (mouse). Quitting stops the game,
+   shows no summary, and returns to the game's lobby.
+7. **Game end:** the game emits the final scores → launcher shows the standard **summary screen**
+   (winner and scores) with two options, **Play again** (back to the same game's lobby) and
+   **Back to games** (Home; same room, phones stay connected). The leader chooses with the D-pad + A.
+   Other phones return to the waiting screen.
 
 ## Game contract
 
@@ -123,7 +129,7 @@ Games live in `packages/games`. Each game exports one definition; the registry i
 ```ts
 interface Player { id: string; name: string; index: number } // index = join order, 0-based
 
-type ControllerLayout = 'tilt'; // union grows as layouts are added
+type ControllerLayout = 'tilt' | 'dpad'; // union grows as layouts are added
 
 interface GameDefinition {
   id: string;
@@ -160,9 +166,14 @@ plain data only) is the agreed concept. A game never sees PeerJS, the lobby, or 
 - **Topology:** star. The launcher is the host; each phone opens one PeerJS data connection to it.
 - **Message protocol:** one TypeScript discriminated union per direction, JSON over the data connection.
   Suggested messages:
-  - phone → host: `join {name}`, `start`, `play-again`, `input {data}`
+  - phone → host: `join {name}`, `input {data}`, `quit` (leader only)
+  - Menu control uses the same `input` message with the `dpad` layout's data
+    (`{dpad: 'up'|'down'|'left'|'right'}` or `{button: 'a'|'b'}`). Outside a game the launcher
+    handles the leader's input; during a game input goes to the game. Input from non-leaders outside a
+    game is ignored.
   - host → phone: `welcome {playerId}`, `lobby {players, leaderId, gameId | null, canStart}` (`gameId` null while on Home),
-    `layout {layout}` (`'tilt'` during the game, `null` back in lobby), `ended {result}`, `error {message}`
+    `layout {layout}` (the game's layout during a game; `'dpad'` for the leader and `null`
+    (waiting screen) for everyone else outside a game), `ended {result}`, `error {message}`
 - **Input rate:** gamepad sends `input` at most ~30 times per second, only the latest value matters.
   Builder's call: a single connection is fine on a LAN; a second unreliable connection
   (`reliable: false`) for input is an optional refinement, not required.
@@ -185,7 +196,12 @@ helpers) is the builder's call. Keep it small.
 ## Gamepad layouts
 
 `apps/gamepad` holds one Vue component per `ControllerLayout`, chosen by the current `layout` message.
-Outside a game it shows the join form / waiting screen.
+With no layout it shows the join form / waiting screen. Every layout is rendered inside a shared
+**frame** that owns the standard parts: the player's name, and the leader-only **Quit** button
+(with confirm) during a game. Layouts only render their controls and emit input data.
+
+**D-pad layout (`dpad`):** a D-pad on the left, A and B buttons on the right, landscape-friendly.
+Each press sends one `input`. Used by the leader to drive the launcher, and available to future games.
 
 **Tilt layout:** full-screen panel saying "Tilt your phone to move", phone held in portrait, tilting
 left/right (`gamma`) maps to `tilt` in -1…1, with about ±30° = full range (clamped). Builder may add a
@@ -212,7 +228,10 @@ handler when the function exists. If denied, toast "Motion access is needed to p
 ## Launcher UI
 
 daisyUI components, Tailwind styling. Screens: Home (game list), Lobby, Game (full-screen container),
-Summary. Toasts for errors. Visual style is the builder's call; keep it clean and readable from across
+Summary. Toasts for errors. The launcher is meant to be driven from the leader's phone: every
+selectable item has a visible focus highlight moved by the D-pad, A confirms, B goes back. It is
+**also fully usable with a mouse** (click games, Start, Play again, Back to games, Quit). For testing
+without a phone, keyboard arrows / Enter / Esc mirror D-pad / A / B. Visual style is the builder's call; keep it clean and readable from across
 a room (large text in the lobby and summary).
 
 ## Deploy

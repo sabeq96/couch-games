@@ -1,7 +1,9 @@
 export type Side = "left" | "right";
 
 export const FIELD = { width: 800, height: 450 };
-export const PADDLE = { width: 12, height: 80, inset: 24, maxSpeed: 1200 }; // units/s
+// maxSpeed in units/s; smoothing is the time constant (s) of the paddle easing toward its target,
+// which filters tilt-sensor noise and the ~30/s input steps.
+export const PADDLE = { width: 12, height: 80, inset: 24, maxSpeed: 1200, smoothing: 0.06 };
 export const BALL = { size: 12 };
 export const WIN_SCORE = 3;
 export const SERVE_DELAY = 1; // s
@@ -67,9 +69,10 @@ export class PongMatch {
       return;
     }
 
+    const follow = 1 - Math.exp(-dt / PADDLE.smoothing);
     for (const side of ["left", "right"] as const) {
       const step = PADDLE.maxSpeed * dt;
-      const delta = this.target[side] - this.paddleY[side];
+      const delta = (this.target[side] - this.paddleY[side]) * follow;
       this.paddleY[side] += Math.max(-step, Math.min(step, delta));
     }
 

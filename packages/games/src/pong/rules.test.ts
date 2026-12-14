@@ -7,12 +7,37 @@ import {
   PADDLE,
   PongMatch,
   SERVE_DELAY,
+  WIN_SCORE,
   SPEED_UP_PER_SECOND,
   ballSpeed,
   tiltToPaddleY,
 } from "./rules.ts";
+import type { Ball } from "./rules.ts";
 
 const BALL_HALF = BALL.size / 2;
+
+function ball(b: { x: number; y: number; vx: number; vy: number } & Partial<Ball>): Ball {
+  return { hitter: null, boosted: false, ...b };
+}
+
+function served(): PongMatch {
+  const m = new PongMatch(() => 0.5);
+  m.update(SERVE_DELAY + 0.001);
+  return m;
+}
+
+const speedOf = (b: Ball) => Math.hypot(b.vx, b.vy);
+
+// Sends the ball into a paddle at the field's middle height and lets it bounce.
+function hit(m: PongMatch, side: "left" | "right"): void {
+  m.paddleY[side] = FIELD.height / 2;
+  const x =
+    side === "left"
+      ? PADDLE.inset + PADDLE.width + BALL_HALF + 1
+      : FIELD.width - PADDLE.inset - PADDLE.width - BALL_HALF - 1;
+  m.ball = ball({ x, y: FIELD.height / 2, vx: side === "left" ? -300 : 300, vy: 0 });
+  m.update(0.02);
+}
 
 describe("ballSpeed", () => {
   it("starts at base and grows with time", () => {
@@ -42,7 +67,7 @@ describe("PongMatch", () => {
   it("bounces off the top wall", () => {
     const m = new PongMatch();
     m.update(SERVE_DELAY);
-    m.ball = { x: 400, y: 5, vx: 0, vy: -300 };
+    m.ball = ball({ x: 400, y: 5, vx: 0, vy: -300 });
     m.update(0.05);
     expect(m.ball.vy).toBeGreaterThan(0);
   });
@@ -50,7 +75,7 @@ describe("PongMatch", () => {
     const m = new PongMatch();
     m.update(SERVE_DELAY);
     m.paddleY.left = 225;
-    m.ball = { x: PADDLE.inset + PADDLE.width + BALL_HALF + 1, y: 225, vx: -300, vy: 0 };
+    m.ball = ball({ x: PADDLE.inset + PADDLE.width + BALL_HALF + 1, y: 225, vx: -300, vy: 0 });
     m.update(0.02);
     expect(m.ball.vx).toBeGreaterThan(0);
   });
@@ -58,7 +83,7 @@ describe("PongMatch", () => {
     const m = new PongMatch();
     m.update(SERVE_DELAY + 0.001); // substep rounding: make sure the serve happened
     m.paddleY.left = 30; // out of the way
-    m.ball = { x: 2, y: 400, vx: -300, vy: 0 };
+    m.ball = ball({ x: 2, y: 400, vx: -300, vy: 0 });
     m.update(0.05);
     expect(m.score).toEqual({ left: 0, right: 1 });
     expect(m.ball).toMatchObject({ x: FIELD.width / 2, y: FIELD.height / 2 });
@@ -84,15 +109,21 @@ describe("PongMatch", () => {
       m.update(0.02);
     } // rally until the ball is at MAX_SPEED
     expect(Math.hypot(m.ball.vx, m.ball.vy)).toBeCloseTo(MAX_SPEED, 0);
-    m.ball = { x: 45, y: FIELD.height / 2, vx: -MAX_SPEED, vy: 0 };
+    m.ball = ball({ x: 45, y: FIELD.height / 2, vx: -MAX_SPEED, vy: 0 });
     m.paddleY.left = FIELD.height / 2;
     m.update(1 / 30);
     expect(m.ball.vx).toBeGreaterThan(0);
     expect(m.score.right).toBe(0);
   });
-  it("declares a winner at 3 and stops updating", () => {
+  it("is first to 5", () => {
     const m = new PongMatch();
-    m.score = { left: 3, right: 1 };
+    expect(WIN_SCORE).toBe(5);
+    m.score = { left: 4, right: 4 };
+    expect(m.winner).toBeNull();
+  });
+  it("declares a winner at 5 and stops updating", () => {
+    const m = new PongMatch();
+    m.score = { left: 5, right: 1 };
     expect(m.winner).toBe("left");
     const before = { ...m.ball };
     m.update(1);
@@ -113,5 +144,97 @@ describe("PongMatch", () => {
     const target = tiltToPaddleY(0.1);
     expect(m.paddleY.left).toBeGreaterThan(FIELD.height / 2);
     expect(m.paddleY.left).toBeLessThan(target - (target - FIELD.height / 2) / 2);
+  });
+});
+
+describe("ball ownership and events", () => {
+  it("paddle hit sets hitter and emits hit once", () => {
+    const m = served();
+    m.takeEvents();
+    hit(m, "left");
+    expect(m.ball.hitter).toBe("left");
+    expect(m.takeEvents()).toContainEqual(expect.objectContaining({ type: "hit", side: "left" }));
+    expect(m.takeEvents()).toEqual([]);
+  });
+  it("point emits event, resets ownership and keeps effects", () => {
+    const m = served();
+    m.effects.left = { big: 2 };
+    m.paddleY.left = 30;
+    m.ball = ball({ x: 2, y: 400, vx: -300, vy: 0, hitter: "left", boosted: true });
+    m.update(0.05);
+    expect(m.takeEvents()).toContainEqual({ type: "point", side: "right" });
+    expect(m.ball).toMatchObject({ hitter: null, boosted: false });
+    expect(m.effects.left.big).toBe(2);
+  });
+});
+
+describe("paddle-size and speed effects", () => {
+  it("big paddle is 1.6x and lasts 3 own hits", () => {
+    const m = served();
+    m.effects.left = { big: 3 };
+    expect(m.paddleHeight("left")).toBeCloseTo(128);
+    hit(m, "right");
+    expect(m.effects.left.big).toBe(3);
+    hit(m, "left");
+    hit(m, "left");
+    expect(m.effects.left.big).toBe(1);
+    hit(m, "left");
+    expect(m.effects.left.big).toBeUndefined();
+    expect(m.paddleHeight("left")).toBe(PADDLE.height);
+  });
+  it("small is applied to the opponent and counts their hits", () => {
+    const m = served();
+    m.effects.left = { small: 3 };
+    expect(m.paddleHeight("right")).toBeCloseTo(48);
+    expect(m.paddleHeight("left")).toBe(PADDLE.height);
+    hit(m, "left");
+    expect(m.effects.left.small).toBe(3);
+    hit(m, "right");
+    expect(m.effects.left.small).toBe(2);
+  });
+  it("small paddle misses a ball a normal paddle would reach", () => {
+    const m = served();
+    m.effects.left = { small: 3 };
+    m.paddleY.right = FIELD.height / 2;
+    m.ball = ball({
+      x: FIELD.width - PADDLE.inset - PADDLE.width - BALL_HALF - 1,
+      y: FIELD.height / 2 + 35,
+      vx: 300,
+      vy: 0,
+    });
+    m.update(0.02);
+    expect(m.ball.vx).toBeGreaterThan(0);
+  });
+  it("speed boosts the ball the owner hits until the next hit", () => {
+    const m = served();
+    m.effects.left = { speed: 3 };
+    hit(m, "left");
+    expect(m.effects.left.speed).toBe(2);
+    expect(m.ball.boosted).toBe(true);
+    expect(speedOf(m.ball)).toBeCloseTo(ballSpeed(0.04) * 1.5, -1);
+    hit(m, "right");
+    expect(m.ball.boosted).toBe(false);
+    expect(speedOf(m.ball)).toBeCloseTo(ballSpeed(0.06), -1);
+  });
+  it("boosted ball at 1.5x MAX_SPEED does not tunnel at 30 fps", () => {
+    const m = new PongMatch(() => 0);
+    m.update(SERVE_DELAY);
+    for (let i = 0; i < 1500; i++) {
+      m.paddleY.left = m.ball.y;
+      m.paddleY.right = m.ball.y;
+      m.update(0.02);
+    }
+    m.ball = ball({ x: 45, y: FIELD.height / 2, vx: -MAX_SPEED, vy: 0, boosted: true });
+    m.paddleY.left = FIELD.height / 2;
+    m.update(1 / 30);
+    expect(m.ball.vx).toBeGreaterThan(0);
+    expect(m.score.right).toBe(0);
+  });
+  it("big paddle stays inside the field", () => {
+    const m = new PongMatch();
+    m.effects.left = { big: 3 };
+    m.setTilt("left", -1);
+    m.update(1);
+    expect(m.paddleY.left).toBeCloseTo(64);
   });
 });

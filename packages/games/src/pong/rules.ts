@@ -1,11 +1,29 @@
+import type { Effects, PowerUpKind } from "./powerups.ts";
+import { POWERUP, spendHit } from "./powerups.ts";
+
 export type Side = "left" | "right";
+
+export interface Ball {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  hitter: Side | null; // side whose paddle last touched it; null after a serve
+  boosted: boolean; // left a paddle under the speed power-up
+}
+
+export type MatchEvent =
+  | { type: "hit"; side: Side; x: number; y: number }
+  | { type: "point"; side: Side }
+  | { type: "pickup"; side: Side; kind: PowerUpKind }
+  | { type: "shieldSave"; side: Side; x: number; y: number };
 
 export const FIELD = { width: 800, height: 450 };
 // maxSpeed in units/s; smoothing is the time constant (s) of the paddle easing toward its target,
 // which filters tilt-sensor noise and the ~30/s input steps.
 export const PADDLE = { width: 12, height: 80, inset: 24, maxSpeed: 1200, smoothing: 0.06 };
 export const BALL = { size: 12 };
-export const WIN_SCORE = 3;
+export const WIN_SCORE = 5;
 export const SERVE_DELAY = 1; // s
 export const BASE_SPEED = 300; // units/s
 export const SPEED_UP_PER_SECOND = 20; // units/s per s since serve
@@ -16,6 +34,15 @@ const MAX_BOUNCE_ANGLE = Math.PI / 4; // 45°
 const MAX_STEP = 1 / 120; // s; substep so a fast ball cannot skip a paddle
 const BALL_HALF = BALL.size / 2;
 const PADDLE_HALF = PADDLE.height / 2;
+const other = (side: Side): Side => (side === "left" ? "right" : "left");
+const centreBall = (): Ball => ({
+  x: FIELD.width / 2,
+  y: FIELD.height / 2,
+  vx: 0,
+  vy: 0,
+  hitter: null,
+  boosted: false,
+});
 
 export function ballSpeed(secondsSinceServe: number): number {
   return Math.min(BASE_SPEED + SPEED_UP_PER_SECOND * secondsSinceServe, MAX_SPEED);
@@ -30,13 +57,15 @@ export function tiltToPaddleY(tilt: number): number {
 
 export class PongMatch {
   score: Record<Side, number> = { left: 0, right: 0 };
-  ball = { x: FIELD.width / 2, y: FIELD.height / 2, vx: 0, vy: 0 };
+  ball: Ball = centreBall();
   paddleY: Record<Side, number> = { left: FIELD.height / 2, right: FIELD.height / 2 };
+  effects: Record<Side, Effects> = { left: {}, right: {} };
 
   private target: Record<Side, number> = { left: FIELD.height / 2, right: FIELD.height / 2 };
   private serveTimer = SERVE_DELAY;
   private sinceServe = 0;
 
+  private events: Array<MatchEvent> = [];
   private random: () => number;
 
   constructor(random: () => number = Math.random) {
@@ -45,6 +74,19 @@ export class PongMatch {
 
   setTilt(side: Side, tilt: number): void {
     this.target[side] = tiltToPaddleY(tilt);
+  }
+
+  paddleHeight(side: Side): number {
+    const big = this.effects[side].big !== undefined ? POWERUP.bigFactor : 1;
+    const small = this.effects[other(side)].small !== undefined ? POWERUP.smallFactor : 1;
+    return PADDLE.height * big * small;
+  }
+
+  // Returns the events since the last call and forgets them.
+  takeEvents(): Array<MatchEvent> {
+    const events = this.events;
+    this.events = [];
+    return events;
   }
 
   get winner(): Side | null {
@@ -74,6 +116,8 @@ export class PongMatch {
       const step = PADDLE.maxSpeed * dt;
       const delta = (this.target[side] - this.paddleY[side]) * follow;
       this.paddleY[side] += Math.max(-step, Math.min(step, delta));
+      const half = this.paddleHeight(side) / 2;
+      this.paddleY[side] = Math.max(half, Math.min(FIELD.height - half, this.paddleY[side]));
     }
 
     if (this.serveTimer > 0) {
@@ -87,7 +131,7 @@ export class PongMatch {
 
     this.sinceServe += dt;
     const b = this.ball;
-    const speed = ballSpeed(this.sinceServe);
+    const speed = ballSpeed(this.sinceServe) * (b.boosted ? POWERUP.speedFactor : 1);
     const len = Math.hypot(b.vx, b.vy);
     b.vx = (b.vx / len) * speed;
     b.vy = (b.vy / len) * speed;
@@ -133,20 +177,33 @@ export class PongMatch {
     const reached = side === "left" ? front <= inner : front >= inner;
     const notPast = side === "left" ? b.x + BALL_HALF >= outer : b.x - BALL_HALF <= outer;
     const offset = b.y - this.paddleY[side];
-    if (!reached || !notPast || Math.abs(offset) > PADDLE_HALF + BALL_HALF) {
+    const half = this.paddleHeight(side) / 2;
+    if (!reached || !notPast || Math.abs(offset) > half + BALL_HALF) {
       return;
     }
 
     const speed = Math.hypot(b.vx, b.vy);
-    const angle = Math.max(-1, Math.min(1, offset / PADDLE_HALF)) * MAX_BOUNCE_ANGLE;
+    const angle = Math.max(-1, Math.min(1, offset / half)) * MAX_BOUNCE_ANGLE;
     b.vx = dir * Math.cos(angle) * speed;
     b.vy = Math.sin(angle) * speed;
     b.x = inner + dir * BALL_HALF;
+    b.hitter = side;
+    this.events.push({ type: "hit", side, x: b.x, y: b.y });
+    this.countHit(b, side);
+  }
+
+  // A paddle hit uses up the hitter's own effects and the opponent's small paddle.
+  private countHit(b: Ball, side: Side): void {
+    b.boosted = spendHit(this.effects[side], "speed");
+    spendHit(this.effects[side], "big");
+    spendHit(this.effects[side], "shield");
+    spendHit(this.effects[other(side)], "small");
   }
 
   private point(side: Side): void {
     this.score[side]++;
-    this.ball = { x: FIELD.width / 2, y: FIELD.height / 2, vx: 0, vy: 0 };
+    this.events.push({ type: "point", side });
+    this.ball = centreBall();
     this.serveTimer = SERVE_DELAY;
   }
 }

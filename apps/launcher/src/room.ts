@@ -35,7 +35,11 @@ export class Room {
     }
     const player: RoomPlayer = { id: crypto.randomUUID(), name: name.trim(), connId, slot: null };
     const previous = this.lastSlot.get(key(name));
-    giveSlot(this, player, previous !== undefined && isFree(this.players, previous) ? previous : freeSlot(this.players));
+    giveSlot(
+      this,
+      player,
+      previous !== undefined && isFree(this.players, previous) ? previous : freeSlot(this.players),
+    );
     this.players.push(player);
     return { ok: true, player };
   }

@@ -37,7 +37,7 @@ JSON over the data connection, one discriminated union per direction.
 
 ## Games are pure
 
-A game takes plain-data input (`input(playerId, data)`) and emits plain-data results (`end(result)`). It renders into the container it is given and tears down in `stop()`. Rules (e.g. Pong scoring) are pure TypeScript modules with unit tests; Excalibur is a thin rendering layer over them.
+A game takes plain-data input (`input(playerId, data)`) and emits plain-data results (`end(result)`). It renders into the container it is given and tears down in `stop()`. Rules (e.g. Pong scoring) are pure TypeScript modules with unit tests; Excalibur is a thin rendering layer over them. Rules report what happened (hits, points, pickups) as plain events that the renderer drains each frame to drive effects.
 
 ## Screen flow
 

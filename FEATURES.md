@@ -16,8 +16,10 @@
 - **One room per evening.** As a player I want to stay connected across games so that nobody rescans between rounds.
 - **Overflow players wait.** As a player beyond a game's `maxPlayers` I want to see "Waiting for the next game" so that I know I'm not playing this round.
 - **Toast on connection errors.** As a player or host I want a toast when connecting fails so that I know to retry or check the network.
-- **Pong rules.** As a player I want Pong where the ball speeds up over time and resets after each point, with a short pause before each serve, and the first to 3 points wins.
+- **Pong rules.** As a player I want Pong where the ball speeds up over time and resets after each point, with a short pause before each serve, and the first to 5 points wins.
 - **Screen stays awake.** As a player I want my phone screen to stay on while I play so that the controller doesn't lock mid-game.
 - **Motion permission.** As an iPhone player I want to be asked for motion access when a tilt game starts, and see a toast if I deny it, so that I know why tilt isn't working.
 - **Leaving frees the slot.** As a player who leaves between games I want my slot freed (and leadership passed on if I was the leader) so that others can join or play.
 - **Player colours.** As a player I want my own colour in the lobby and in every game so that I can spot myself at a glance; I keep it all evening and get it back if I rejoin.
+- **Pong power-ups.** As a player I want power-ups (speed, big paddle, small paddle for my opponent, multiball, shield) to appear on the court and go to whoever hit the ball last, with clear on-screen indicators, so that rallies swing and stay exciting.
+- **Pong neon look.** As a player I want glowing paddles in my colour, a ball and trail in the last hitter's colour, sparks on hits, a flash in the scorer's colour and both names under the score, so that the game is fun to watch.

@@ -9,14 +9,26 @@ import {
   vec,
 } from "excalibur";
 import type { Engine } from "excalibur";
+import type { PowerUpKind } from "./powerups.ts";
+import { POWERUP } from "./powerups.ts";
 import type { Ball, MatchEvent, PongMatch, Side } from "./rules.ts";
-import { BALL, BASE_SPEED, FIELD, MAX_SPEED, PADDLE } from "./rules.ts";
+import { BALL, BASE_SPEED, FIELD, MAX_SPEED, PADDLE, SHIELD } from "./rules.ts";
 
 export const BACKGROUND = "#07070D";
 const WHITE = "#FFFFFF";
 const GLOW = 14; // blur radius around glowing shapes
 const TRAIL = { min: 10, max: 28 }; // trail length in frames at BASE_SPEED / MAX_SPEED
 const FLASH = { opacity: 0.35, duration: 0.4 }; // point tint, s
+const FADE = 2; // s an uncollected power-up takes to fade out at the end of its life
+// Power-ups are white with a symbol, so they never read as a player colour.
+export const POWER_COLOR = WHITE;
+export const KIND_STYLE: Record<PowerUpKind, { symbol: string; label: string }> = {
+  speed: { symbol: "»", label: "SPEED" },
+  big: { symbol: "▲", label: "BIG PADDLE" },
+  small: { symbol: "▼", label: "SMALL PADDLE" },
+  multiball: { symbol: "●●", label: "MULTIBALL" },
+  shield: { symbol: "▮", label: "SHIELD" },
+};
 export const Z = { background: 0, trail: 1, court: 2, actors: 3, sparks: 4, flash: 5, hud: 6 };
 
 type Draw = (ctx: CanvasRenderingContext2D) => void;
@@ -68,6 +80,40 @@ const ringSprite = (color: string) =>
       ctx.beginPath();
       ctx.arc(BALL.size / 2, BALL.size / 2, BALL.size / 2 - 1.5, 0, Math.PI * 2);
       ctx.stroke();
+    }),
+  );
+
+const auraSprite = (height: number) =>
+  cached(`aura:${height}`, () =>
+    glowSprite(PADDLE.width + 8, height + 8, POWER_COLOR, (ctx) => {
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, PADDLE.width + 6, height + 6);
+    }),
+  );
+const shieldSprite = (color: string) =>
+  cached(`shield:${color}`, () =>
+    glowSprite(SHIELD.width, SHIELD.height, color, (ctx) => {
+      ctx.globalAlpha = 0.6;
+      ctx.fillRect(0, 0, SHIELD.width, SHIELD.height);
+    }),
+  );
+
+// A dark disc with a white rim and the kind's symbol.
+export const powerUpSprite = (kind: PowerUpKind, radius = POWERUP.radius) =>
+  cached(`power:${kind}:${radius}`, () =>
+    glowSprite(radius * 2, radius * 2, POWER_COLOR, (ctx) => {
+      ctx.beginPath();
+      ctx.arc(radius, radius, radius - 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#14141F";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = POWER_COLOR;
+      ctx.font = `bold ${Math.round(radius)}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(KIND_STYLE[kind].symbol, radius, radius + 1);
     }),
   );
 
@@ -156,6 +202,17 @@ export function createPongRenderer(
     left: new Actor({ z: Z.actors }),
     right: new Actor({ z: Z.actors }),
   };
+  const auras: Record<Side, Actor> = {
+    left: new Actor({ z: Z.actors }),
+    right: new Actor({ z: Z.actors }),
+  };
+  const shields: Record<Side, Actor> = {
+    left: new Actor({ pos: vec(SHIELD.x.left, FIELD.height / 2), z: Z.court }),
+    right: new Actor({ pos: vec(SHIELD.x.right, FIELD.height / 2), z: Z.court }),
+  };
+  shields.left.graphics.use(shieldSprite(colors.left));
+  shields.right.graphics.use(shieldSprite(colors.right));
+  const power = new Actor({ z: Z.court });
   const ball = new Actor({ z: Z.actors });
   const bonus = new Actor({ z: Z.actors });
 
@@ -175,6 +232,11 @@ export function createPongRenderer(
     fx,
     paddles.left,
     paddles.right,
+    auras.left,
+    auras.right,
+    shields.left,
+    shields.right,
+    power,
     ball,
     bonus,
     flash,
@@ -209,6 +271,26 @@ export function createPongRenderer(
             : FIELD.width - PADDLE.inset - PADDLE.width / 2;
         paddles[side].pos.setTo(x, match.paddleY[side]);
         paddles[side].graphics.use(paddleSprite(match.paddleHeight(side), colors[side]));
+
+        // White outline while a power-up changes this paddle or its hits.
+        const own = match.effects[side];
+        const boosted =
+          own.big !== undefined ||
+          own.speed !== undefined ||
+          match.effects[side === "left" ? "right" : "left"].small !== undefined;
+        auras[side].graphics.isVisible = boosted;
+        auras[side].pos.setTo(x, match.paddleY[side]);
+        auras[side].graphics.use(auraSprite(match.paddleHeight(side)));
+        shields[side].graphics.isVisible = own.shield !== undefined;
+      }
+
+      const p = match.powerUp;
+      power.graphics.isVisible = p !== null;
+      if (p) {
+        power.pos.setTo(p.x, p.y);
+        power.graphics.use(powerUpSprite(p.kind));
+        power.scale.setTo(1 + 0.08 * Math.sin(p.age * 4), 1 + 0.08 * Math.sin(p.age * 4));
+        power.graphics.opacity = Math.min(1, (POWERUP.lifetime - p.age) / FADE);
       }
 
       ball.pos.setTo(match.ball.x, match.ball.y);

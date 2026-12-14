@@ -1,6 +1,7 @@
-import { Color, DisplayMode, Engine, Font, Label, TextAlign, vec } from "excalibur";
+import { Color, DisplayMode, Engine } from "excalibur";
 import { NO_COLOR } from "../colors.ts";
 import type { GameDefinition, GameInstance } from "../types.ts";
+import { createPongHud } from "./hud.ts";
 import { BACKGROUND, createPongRenderer } from "./render.ts";
 import type { Side } from "./rules.ts";
 import { FIELD, PongMatch } from "./rules.ts";
@@ -36,25 +37,23 @@ export const pong: GameDefinition = {
       sides[right.id] = "right";
     }
 
+    const players = {
+      left: { name: left?.name ?? "", color: left?.color ?? NO_COLOR },
+      right: { name: right?.name ?? "", color: right?.color ?? NO_COLOR },
+    };
     const renderer = createPongRenderer(engine, match, {
-      left: left?.color ?? NO_COLOR,
-      right: right?.color ?? NO_COLOR,
+      left: players.left.color,
+      right: players.right.color,
     });
-    const scoreLabel = new Label({
-      text: "0 : 0",
-      pos: vec(FIELD.width / 2, 70),
-      color: Color.White,
-      font: new Font({ size: 64, bold: true, textAlign: TextAlign.Center }),
-    });
-    scoreLabel.z = 6;
-    engine.add(scoreLabel);
+    const hud = createPongHud(engine, match, players);
 
     let endTimer: ReturnType<typeof setTimeout> | undefined;
     engine.on("preupdate", ({ elapsed }) => {
       const dt = Math.min(elapsed / 1000, MAX_DT);
       match.update(dt);
-      renderer.update(match.takeEvents(), dt);
-      scoreLabel.text = `${match.score.left} : ${match.score.right}`;
+      const events = match.takeEvents();
+      renderer.update(events, dt);
+      hud.update(events, dt);
 
       const winner = match.winner;
       if (winner && endTimer === undefined) {

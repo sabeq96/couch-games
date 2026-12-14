@@ -21,7 +21,6 @@ onUnmounted(() => {
 
 <template>
   <div class="flex flex-1 flex-col items-center justify-center gap-8 p-6">
-    <p class="text-3xl font-bold">Tilt your phone to move</p>
     <div class="relative h-10 w-full max-w-sm rounded-full bg-base-300">
       <div class="absolute inset-y-0 left-1/2 w-0.5 bg-base-content/30"></div>
       <div

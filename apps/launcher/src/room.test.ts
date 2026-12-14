@@ -30,7 +30,7 @@ describe("Room", () => {
     expect(room.players[0]?.connId).toBe("c1");
   });
 
-  test("lobby disconnect removes player and leader moves on", () => {
+  test("disconnect between games removes player and leader moves on", () => {
     const room = new Room();
     joined(room, "A", "B");
     room.disconnect("cA");

@@ -7,7 +7,6 @@ import { keyboardToDpad } from "./keyboard.ts";
 import { createSession } from "./session.ts";
 import GameScreen from "./screens/GameScreen.vue";
 import HomeScreen from "./screens/HomeScreen.vue";
-import LobbyScreen from "./screens/LobbyScreen.vue";
 import SummaryScreen from "./screens/SummaryScreen.vue";
 
 const code = ref("");
@@ -61,7 +60,6 @@ onUnmounted(() => {
 <template>
   <main class="min-h-screen bg-base-200 text-base-content">
     <HomeScreen v-if="session.state.screen === 'home'" :session="session" :code="code" />
-    <LobbyScreen v-else-if="session.state.screen === 'lobby'" :session="session" :code="code" />
     <GameScreen v-else-if="session.state.screen === 'game'" :session="session" />
     <SummaryScreen v-else :session="session" />
     <div v-if="toast" class="toast toast-top toast-center">

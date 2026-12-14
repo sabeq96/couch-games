@@ -7,7 +7,7 @@ const props = defineProps<{
   code: string;
   players: Array<RoomPlayer>;
   leader: RoomPlayer | null;
-  large?: boolean;
+  seats?: number; // players past this many sit out the highlighted game
 }>();
 
 const qr = ref("");
@@ -26,30 +26,33 @@ watchEffect(async () => {
 </script>
 
 <template>
-  <div class="flex flex-col items-center gap-4">
+  <div class="flex min-h-0 flex-1 flex-col items-center gap-4">
     <img
       v-if="qr"
       :src="qr"
       alt="Scan to join"
-      class="rounded-box bg-white p-2"
-      :class="large ? 'w-80' : 'w-56'"
+      class="aspect-square w-[min(20rem,35vh)] shrink-0 rounded-box bg-white p-2"
     />
-    <p class="text-lg opacity-70">Scan, or open the gamepad and enter</p>
-    <p class="font-mono font-bold tracking-widest" :class="large ? 'text-8xl' : 'text-6xl'">
+    <p class="font-mono text-8xl font-bold tracking-widest">
       {{ code || "----" }}
     </p>
-    <ul class="mt-2 w-full space-y-2">
+    <!-- Players wrap into rows and the list scrolls last, so the screen never grows past its height. -->
+    <ul
+      class="mt-2 flex min-h-0 w-full flex-wrap content-start justify-center gap-2 overflow-y-auto"
+    >
       <li
-        v-for="player in players"
+        v-for="(player, index) in players"
         :key="player.id"
         class="flex items-center gap-2 rounded-box bg-base-300 px-4 py-2 text-2xl"
-        :class="{ 'opacity-40': player.connId === null }"
+        :class="{ 'opacity-40': player.connId === null || (seats !== undefined && index >= seats) }"
       >
         <span v-if="player === leader" title="Leader">👑</span>
         <span>{{ player.name }}</span>
         <span v-if="player.connId === null" class="text-base">(disconnected)</span>
       </li>
-      <li v-if="players.length === 0" class="text-center text-xl opacity-60">No players yet</li>
+      <li v-if="players.length === 0" class="w-full text-center text-xl opacity-60">
+        No players yet
+      </li>
     </ul>
   </div>
 </template>

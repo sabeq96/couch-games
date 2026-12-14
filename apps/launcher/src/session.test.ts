@@ -27,22 +27,24 @@ function setup(maxPlayers = 2) {
     session.handleMessage(connId, { type: "input", data: { button } });
   const toGame = () => {
     press("c1", "a");
-    press("c1", "a");
     session.attachGame(instance);
   };
   return { sent, session, input, stop, join, last, press, toGame };
 }
 
 describe("session", () => {
-  test("join sends welcome then lobby; layouts dpad for leader, null for others", () => {
-    const { sent, join, last } = setup();
+  test("join sends welcome then room; layouts dpad for leader, null for others", () => {
+    const { sent, session, join, last } = setup();
     join("c1", "A");
     join("c2", "B");
     const first = sent.filter((s) => s.connId === "c1").map((s) => s.msg.type);
-    expect(first.slice(0, 2)).toEqual(["welcome", "lobby"]);
+    expect(first.slice(0, 2)).toEqual(["welcome", "room"]);
     expect(last("c1", "layout")).toEqual({ type: "layout", layout: "dpad" });
     expect(last("c2", "layout")).toEqual({ type: "layout", layout: null });
-    expect(last("c1", "lobby")).toMatchObject({ gameId: null, inGame: false, canStart: false });
+    expect(last("c1", "room")).toMatchObject({
+      leaderId: session.room.leader?.id,
+      inGame: false,
+    });
   });
 
   test("refused join sends error", () => {
@@ -63,14 +65,6 @@ describe("session", () => {
     expect(session.state.screen).toBe("home");
   });
 
-  test("leader A on home selects game", () => {
-    const { session, join, press } = setup();
-    join("c1", "A");
-    press("c1", "a");
-    expect(session.state.screen).toBe("lobby");
-    expect(session.state.gameId).toBe("g");
-  });
-
   test("non-leader and malformed input ignored on home", () => {
     const { session, join, press } = setup();
     join("c1", "A");
@@ -83,16 +77,17 @@ describe("session", () => {
     expect(session.state.screen).toBe("home");
   });
 
-  test("lobby start needs minPlayers", () => {
+  test("leader A on home starts the focused game once minPlayers joined", () => {
     const { session, join, press, last } = setup();
     join("c1", "A");
+    expect(session.canStart("g")).toBe(false);
     press("c1", "a");
-    press("c1", "a");
-    expect(session.state.screen).toBe("lobby");
+    expect(session.state.screen).toBe("home");
     join("c2", "B");
-    expect(last("c1", "lobby")).toMatchObject({ canStart: true });
+    expect(session.canStart("g")).toBe(true);
     press("c1", "a");
     expect(session.state.screen).toBe("game");
+    expect(session.state.gameId).toBe("g");
     expect(last("c1", "layout")).toEqual({ type: "layout", layout: "tilt" });
     expect(last("c2", "layout")).toEqual({ type: "layout", layout: "tilt" });
     expect(session.playing.map((p) => p.index)).toEqual([0, 1]);
@@ -118,7 +113,7 @@ describe("session", () => {
     expect(input).toHaveBeenCalledWith(session.room.players[1]?.id, { tilt: 0.5 });
   });
 
-  test("quit from non-leader ignored; from leader stops and returns to lobby, playing reset", () => {
+  test("quit from non-leader ignored; from leader stops and returns home, playing reset", () => {
     const { session, join, toGame, stop } = setup();
     join("c1", "A");
     join("c2", "B");
@@ -127,7 +122,7 @@ describe("session", () => {
     expect(session.state.screen).toBe("game");
     session.handleMessage("c1", { type: "quit" });
     expect(stop).toHaveBeenCalled();
-    expect(session.state.screen).toBe("lobby");
+    expect(session.state.screen).toBe("home");
     expect(session.playing).toEqual([]);
   });
 
@@ -171,34 +166,34 @@ describe("session", () => {
     toGame();
     session.quit();
     session.finish({ scores: [] });
-    expect(session.state.screen).toBe("lobby");
+    expect(session.state.screen).toBe("home");
     expect(session.state.result).toBeNull();
   });
 
-  test("summary: right then A goes home; A at focus 0 goes to lobby", () => {
+  test("summary: A plays the same game again, B goes home", () => {
     const { session, join, toGame, press } = setup();
     join("c1", "A");
     join("c2", "B");
     toGame();
     session.finish({ scores: [] });
     press("c1", "a");
-    expect(session.state.screen).toBe("lobby");
-    session.start();
+    expect(session.state.screen).toBe("game");
+    expect(session.state.gameId).toBe("g");
     session.attachGame({ input: vi.fn(), stop: vi.fn() });
     session.finish({ scores: [] });
-    session.handleMessage("c1", { type: "input", data: { dpad: "right" } });
-    expect(session.state.focus).toBe(1);
-    press("c1", "a");
+    press("c1", "b");
     expect(session.state.screen).toBe("home");
   });
 
-  test("B in lobby goes home, gameId null in broadcast", () => {
-    const { session, join, press, last } = setup();
+  test("play again does nothing when too few players are left", () => {
+    const { session, join, toGame, press } = setup();
     join("c1", "A");
+    join("c2", "B");
+    toGame();
+    session.handleDisconnect("c2");
+    session.finish({ scores: [] });
     press("c1", "a");
-    press("c1", "b");
-    expect(session.state.screen).toBe("home");
-    expect(last("c1", "lobby")).toMatchObject({ gameId: null });
+    expect(session.state.screen).toBe("summary");
   });
 
   test("home focus moves and clamps", () => {
@@ -240,7 +235,7 @@ describe("session", () => {
     const count = computed(() => session.room.players.length);
     const leaderName = computed(() => session.room.leader?.name);
     const playingCount = computed(() => session.playing.length);
-    const canStart = computed(() => session.canStart());
+    const canStart = computed(() => session.canStart("g"));
     expect(count.value).toBe(0);
     join("c1", "A");
     expect(count.value).toBe(1);

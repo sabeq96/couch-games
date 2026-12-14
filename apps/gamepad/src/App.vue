@@ -14,7 +14,7 @@ const code = ref(
 );
 const name = ref(state.name);
 // A leader who is not playing still needs the frame for Quit.
-const showQuit = computed(() => isLeader.value && state.lobby?.inGame === true);
+const showQuit = computed(() => isLeader.value && state.room?.inGame === true);
 
 function submit() {
   const trimmed = name.value.trim();
@@ -62,7 +62,7 @@ function submit() {
       <h1 v-if="!showQuit" class="text-3xl font-bold">{{ state.name }}</h1>
       <ul class="text-2xl">
         <li
-          v-for="p in state.lobby?.players ?? []"
+          v-for="p in state.room?.players ?? []"
           :key="p.id"
           :class="{ 'opacity-40': !p.connected }"
         >
@@ -70,24 +70,11 @@ function submit() {
         </li>
       </ul>
       <p class="mt-auto mb-auto text-3xl">
-        {{
-          state.lobby?.inGame
-            ? "Waiting for the next game"
-            : state.lobby?.gameId === null
-              ? "Host is choosing a game…"
-              : "Waiting for the leader…"
-        }}
+        {{ state.room?.inGame ? "Waiting for the next game" : "Waiting for the leader…" }}
       </p>
     </component>
     <GamepadFrame v-else>
-      <component
-        :is="layouts[state.layout]"
-        :hint="
-          isLeader && !state.lobby?.inGame
-            ? 'You\'re the leader — you control the screen'
-            : undefined
-        "
-      />
+      <component :is="layouts[state.layout]" />
     </GamepadFrame>
     <div v-if="state.toast" class="toast toast-top toast-center">
       <div class="alert alert-error text-xl">{{ state.toast }}</div>

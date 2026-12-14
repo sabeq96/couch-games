@@ -7,14 +7,14 @@ export const state = reactive<{
   status: "join" | "connecting" | "joined";
   playerId: string | null;
   name: string;
-  lobby: Extract<HostMessage, { type: "lobby" }> | null;
+  room: Extract<HostMessage, { type: "room" }> | null;
   layout: ControllerLayout | null;
   toast: string | null;
 }>({
   status: "join",
   playerId: null,
   name: localStorage.getItem("couch-name") ?? "",
-  lobby: null,
+  room: null,
   layout: null,
   toast: null,
 });
@@ -32,7 +32,7 @@ function backToJoin(message: string) {
   link?.close();
   link = undefined;
   state.status = "join";
-  state.lobby = null;
+  state.room = null;
   state.layout = null;
   showToast(message);
 }
@@ -40,8 +40,8 @@ function backToJoin(message: string) {
 function handle(msg: HostMessage) {
   if (msg.type === "welcome") {
     state.playerId = msg.playerId;
-  } else if (msg.type === "lobby") {
-    state.lobby = msg;
+  } else if (msg.type === "room") {
+    state.room = msg;
   } else if (msg.type === "layout") {
     state.layout = msg.layout === "tilt" || msg.layout === "dpad" ? msg.layout : null;
   } else {
@@ -79,7 +79,7 @@ export async function join(code: string, name: string): Promise<void> {
     joined.onClose(() => {
       link = undefined;
       state.status = "join";
-      state.lobby = null;
+      state.room = null;
       state.layout = null;
       showToast("Disconnected — join again with the same name");
     });
@@ -101,5 +101,5 @@ export function quit(): void {
 }
 
 export const isLeader = computed(
-  () => state.playerId !== null && state.lobby?.leaderId === state.playerId,
+  () => state.playerId !== null && state.room?.leaderId === state.playerId,
 );

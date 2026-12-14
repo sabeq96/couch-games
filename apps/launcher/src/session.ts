@@ -3,14 +3,14 @@ import type { DpadInput, GameDefinition, GameInstance, GameResult, Player } from
 import type { Host, PhoneMessage } from "@couch/net";
 import { Room } from "./room.ts";
 
-export type Screen = "home" | "lobby" | "game" | "summary";
+export type Screen = "home" | "game" | "summary";
 export type HostLike = Pick<Host, "send">;
 
 export interface Session {
   state: {
     screen: Screen;
-    focus: number;
-    gameId: string | null;
+    focus: number; // index of the highlighted game on Home
+    gameId: string | null; // game being played, or last played
     result: GameResult | null;
     resultNames: Record<string, string>; // captured at finish: players may disconnect afterwards
     toast: string | null;
@@ -20,14 +20,13 @@ export interface Session {
   handleMessage(connId: string, msg: PhoneMessage): void;
   handleDisconnect(connId: string): void;
   menu(input: DpadInput): void;
-  selectGame(id: string): void;
-  start(): void;
+  start(gameId: string): void;
   attachGame(instance: GameInstance): void;
   finish(result: GameResult): void;
   quit(): void;
   playAgain(): void;
   backToGames(): void;
-  canStart(): boolean;
+  canStart(gameId: string): boolean;
 }
 
 const DPADS = new Set(["up", "down", "left", "right"]);
@@ -60,19 +59,16 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
 
   function go(screen: Screen) {
     state.screen = screen;
-    state.focus = 0;
   }
 
   function broadcast() {
     const leader = room.leader;
     const game = currentGame();
-    const lobby = {
-      type: "lobby" as const,
+    const roomMsg = {
+      type: "room" as const,
       players: room.players.map((p) => ({ id: p.id, name: p.name, connected: p.connId !== null })),
       leaderId: leader?.id ?? null,
-      gameId: state.gameId,
       inGame: room.inGame,
-      canStart: session.canStart(),
     };
     for (const p of room.players) {
       if (p.connId === null) {
@@ -84,7 +80,7 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
       } else {
         layout = p === leader ? "dpad" : null;
       }
-      host.send(p.connId, lobby);
+      host.send(p.connId, roomMsg);
       host.send(p.connId, { type: "layout", layout });
     }
   }
@@ -150,39 +146,25 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
         } else if (pressed === "a") {
           const game = games[state.focus];
           if (game) {
-            session.selectGame(game.id);
+            session.start(game.id);
           }
         }
-      } else if (state.screen === "lobby") {
+      } else if (state.screen === "summary") {
         if (pressed === "a") {
-          session.start();
+          session.playAgain();
         } else if (pressed === "b") {
           session.backToGames();
         }
-      } else if (state.screen === "summary") {
-        if (pressed === "left" || pressed === "right") {
-          state.focus = pressed === "left" ? 0 : 1;
-        } else if (pressed === "a") {
-          if (state.focus === 0) {
-            session.playAgain();
-          } else {
-            session.backToGames();
-          }
-        }
       }
     },
 
-    selectGame(id) {
-      state.gameId = id;
-      go("lobby");
-      broadcast();
-    },
-
-    start() {
-      const game = currentGame();
-      if (!game || !session.canStart()) {
+    start(gameId) {
+      const game = games.find((g) => g.id === gameId);
+      if (!game || !session.canStart(gameId)) {
         return;
       }
+      state.gameId = gameId;
+      state.focus = games.indexOf(game);
       playing.splice(
         0,
         playing.length,
@@ -221,24 +203,24 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
         return;
       }
       endGame();
-      go("lobby");
-      broadcast();
-    },
-
-    playAgain() {
-      go("lobby");
-      broadcast();
-    },
-
-    backToGames() {
-      state.gameId = null;
       go("home");
       broadcast();
     },
 
-    canStart() {
-      const game = currentGame();
-      if (state.screen !== "lobby" || !game) {
+    playAgain() {
+      if (state.gameId) {
+        session.start(state.gameId);
+      }
+    },
+
+    backToGames() {
+      go("home");
+      broadcast();
+    },
+
+    canStart(gameId) {
+      const game = games.find((g) => g.id === gameId);
+      if (state.screen === "game" || !game) {
         return false;
       }
       return room.players.filter((p) => p.connId !== null).length >= game.minPlayers;

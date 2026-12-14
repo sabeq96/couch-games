@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { sendInput } from "../session.ts";
 
-defineProps<{ hint?: string }>();
-
 const dirs = [
   { dpad: "up", label: "▲", cls: "col-start-2 row-start-1" },
   { dpad: "left", label: "◀", cls: "col-start-1 row-start-2" },
@@ -13,7 +11,6 @@ const dirs = [
 
 <template>
   <div class="flex flex-1 flex-col justify-center gap-8 p-6 select-none">
-    <p v-if="hint" class="text-center text-lg opacity-70">{{ hint }}</p>
     <div class="flex items-center justify-between gap-4">
       <div class="grid grid-cols-3 grid-rows-3 gap-2">
         <button

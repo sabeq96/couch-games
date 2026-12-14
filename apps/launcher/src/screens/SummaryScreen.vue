@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import PadAction from "../components/PadAction.vue";
 import type { Session } from "../session.ts";
 
 const props = defineProps<{ session: Session }>();
@@ -13,7 +14,7 @@ const scores = computed(() =>
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col items-center justify-center gap-10 p-10">
+  <div class="flex h-screen flex-col items-center justify-center gap-10 p-10">
     <h1 class="text-8xl font-bold">{{ scores[0]?.name }} wins!</h1>
     <ol class="w-full max-w-xl space-y-3">
       <li
@@ -25,21 +26,14 @@ const scores = computed(() =>
         <span class="font-mono">{{ score.score }}</span>
       </li>
     </ol>
-    <div class="flex gap-6">
-      <button
-        class="btn btn-primary btn-xl"
-        :class="{ 'ring-4 ring-offset-2 ring-primary': session.state.focus === 0 }"
+    <div class="flex gap-12">
+      <PadAction
+        button="a"
+        :disabled="!session.canStart(session.state.gameId ?? '')"
         @click="session.playAgain()"
+        >Play again</PadAction
       >
-        Play again
-      </button>
-      <button
-        class="btn btn-xl"
-        :class="{ 'ring-4 ring-offset-2 ring-primary': session.state.focus === 1 }"
-        @click="session.backToGames()"
-      >
-        Back to games
-      </button>
+      <PadAction button="b" @click="session.backToGames()">Back to games</PadAction>
     </div>
   </div>
 </template>

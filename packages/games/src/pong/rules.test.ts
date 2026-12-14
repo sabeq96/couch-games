@@ -98,12 +98,20 @@ describe("PongMatch", () => {
     m.update(1);
     expect(m.ball).toEqual(before);
   });
-  it("setTilt moves paddle toward target, limited by maxSpeed", () => {
+  it("setTilt eases paddle toward target, limited by maxSpeed", () => {
     const m = new PongMatch();
     m.setTilt("left", 1);
     m.update(0.01);
     expect(m.paddleY.left).toBeCloseTo(FIELD.height / 2 + PADDLE.maxSpeed * 0.01);
     m.update(1);
-    expect(m.paddleY.left).toBe(tiltToPaddleY(1));
+    expect(m.paddleY.left).toBeCloseTo(tiltToPaddleY(1));
+  });
+  it("smooths small tilt changes instead of jumping to them", () => {
+    const m = new PongMatch();
+    m.setTilt("left", 0.1);
+    m.update(1 / 60);
+    const target = tiltToPaddleY(0.1);
+    expect(m.paddleY.left).toBeGreaterThan(FIELD.height / 2);
+    expect(m.paddleY.left).toBeLessThan(target - (target - FIELD.height / 2) / 2);
   });
 });

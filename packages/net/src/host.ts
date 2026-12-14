@@ -12,13 +12,18 @@ export interface Host {
 }
 
 const MAX_ATTEMPTS = 5;
+// Wait between reconnect attempts: 1 s, doubling, capped. The public signalling server
+// rate-limits by IP, and instant retries against a refusing server keep the limit going.
+const RECONNECT = { firstDelay: 1000, maxDelay: 30_000 };
 
 function openPeer(code: string): Promise<Peer> {
   return new Promise((resolve, reject) => {
     const peer = new Peer(peerIdForCode(code));
     let opened = false;
+    let delay = RECONNECT.firstDelay;
     peer.on("open", () => {
       opened = true;
+      delay = RECONNECT.firstDelay; // back online: the next drop starts from the short wait
       resolve(peer);
     });
     peer.on("error", (error) => {
@@ -30,9 +35,15 @@ function openPeer(code: string): Promise<Peer> {
     });
     // Reconnect to the signalling server so new phones can still join.
     peer.on("disconnected", () => {
-      if (opened && !peer.destroyed) {
-        peer.reconnect();
+      if (!opened || peer.destroyed) {
+        return;
       }
+      setTimeout(() => {
+        if (!peer.destroyed) {
+          peer.reconnect();
+        }
+      }, delay);
+      delay = Math.min(delay * 2, RECONNECT.maxDelay);
     });
   });
 }

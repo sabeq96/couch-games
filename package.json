@@ -22,7 +22,7 @@
   "devEngines": {
     "packageManager": {
       "name": "npm",
-      "version": "11.21.3",
+      "version": "^11.6.0",
       "onFail": "download"
     }
   },

@@ -240,12 +240,12 @@ describe("paddle-size and speed effects", () => {
   });
 });
 
-describe("power-ups on the court", () => {
-  // A ball bouncing straight up and down in the middle never meets a paddle.
-  const shuttle = (m: PongMatch, extra: Partial<Ball> = {}) => {
-    m.ball = ball({ x: FIELD.width / 2, y: FIELD.height / 2, vx: 0, vy: 300, ...extra });
-  };
+// A ball bouncing straight up and down in the middle never meets a paddle.
+function shuttle(m: PongMatch): void {
+  m.ball = ball({ x: FIELD.width / 2, y: FIELD.height / 2, vx: 0, vy: 300 });
+}
 
+describe("power-ups on the court", () => {
   it("first power-up spawns 5 s after the serve, inside the middle band", () => {
     const m = new PongMatch(() => 0.5);
     m.update(SERVE_DELAY + 0.001);

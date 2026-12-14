@@ -9,7 +9,8 @@
   "type": "module",
   "scripts": {
     "ready": "vp check && vp run -r test && vp run -r build",
-    "dev": "vp run --filter ./apps/launcher --filter ./apps/gamepad dev"
+    "dev": "vp run --filter ./apps/launcher --filter ./apps/gamepad dev",
+    "build:pages": "vp run -r build && rm -rf apps/launcher/dist/gamepad && cp -r apps/gamepad/dist apps/launcher/dist/gamepad"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "^0.2.0",

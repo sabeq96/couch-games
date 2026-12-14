@@ -22,11 +22,11 @@
   "devEngines": {
     "packageManager": {
       "name": "npm",
-      "version": "10.9.9",
+      "version": "11.21.3",
       "onFail": "download"
     }
   },
   "engines": {
-    "node": ">=22.18.0"
+    "node": ">=26.15.0"
   }
 }

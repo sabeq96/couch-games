@@ -94,10 +94,16 @@ Naming of workspace packages (e.g. `@couch/net`, `@couch/games`) is left to the 
 
 ## The flow (as agreed)
 
-1. **Launcher home:** list of registered games. User clicks Pong.
-2. **Lobby (launcher):** shows a QR code, the 4-character host code, the joined players in join order,
+0. **One room for the whole evening** (user's decision). The launcher opens its PeerJS host (and its
+   host code) when the app loads and keeps it until the tab is closed. Phones stay connected across
+   games; nobody rescans between rounds.
+1. **Launcher home:** list of registered games, plus the QR code, host code and connected players in a
+   corner so people can join early. Phones on Home show "Host is choosing a game…". User clicks Pong.
+2. **Lobby (launcher):** same room and code. Shows the QR code, the host code, the joined players in join order,
    and the leader marked with a crown. Shows "waiting for leader to start" (or "need N more players" while
-   below `minPlayers`). Players beyond `maxPlayers` are refused (their phone shows a toast "game is full").
+   below `minPlayers`). The room itself has no player limit. When a game starts with more connected players than its
+   `maxPlayers`, the first `maxPlayers` in join order play; the rest see "Waiting for the next game"
+   (my call; doesn't arise with Pong in practice).
 3. **Phone joins:** scanning the QR opens `/couch-games/gamepad/?code=ABCD`, which pre-fills the code;
    otherwise the player types it. Player enters a name and taps Join. (On iOS this tap also asks for
    motion permission; see *Tilt* below.) Phone shows a waiting screen with the player list.
@@ -107,7 +113,8 @@ Naming of workspace packages (e.g. `@couch/net`, `@couch/games`) is left to the 
    declares (`tilt` for Pong).
 6. **Game end:** the game emits the final scores → launcher shows the standard **summary screen**
    (winner and scores) → phones return to the waiting screen. Leader's phone shows **Play again**
-   (back to lobby with the same players, ready to start) and the launcher shows **Back to games**.
+   (back to the same game's lobby, ready to start) and the launcher shows **Back to games** (back to Home,
+   same room, phones stay connected).
 
 ## Game contract
 
@@ -154,7 +161,7 @@ plain data only) is the agreed concept. A game never sees PeerJS, the lobby, or 
 - **Message protocol:** one TypeScript discriminated union per direction, JSON over the data connection.
   Suggested messages:
   - phone → host: `join {name}`, `start`, `play-again`, `input {data}`
-  - host → phone: `welcome {playerId}`, `lobby {players, leaderId, gameId, canStart}`,
+  - host → phone: `welcome {playerId}`, `lobby {players, leaderId, gameId | null, canStart}` (`gameId` null while on Home),
     `layout {layout}` (`'tilt'` during the game, `null` back in lobby), `ended {result}`, `error {message}`
 - **Input rate:** gamepad sends `input` at most ~30 times per second, only the latest value matters.
   Builder's call: a single connection is fine on a LAN; a second unreliable connection

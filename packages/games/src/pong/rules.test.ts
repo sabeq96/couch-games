@@ -13,6 +13,7 @@ import {
   tiltToPaddleY,
 } from "./rules.ts";
 import type { Ball } from "./rules.ts";
+import { POWERUP } from "./powerups.ts";
 
 const BALL_HALF = BALL.size / 2;
 
@@ -236,5 +237,73 @@ describe("paddle-size and speed effects", () => {
     m.setTilt("left", -1);
     m.update(1);
     expect(m.paddleY.left).toBeCloseTo(64);
+  });
+});
+
+describe("power-ups on the court", () => {
+  // A ball bouncing straight up and down in the middle never meets a paddle.
+  const shuttle = (m: PongMatch, extra: Partial<Ball> = {}) => {
+    m.ball = ball({ x: FIELD.width / 2, y: FIELD.height / 2, vx: 0, vy: 300, ...extra });
+  };
+
+  it("first power-up spawns 5 s after the serve, inside the middle band", () => {
+    const m = new PongMatch(() => 0.5);
+    m.update(SERVE_DELAY + 0.001);
+    shuttle(m);
+    let t = 0;
+    while (!m.powerUp && t < 10) {
+      m.update(0.01);
+      t += 0.01;
+    }
+    expect(t).toBeCloseTo(POWERUP.firstDelay, 1);
+    expect(m.powerUp?.x).toBeGreaterThanOrEqual(FIELD.width * 0.3);
+    expect(m.powerUp?.x).toBeLessThanOrEqual(FIELD.width * 0.7);
+    expect(m.powerUp?.y).toBeGreaterThanOrEqual(60);
+    expect(m.powerUp?.y).toBeLessThanOrEqual(FIELD.height - 60);
+  });
+  it("uncollected power-up disappears after 8 s", () => {
+    const m = served();
+    shuttle(m);
+    m.powerUp = { kind: "big", x: 300, y: 100, age: POWERUP.lifetime - 0.1 };
+    m.update(0.05);
+    expect(m.powerUp).not.toBeNull();
+    m.update(0.1);
+    expect(m.powerUp).toBeNull();
+  });
+  it("ball with a hitter collects it for the hitter and emits pickup", () => {
+    const m = served();
+    m.takeEvents();
+    m.ball = ball({ x: 400, y: 200, vx: -300, vy: 0, hitter: "right" });
+    m.powerUp = { kind: "big", x: 380, y: 200, age: 0 };
+    m.update(0.1);
+    expect(m.effects.right.big).toBe(POWERUP.hits);
+    expect(m.takeEvents()).toContainEqual({ type: "pickup", side: "right", kind: "big" });
+    expect(m.powerUp).toBeNull();
+  });
+  it("freshly served ball passes through", () => {
+    const m = served();
+    m.ball = ball({ x: 400, y: 200, vx: -300, vy: 0 });
+    m.powerUp = { kind: "big", x: 380, y: 200, age: 0 };
+    m.update(0.1);
+    expect(m.powerUp).not.toBeNull();
+    expect(m.effects.left).toEqual({});
+    expect(m.effects.right).toEqual({});
+  });
+  it("picking up an active kind refreshes it to 3", () => {
+    const m = served();
+    m.effects.right = { shield: 1 };
+    m.ball = ball({ x: 400, y: 200, vx: -300, vy: 0, hitter: "right" });
+    m.powerUp = { kind: "shield", x: 380, y: 200, age: 0 };
+    m.update(0.1);
+    expect(m.effects.right.shield).toBe(3);
+  });
+  it("point clears the court power-up", () => {
+    const m = served();
+    m.paddleY.left = 30;
+    m.ball = ball({ x: 2, y: 400, vx: -300, vy: 0 });
+    m.powerUp = { kind: "big", x: 400, y: 100, age: 0 };
+    m.update(0.05);
+    expect(m.score.right).toBe(1);
+    expect(m.powerUp).toBeNull();
   });
 });

@@ -18,6 +18,15 @@ export type MatchEvent =
   | { type: "pickup"; side: Side; kind: PowerUpKind }
   | { type: "shieldSave"; side: Side; x: number; y: number };
 
+export interface CourtPowerUp {
+  kind: PowerUpKind;
+  x: number;
+  y: number;
+  age: number; // s since it appeared
+}
+
+const KINDS: Array<PowerUpKind> = ["speed", "big", "small", "multiball", "shield"];
+
 export const FIELD = { width: 800, height: 450 };
 // maxSpeed in units/s; smoothing is the time constant (s) of the paddle easing toward its target,
 // which filters tilt-sensor noise and the ~30/s input steps.
@@ -60,10 +69,12 @@ export class PongMatch {
   ball: Ball = centreBall();
   paddleY: Record<Side, number> = { left: FIELD.height / 2, right: FIELD.height / 2 };
   effects: Record<Side, Effects> = { left: {}, right: {} };
+  powerUp: CourtPowerUp | null = null;
 
   private target: Record<Side, number> = { left: FIELD.height / 2, right: FIELD.height / 2 };
   private serveTimer = SERVE_DELAY;
   private sinceServe = 0;
+  private spawnTimer = POWERUP.firstDelay; // s until the next power-up appears (ticks during play)
 
   private events: Array<MatchEvent> = [];
   private random: () => number;
@@ -148,11 +159,50 @@ export class PongMatch {
 
     this.bounceOffPaddle("left");
     this.bounceOffPaddle("right");
+    this.updatePowerUp(dt);
 
     if (b.x + BALL_HALF < 0) {
       this.point("right");
     } else if (b.x - BALL_HALF > FIELD.width) {
       this.point("left");
+    }
+  }
+
+  private updatePowerUp(dt: number): void {
+    const p = this.powerUp;
+    if (!p) {
+      this.spawnTimer -= dt;
+      if (this.spawnTimer <= 0) {
+        this.spawnPowerUp();
+      }
+      return;
+    }
+    p.age += dt;
+    const b = this.ball;
+    if (b.hitter && Math.hypot(b.x - p.x, b.y - p.y) < POWERUP.radius + BALL_HALF) {
+      this.events.push({ type: "pickup", side: b.hitter, kind: p.kind });
+      this.apply(b.hitter, p.kind);
+      this.clearPowerUp();
+    } else if (p.age >= POWERUP.lifetime) {
+      this.clearPowerUp();
+    }
+  }
+
+  private spawnPowerUp(): void {
+    const kind = KINDS[Math.floor(this.random() * KINDS.length)] ?? "speed";
+    const x = FIELD.width * (0.3 + 0.4 * this.random());
+    const y = 60 + (FIELD.height - 120) * this.random();
+    this.powerUp = { kind, x, y, age: 0 };
+  }
+
+  private clearPowerUp(): void {
+    this.powerUp = null;
+    this.spawnTimer = POWERUP.minGap + this.random() * (POWERUP.maxGap - POWERUP.minGap);
+  }
+
+  private apply(side: Side, kind: PowerUpKind): void {
+    if (kind !== "multiball") {
+      this.effects[side][kind] = POWERUP.hits;
     }
   }
 
@@ -205,5 +255,7 @@ export class PongMatch {
     this.events.push({ type: "point", side });
     this.ball = centreBall();
     this.serveTimer = SERVE_DELAY;
+    this.powerUp = null;
+    this.spawnTimer = POWERUP.firstDelay;
   }
 }

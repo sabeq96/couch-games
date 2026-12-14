@@ -6,6 +6,7 @@ import {
   MAX_SPEED,
   PADDLE,
   PongMatch,
+  SHIELD,
   SERVE_DELAY,
   WIN_SCORE,
   SPEED_UP_PER_SECOND,
@@ -401,5 +402,69 @@ describe("multiball", () => {
     const before = { ...m.ball };
     m.update(1);
     expect(m.ball).toEqual(before);
+  });
+});
+
+describe("shield", () => {
+  it("bounces a ball heading out and then breaks", () => {
+    const m = served();
+    m.takeEvents();
+    m.effects.left = { shield: 3 };
+    m.paddleY.left = 30;
+    m.ball = ball({ x: 40, y: FIELD.height / 2, vx: -300, vy: 0, hitter: "right" });
+    m.update(0.15);
+    expect(m.ball.vx).toBeGreaterThan(0);
+    expect(m.ball.hitter).toBe("right");
+    expect(m.score).toEqual({ left: 0, right: 0 });
+    expect(m.effects.left.shield).toBeUndefined();
+    expect(m.takeEvents()).toContainEqual(
+      expect.objectContaining({ type: "shieldSave", side: "left" }),
+    );
+  });
+  it("covers a quarter of the court height, centred", () => {
+    const m = served();
+    m.effects.left = { shield: 3 };
+    m.paddleY.left = FIELD.height - 40;
+    m.ball = ball({
+      x: 40,
+      y: FIELD.height / 2 - SHIELD.height / 2 - BALL_HALF - 2,
+      vx: -300,
+      vy: 0,
+    });
+    m.update(0.2);
+    expect(m.score.right).toBe(1);
+  });
+  it("also saves the bonus ball", () => {
+    const m = served();
+    shuttle(m);
+    m.effects.right = { shield: 3 };
+    m.paddleY.right = 30;
+    m.bonus = bonus({ x: FIELD.width - 40, y: FIELD.height / 2, vx: 200, vy: 0, owner: "right" });
+    m.update(0.2);
+    expect(m.bonus?.vx).toBeLessThan(0);
+    expect(m.effects.right.shield).toBeUndefined();
+  });
+  it("expires after 3 owner hits", () => {
+    const m = served();
+    m.effects.left = { shield: 3 };
+    hit(m, "left");
+    hit(m, "left");
+    hit(m, "left");
+    expect(m.effects.left.shield).toBeUndefined();
+  });
+  it("boosted ball at 1.5x MAX_SPEED does not pass through the shield at 30 fps", () => {
+    const m = new PongMatch(() => 0);
+    m.update(SERVE_DELAY);
+    for (let i = 0; i < 1500; i++) {
+      m.paddleY.left = m.ball.y;
+      m.paddleY.right = m.ball.y;
+      m.update(0.02);
+    }
+    m.effects.left = { shield: 3 };
+    m.paddleY.left = 30;
+    m.ball = ball({ x: 30, y: FIELD.height / 2, vx: -MAX_SPEED, vy: 0, boosted: true });
+    m.update(1 / 30);
+    expect(m.ball.vx).toBeGreaterThan(0);
+    expect(m.score.right).toBe(0);
   });
 });

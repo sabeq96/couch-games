@@ -37,6 +37,13 @@ export const FIELD = { width: 800, height: 450 };
 // which filters tilt-sensor noise and the ~30/s input steps.
 export const PADDLE = { width: 12, height: 80, inset: 24, maxSpeed: 1200, smoothing: 0.06 };
 export const BALL = { size: 12 };
+// Shield power-up: a bar on the owner's goal line, a quarter of the court tall, centred.
+// x is the bar's centre per side.
+export const SHIELD = {
+  width: 6,
+  height: FIELD.height / 4,
+  x: { left: 6, right: FIELD.width - 6 } as Record<"left" | "right", number>,
+};
 export const WIN_SCORE = 5;
 export const SERVE_DELAY = 1; // s
 export const BASE_SPEED = 300; // units/s
@@ -151,6 +158,7 @@ export class PongMatch {
     this.moveBall(this.ball, speed, dt);
     this.bounceOffPaddle(this.ball, "left");
     this.bounceOffPaddle(this.ball, "right");
+    this.bounceOffShields(this.ball);
 
     const bonus = this.bonus;
     if (bonus) {
@@ -160,6 +168,7 @@ export class PongMatch {
           this.bonus = null;
         }
       }
+      this.bounceOffShields(bonus);
     }
 
     this.updatePowerUp(dt);
@@ -294,6 +303,35 @@ export class PongMatch {
     this.events.push({ type: "hit", side, x: b.x, y: b.y });
     this.countHit(b, side);
     return true;
+  }
+
+  // A shield sends the ball back once, then breaks. The ball keeps its hitter.
+  private bounceOffShields(b: Ball): void {
+    for (const side of ["left", "right"] as const) {
+      if (this.effects[side].shield === undefined) {
+        continue;
+      }
+      const dir = side === "left" ? 1 : -1; // direction the ball leaves the shield
+      if (Math.sign(b.vx) === dir) {
+        continue;
+      }
+      const inner = SHIELD.x[side] + (dir * SHIELD.width) / 2;
+      const outer = SHIELD.x[side] - (dir * SHIELD.width) / 2;
+      const front = b.x - dir * BALL_HALF;
+      const reached = side === "left" ? front <= inner : front >= inner;
+      const notPast = side === "left" ? b.x + BALL_HALF >= outer : b.x - BALL_HALF <= outer;
+      if (
+        !reached ||
+        !notPast ||
+        Math.abs(b.y - FIELD.height / 2) > SHIELD.height / 2 + BALL_HALF
+      ) {
+        continue;
+      }
+      b.vx = -b.vx;
+      b.x = inner + dir * BALL_HALF;
+      delete this.effects[side].shield;
+      this.events.push({ type: "shieldSave", side, x: b.x, y: b.y });
+    }
   }
 
   // A paddle hit uses up the hitter's own effects and the opponent's small paddle.

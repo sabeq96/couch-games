@@ -50,7 +50,8 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
     result: null,
     toast: null,
   });
-  const room = new Room();
+  const room = reactive(new Room());
+  const playing: Array<Player> = reactive([]);
   let instance: GameInstance | null = null;
 
   const currentGame = () => games.find((g) => g.id === state.gameId);
@@ -89,17 +90,20 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
   function endGame() {
     instance?.stop();
     instance = null;
-    session.playing = [];
+    playing.length = 0;
     room.endGame();
   }
 
   const session: Session = {
     state,
     room,
-    playing: [],
+    playing,
 
     handleMessage(connId, msg) {
       if (msg.type === "join") {
+        if (room.byConn(connId)) {
+          return;
+        }
         const res = room.join(connId, msg.name);
         if (!res.ok) {
           const message = res.error === "name-taken" ? "Name already taken" : "Game in progress";
@@ -177,10 +181,14 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
       if (!game || !session.canStart()) {
         return;
       }
-      session.playing = room.players
-        .filter((p) => p.connId !== null)
-        .slice(0, game.maxPlayers)
-        .map((p, index) => ({ id: p.id, name: p.name, index }));
+      playing.splice(
+        0,
+        playing.length,
+        ...room.players
+          .filter((p) => p.connId !== null)
+          .slice(0, game.maxPlayers)
+          .map((p, index) => ({ id: p.id, name: p.name, index })),
+      );
       room.startGame();
       state.result = null;
       go("game");
@@ -188,6 +196,10 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
     },
 
     attachGame(created) {
+      if (state.screen !== "game") {
+        created.stop();
+        return;
+      }
       instance = created;
     },
 

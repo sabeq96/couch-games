@@ -1,3 +1,4 @@
+import { computed } from "vue";
 import { describe, expect, test, vi } from "vite-plus/test";
 import type { GameDefinition, GameInstance } from "@couch/games";
 import type { HostMessage } from "@couch/net";
@@ -221,5 +222,46 @@ describe("session", () => {
     toGame();
     join("c3", "C");
     expect(last("c3", "error")).toEqual({ type: "error", message: "Game in progress" });
+  });
+
+  test("room and playing are reactive", () => {
+    const { session, join, toGame } = setup();
+    const count = computed(() => session.room.players.length);
+    const leaderName = computed(() => session.room.leader?.name);
+    const playingCount = computed(() => session.playing.length);
+    const canStart = computed(() => session.canStart());
+    expect(count.value).toBe(0);
+    join("c1", "A");
+    expect(count.value).toBe(1);
+    expect(leaderName.value).toBe("A");
+    join("c2", "B");
+    expect(count.value).toBe(2);
+    toGame();
+    expect(playingCount.value).toBe(2);
+    session.handleDisconnect("c1");
+    expect(leaderName.value).toBe("B");
+    session.quit();
+    expect(playingCount.value).toBe(0);
+    expect(canStart.value).toBe(false);
+  });
+
+  test("late attachGame after quit stops the instance and is not stored", () => {
+    const { session, join, toGame, stop, input } = setup();
+    join("c1", "A");
+    join("c2", "B");
+    toGame();
+    session.quit();
+    stop.mockClear();
+    session.attachGame({ input, stop });
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  test("second join from an already-joined connId is ignored", () => {
+    const { session, join, sent } = setup();
+    join("c1", "A");
+    const before = sent.length;
+    join("c1", "Other");
+    expect(session.room.players.map((p) => p.name)).toEqual(["A"]);
+    expect(sent.length).toBe(before);
   });
 });

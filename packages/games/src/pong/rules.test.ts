@@ -158,15 +158,16 @@ describe("ball ownership and events", () => {
     expect(m.takeEvents()).toContainEqual(expect.objectContaining({ type: "hit", side: "left" }));
     expect(m.takeEvents()).toEqual([]);
   });
-  it("point emits event, resets ownership and keeps effects", () => {
+  it("point emits event, resets ownership and wipes all effects", () => {
     const m = served();
     m.effects.left = { big: 2 };
+    m.effects.right = { shield: 3, speed: 1 };
     m.paddleY.left = 30;
     m.ball = ball({ x: 2, y: 400, vx: -300, vy: 0, hitter: "left", boosted: true });
     m.update(0.05);
     expect(m.takeEvents()).toContainEqual({ type: "point", side: "right" });
     expect(m.ball).toMatchObject({ hitter: null, boosted: false });
-    expect(m.effects.left.big).toBe(2);
+    expect(m.effects).toEqual({ left: {}, right: {} });
   });
 });
 

@@ -74,7 +74,7 @@ Spawning (builder may tune the numbers):
 - First one appears ~5 s after a serve, then a new one every 6–10 s (random) after the previous is collected or expires. An uncollected power-up disappears after 8 s.
 - Position: random, within the middle 40% of the court's width, away from the top/bottom walls.
 - Collected when a ball with a last hitter overlaps it; a ball with no last hitter passes through.
-- On a point the court power-up is removed and the spawn timer restarts with the serve. **Active effects survive points** (they are counted in hits, not time).
+- On a point everything power-up related is wiped: the court power-up, the bonus ball and **all active effects** on both sides. The spawn timer restarts with the serve, so every point starts fresh. *(Changed after review: effects used to survive points.)*
 - Picking up a kind already active for that player refreshes it to 3. Different kinds stack.
 - A paddle hit counts toward Big/Small/Speed/Shield counters whichever ball it is (main or bonus).
 

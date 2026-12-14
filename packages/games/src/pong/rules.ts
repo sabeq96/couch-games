@@ -347,6 +347,7 @@ export class PongMatch {
     this.events.push({ type: "point", side });
     this.ball = centreBall();
     this.bonus = null;
+    this.effects = { left: {}, right: {} }; // every point starts fresh
     this.serveTimer = SERVE_DELAY;
     this.powerUp = null;
     this.spawnTimer = POWERUP.firstDelay;

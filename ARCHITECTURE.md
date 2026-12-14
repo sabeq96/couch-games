@@ -27,14 +27,13 @@ JSON over the data connection, one discriminated union per direction.
 
 | Direction     | Message   | Payload                                           | Notes                                                                                                               |
 | ------------- | --------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| phone -> host | `join`    | `{ name }`                                        | Refused with `name-taken` if a connected player has that name.                                                      |
+| phone -> host | `join`    | `{ name }`                                        | Refused with `error` ("Name already taken" / "Game in progress"); the phone returns to the join form.               |
 | phone -> host | `input`   | `{ data }`                                        | Layout input; at most ~30/s for tilt. Menu input outside a game (leader only).                                      |
 | phone -> host | `quit`    | none                                              | Leader only.                                                                                                        |
 | host -> phone | `welcome` | `{ playerId }`                                    |                                                                                                                     |
 | host -> phone | `lobby`   | `{ players, leaderId, gameId, inGame, canStart }` | `gameId` is null on Home. `inGame` is true while a game runs; the gamepad uses it to show the leader's Quit button. |
 | host -> phone | `layout`  | `{ layout }`                                      | The game's layout during a game; `dpad` for the leader and `null` (waiting screen) for others outside a game.       |
-| host -> phone | `ended`   | `{ result }`                                      | Game finished.                                                                                                      |
-| host -> phone | `error`   | `{ message }`                                     | Shown as a toast.                                                                                                   |
+| host -> phone | `error`   | `{ message }`                                     | Shown as a toast; also sends the phone back to the join form.                                                       |
 
 ## Games are pure
 
@@ -46,4 +45,4 @@ Home -> Lobby -> Game -> Summary. From Summary: Play again returns to the same g
 
 ## Deploy
 
-GitHub Actions on push to `main` builds both apps, places the gamepad build into the launcher's `dist/gamepad/`, and deploys to GitHub Pages.
+GitHub Actions (`actions/setup-node`, `npm ci`, `npx vp`) on push to `main` builds both apps, places the gamepad build into the launcher's `dist/gamepad/`, and deploys to GitHub Pages.

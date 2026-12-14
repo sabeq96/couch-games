@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import type { Component } from "vue";
 import type { ControllerLayout } from "@couch/games";
 import GamepadFrame from "./GamepadFrame.vue";
@@ -13,6 +13,8 @@ const code = ref(
   (new URLSearchParams(location.search).get("code") ?? "").toUpperCase().slice(0, 4),
 );
 const name = ref(state.name);
+// A leader who is not playing still needs the frame for Quit.
+const showQuit = computed(() => isLeader.value && state.lobby?.inGame === true);
 
 function submit() {
   const trimmed = name.value.trim();
@@ -52,11 +54,12 @@ function submit() {
         {{ state.status === "connecting" ? "Joining…" : "Join" }}
       </button>
     </form>
-    <div
+    <component
+      :is="showQuit ? GamepadFrame : 'div'"
       v-else-if="state.layout === null"
       class="flex min-h-screen flex-col items-center gap-6 p-6 text-center"
     >
-      <h1 class="text-3xl font-bold">{{ state.name }}</h1>
+      <h1 v-if="!showQuit" class="text-3xl font-bold">{{ state.name }}</h1>
       <ul class="text-2xl">
         <li
           v-for="p in state.lobby?.players ?? []"
@@ -72,10 +75,10 @@ function submit() {
             ? "Waiting for the next game"
             : state.lobby?.gameId === null
               ? "Host is choosing a game…"
-              : "Waiting for the leader to start"
+              : "Waiting for the leader…"
         }}
       </p>
-    </div>
+    </component>
     <GamepadFrame v-else>
       <component
         :is="layouts[state.layout]"

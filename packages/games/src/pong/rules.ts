@@ -11,6 +11,7 @@ export const MAX_SPEED = 900;
 
 const MAX_SERVE_ANGLE = Math.PI / 6; // 30°
 const MAX_BOUNCE_ANGLE = Math.PI / 4; // 45°
+const MAX_STEP = 1 / 120; // s; substep so a fast ball cannot skip a paddle
 const BALL_HALF = BALL.size / 2;
 const PADDLE_HALF = PADDLE.height / 2;
 
@@ -55,6 +56,13 @@ export class PongMatch {
   }
 
   update(dt: number): void {
+    const steps = Math.ceil(dt / MAX_STEP);
+    for (let i = 0; i < steps; i++) {
+      this.step(dt / steps);
+    }
+  }
+
+  private step(dt: number): void {
     if (this.winner) {
       return;
     }

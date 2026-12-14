@@ -56,7 +56,7 @@ describe("PongMatch", () => {
   });
   it("scores for right when ball leaves left edge, then re-serves from centre at base speed", () => {
     const m = new PongMatch();
-    m.update(SERVE_DELAY);
+    m.update(SERVE_DELAY + 0.001); // substep rounding: make sure the serve happened
     m.paddleY.left = 30; // out of the way
     m.ball = { x: 2, y: 400, vx: -300, vy: 0 };
     m.update(0.05);
@@ -74,6 +74,21 @@ describe("PongMatch", () => {
       m.update(0.02);
     } // paddles track the ball: rally never ends
     expect(Math.hypot(m.ball.vx, m.ball.vy)).toBeCloseTo(ballSpeed(1), 0);
+  });
+  it("does not tunnel through a paddle at a low frame rate", () => {
+    const m = new PongMatch(() => 0);
+    m.update(SERVE_DELAY);
+    for (let i = 0; i < 1500; i++) {
+      m.paddleY.left = m.ball.y;
+      m.paddleY.right = m.ball.y;
+      m.update(0.02);
+    } // rally until the ball is at MAX_SPEED
+    expect(Math.hypot(m.ball.vx, m.ball.vy)).toBeCloseTo(MAX_SPEED, 0);
+    m.ball = { x: 45, y: FIELD.height / 2, vx: -MAX_SPEED, vy: 0 };
+    m.paddleY.left = FIELD.height / 2;
+    m.update(1 / 30);
+    expect(m.ball.vx).toBeGreaterThan(0);
+    expect(m.score.right).toBe(0);
   });
   it("declares a winner at 3 and stops updating", () => {
     const m = new PongMatch();

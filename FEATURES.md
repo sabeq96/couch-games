@@ -16,3 +16,6 @@
 - **Overflow players wait.** As a player beyond a game's `maxPlayers` I want to see "Waiting for the next game" so that I know I'm not playing this round.
 - **Toast on connection errors.** As a player or host I want a toast when connecting fails so that I know to retry or check the network.
 - **Pong rules.** As a player I want Pong where the ball speeds up over time and resets after each point, with a short pause before each serve, and the first to 3 points wins.
+- **Screen stays awake.** As a player I want my phone screen to stay on while I play so that the controller doesn't lock mid-game.
+- **Motion permission.** As an iPhone player I want to be asked for motion access when a tilt game starts, and see a toast if I deny it, so that I know why tilt isn't working.
+- **Leaving frees the slot.** As a player who leaves the lobby I want my slot freed (and leadership passed on if I was the leader) so that others can join or play.

@@ -1,6 +1,6 @@
-export const TILT_RANGE_DEG = 30;
+export const TILT_RANGE_DEG = 60;
 
-/** Phone portrait: gamma ±30° is the full range. */
+/** Phone portrait: gamma ±60° is the full range. */
 export function gammaToTilt(gamma: number | null): number {
   if (gamma === null) {
     return 0;

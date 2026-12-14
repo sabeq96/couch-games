@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { gammaToTilt, throttle } from "./tilt.ts";
 
 describe("gammaToTilt", () => {
-  it("maps ±30° to ±1 and clamps", () => {
+  it("maps ±60° to ±1 and clamps", () => {
     expect(gammaToTilt(0)).toBe(0);
-    expect(gammaToTilt(15)).toBe(0.5);
-    expect(gammaToTilt(-30)).toBe(-1);
+    expect(gammaToTilt(30)).toBe(0.5);
+    expect(gammaToTilt(-60)).toBe(-1);
     expect(gammaToTilt(80)).toBe(1);
     expect(gammaToTilt(null)).toBe(0);
   });

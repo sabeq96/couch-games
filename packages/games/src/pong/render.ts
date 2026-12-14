@@ -137,13 +137,6 @@ function background(): Canvas {
         ctx.lineTo(FIELD.width, y + 0.5);
       }
       ctx.stroke();
-      ctx.strokeStyle = "rgba(255,255,255,0.2)";
-      ctx.lineWidth = 3;
-      ctx.setLineDash([14, 12]);
-      ctx.beginPath();
-      ctx.moveTo(FIELD.width / 2, 0);
-      ctx.lineTo(FIELD.width / 2, FIELD.height);
-      ctx.stroke();
     },
   });
 }

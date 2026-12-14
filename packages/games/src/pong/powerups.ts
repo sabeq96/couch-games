@@ -6,7 +6,7 @@ export const POWERUP = {
   bigFactor: 1.6,
   smallFactor: 0.6,
   bonusFactor: 0.7, // multiball's second ball speed relative to the main ball
-  radius: 18,
+  radius: 28,
   lifetime: 8, // s an uncollected power-up stays on the court
   firstDelay: 5, // s after a serve
   minGap: 6, // s between power-ups

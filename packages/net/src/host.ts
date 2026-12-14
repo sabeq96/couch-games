@@ -16,10 +16,23 @@ const MAX_ATTEMPTS = 5;
 function openPeer(code: string): Promise<Peer> {
   return new Promise((resolve, reject) => {
     const peer = new Peer(peerIdForCode(code));
-    peer.on("open", () => resolve(peer));
+    let opened = false;
+    peer.on("open", () => {
+      opened = true;
+      resolve(peer);
+    });
     peer.on("error", (error) => {
-      peer.destroy();
-      reject(error);
+      // After open, errors (e.g. a dropped signalling socket) are non-fatal: keep the room alive.
+      if (!opened) {
+        peer.destroy();
+        reject(error);
+      }
+    });
+    // Reconnect to the signalling server so new phones can still join.
+    peer.on("disconnected", () => {
+      if (opened && !peer.destroyed) {
+        peer.reconnect();
+      }
     });
   });
 }

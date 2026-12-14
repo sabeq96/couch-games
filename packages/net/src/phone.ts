@@ -15,10 +15,17 @@ export function joinHost(code: string): Promise<PhoneLink> {
     let opened = false;
     let messageCb: ((msg: HostMessage) => void) | undefined;
     let closeCb: (() => void) | undefined;
+    let closed = false;
+    const signalClose = () => {
+      if (!closed) {
+        closed = true;
+        closeCb?.();
+      }
+    };
 
     peer.on("error", (error) => {
+      // After open only the data connection matters; peer-level errors can be non-fatal.
       if (opened) {
-        closeCb?.();
         return;
       }
       peer.destroy();
@@ -39,21 +46,25 @@ export function joinHost(code: string): Promise<PhoneLink> {
           onClose: (cb) => {
             closeCb = cb;
           },
-          close: () => peer.destroy(),
+          close: () => {
+            closed = true;
+            peer.destroy();
+          },
         });
       });
       // Data comes from our own launcher page, so it is trusted to match HostMessage.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       conn.on("data", (data) => messageCb?.(data as HostMessage));
-      conn.on("close", () => closeCb?.());
-      conn.on("error", () => {
+      const failed = () => {
         if (opened) {
-          closeCb?.();
+          signalClose();
           return;
         }
         peer.destroy();
         reject(new Error("Connection failed"));
-      });
+      };
+      conn.on("close", failed);
+      conn.on("error", failed);
     });
   });
 }

@@ -13,6 +13,7 @@ import SummaryScreen from "./screens/SummaryScreen.vue";
 const code = ref("");
 const toast = ref<string | null>(null);
 let host: Host | undefined;
+let unmounted = false;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 // The session exists before the host connects so the UI is usable (and testable) without a code.
@@ -36,6 +37,10 @@ onMounted(async () => {
   window.addEventListener("keydown", onKeydown);
   try {
     const created = await createHost();
+    if (unmounted) {
+      created.close();
+      return;
+    }
     created.onMessage(session.handleMessage);
     created.onDisconnect(session.handleDisconnect);
     host = created;
@@ -46,6 +51,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  unmounted = true;
   window.removeEventListener("keydown", onKeydown);
   clearTimeout(toastTimer);
   host?.close();

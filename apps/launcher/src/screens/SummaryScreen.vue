@@ -7,7 +7,7 @@ const props = defineProps<{ session: Session }>();
 const scores = computed(() =>
   (props.session.state.result?.scores ?? []).map((s) => ({
     ...s,
-    name: props.session.room.players.find((p) => p.id === s.playerId)?.name ?? "Player",
+    name: props.session.state.resultNames[s.playerId] ?? "Player",
   })),
 );
 </script>

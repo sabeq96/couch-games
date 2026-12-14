@@ -153,6 +153,17 @@ describe("session", () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
+  test("summary keeps names of players who disconnected mid-game", () => {
+    const { session, join, toGame } = setup();
+    join("c1", "A");
+    join("c2", "B");
+    toGame();
+    const b = session.playing[1];
+    session.handleDisconnect("c2");
+    session.finish({ scores: [{ playerId: b.id, score: 3 }] });
+    expect(session.state.resultNames[b.id]).toBe("B");
+  });
+
   test("finish after quit is no-op", () => {
     const { session, join, toGame } = setup();
     join("c1", "A");

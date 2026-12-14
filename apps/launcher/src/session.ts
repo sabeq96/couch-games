@@ -12,6 +12,7 @@ export interface Session {
     focus: number;
     gameId: string | null;
     result: GameResult | null;
+    resultNames: Record<string, string>; // captured at finish: players may disconnect afterwards
     toast: string | null;
   };
   room: Room;
@@ -48,6 +49,7 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
     focus: 0,
     gameId: null,
     result: null,
+    resultNames: {},
     toast: null,
   });
   const room = reactive(new Room());
@@ -207,6 +209,7 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
       if (state.screen !== "game") {
         return;
       }
+      state.resultNames = Object.fromEntries(playing.map((p) => [p.id, p.name]));
       endGame();
       state.result = result;
       go("summary");

@@ -1,14 +1,12 @@
-import { Actor, Color, DisplayMode, Engine, Font, Label, TextAlign, vec } from "excalibur";
+import { Color, DisplayMode, Engine, Font, Label, TextAlign, vec } from "excalibur";
+import { NO_COLOR } from "../colors.ts";
 import type { GameDefinition, GameInstance } from "../types.ts";
+import { BACKGROUND, createPongRenderer } from "./render.ts";
 import type { Side } from "./rules.ts";
-import { BALL, FIELD, PADDLE, PongMatch } from "./rules.ts";
+import { FIELD, PongMatch } from "./rules.ts";
 
 const MAX_DT = 1 / 30; // s; avoids the ball tunnelling through a paddle after a stall
 const END_DELAY = 1000; // ms the final score stays visible
-
-function rect(width: number, height: number): Actor {
-  return new Actor({ width, height, color: Color.White });
-}
 
 export const pong: GameDefinition = {
   id: "pong",
@@ -25,7 +23,7 @@ export const pong: GameDefinition = {
       width: FIELD.width,
       height: FIELD.height,
       displayMode: DisplayMode.FitContainer,
-      backgroundColor: Color.Black,
+      backgroundColor: Color.fromHex(BACKGROUND),
     });
 
     const match = new PongMatch();
@@ -38,27 +36,24 @@ export const pong: GameDefinition = {
       sides[right.id] = "right";
     }
 
-    const paddles: Record<Side, Actor> = {
-      left: rect(PADDLE.width, PADDLE.height),
-      right: rect(PADDLE.width, PADDLE.height),
-    };
-    const ball = rect(BALL.size, BALL.size);
+    const renderer = createPongRenderer(engine, match, {
+      left: left?.color ?? NO_COLOR,
+      right: right?.color ?? NO_COLOR,
+    });
     const scoreLabel = new Label({
       text: "0 : 0",
       pos: vec(FIELD.width / 2, 70),
       color: Color.White,
       font: new Font({ size: 64, bold: true, textAlign: TextAlign.Center }),
     });
-    for (const actor of [paddles.left, paddles.right, ball, scoreLabel]) {
-      engine.add(actor);
-    }
+    scoreLabel.z = 6;
+    engine.add(scoreLabel);
 
     let endTimer: ReturnType<typeof setTimeout> | undefined;
     engine.on("preupdate", ({ elapsed }) => {
-      match.update(Math.min(elapsed / 1000, MAX_DT));
-      paddles.left.pos.setTo(PADDLE.inset + PADDLE.width / 2, match.paddleY.left);
-      paddles.right.pos.setTo(FIELD.width - PADDLE.inset - PADDLE.width / 2, match.paddleY.right);
-      ball.pos.setTo(match.ball.x, match.ball.y);
+      const dt = Math.min(elapsed / 1000, MAX_DT);
+      match.update(dt);
+      renderer.update(match.takeEvents(), dt);
       scoreLabel.text = `${match.score.left} : ${match.score.right}`;
 
       const winner = match.winner;

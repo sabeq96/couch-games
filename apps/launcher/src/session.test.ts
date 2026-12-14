@@ -93,6 +93,14 @@ describe("session", () => {
     expect(session.playing.map((p) => p.index)).toEqual([0, 1]);
   });
 
+  test("players handed to the game carry their colours", () => {
+    const { session, join, press } = setup();
+    join("c1", "A");
+    join("c2", "B");
+    press("c1", "a");
+    expect(session.playing.map((p) => p.color)).toEqual(["#22D3EE", "#FF4FA3"]);
+  });
+
   test("overflow player gets null layout and input is not forwarded", () => {
     const { session, join, toGame, last, input } = setup();
     join("c1", "A");

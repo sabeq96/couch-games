@@ -17,7 +17,9 @@ const same = (a: string, b: string) => key(a) === key(b);
 export class Room {
   players: Array<RoomPlayer> = [];
   inGame = false;
-  private lastSlot = new Map<string, number>(); // name key -> slot, so a returning name gets its colour back
+  // name key -> slot, so a returning name gets its colour back. Not private: the session wraps
+  // Room in reactive(), whose type drops private members.
+  lastSlot = new Map<string, number>();
 
   join(connId: string, name: string): JoinResult {
     const existing = this.players.find((p) => same(p.name, name));
@@ -33,7 +35,7 @@ export class Room {
     }
     const player: RoomPlayer = { id: crypto.randomUUID(), name: name.trim(), connId, slot: null };
     const previous = this.lastSlot.get(key(name));
-    this.giveSlot(player, previous !== undefined && this.isFree(previous) ? previous : this.freeSlot());
+    giveSlot(this, player, previous !== undefined && isFree(this.players, previous) ? previous : freeSlot(this.players));
     this.players.push(player);
     return { ok: true, player };
   }
@@ -46,7 +48,7 @@ export class Room {
       }
     } else {
       this.players = this.players.filter((p) => p.connId !== connId);
-      this.fillFreeSlots();
+      fillFreeSlots(this);
     }
   }
 
@@ -65,35 +67,35 @@ export class Room {
   endGame(): void {
     this.inGame = false;
     this.players = this.players.filter((p) => p.connId !== null);
-    this.fillFreeSlots();
+    fillFreeSlots(this);
   }
+}
 
-  private isFree(slot: number): boolean {
-    return !this.players.some((p) => p.slot === slot);
-  }
+function isFree(players: Array<RoomPlayer>, slot: number): boolean {
+  return !players.some((p) => p.slot === slot);
+}
 
-  private freeSlot(): number | null {
-    for (let slot = 0; slot < PLAYER_COLORS.length; slot++) {
-      if (this.isFree(slot)) {
-        return slot;
-      }
-    }
-    return null;
-  }
-
-  private giveSlot(player: RoomPlayer, slot: number | null): void {
-    player.slot = slot;
-    if (slot !== null) {
-      this.lastSlot.set(key(player.name), slot);
+function freeSlot(players: Array<RoomPlayer>): number | null {
+  for (let slot = 0; slot < PLAYER_COLORS.length; slot++) {
+    if (isFree(players, slot)) {
+      return slot;
     }
   }
+  return null;
+}
 
-  // Grey players take freed colours in join order.
-  private fillFreeSlots(): void {
-    for (const player of this.players) {
-      if (player.slot === null) {
-        this.giveSlot(player, this.freeSlot());
-      }
+function giveSlot(room: Room, player: RoomPlayer, slot: number | null): void {
+  player.slot = slot;
+  if (slot !== null) {
+    room.lastSlot.set(key(player.name), slot);
+  }
+}
+
+// Grey players take freed colours in join order.
+function fillFreeSlots(room: Room): void {
+  for (const player of room.players) {
+    if (player.slot === null) {
+      giveSlot(room, player, freeSlot(room.players));
     }
   }
 }

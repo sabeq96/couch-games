@@ -1,5 +1,6 @@
 import { reactive } from "vue";
 import type { DpadInput, GameDefinition, GameInstance, GameResult, Player } from "@couch/games";
+import { playerColor } from "@couch/games";
 import type { Host, PhoneMessage } from "@couch/net";
 import { Room } from "./room.ts";
 
@@ -171,7 +172,7 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
         ...room.players
           .filter((p) => p.connId !== null)
           .slice(0, game.maxPlayers)
-          .map((p, index) => ({ id: p.id, name: p.name, index })),
+          .map((p, index) => ({ id: p.id, name: p.name, index, color: playerColor(p.slot) })),
       );
       room.startGame();
       state.result = null;

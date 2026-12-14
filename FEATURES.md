@@ -20,3 +20,4 @@
 - **Screen stays awake.** As a player I want my phone screen to stay on while I play so that the controller doesn't lock mid-game.
 - **Motion permission.** As an iPhone player I want to be asked for motion access when a tilt game starts, and see a toast if I deny it, so that I know why tilt isn't working.
 - **Leaving frees the slot.** As a player who leaves between games I want my slot freed (and leadership passed on if I was the leader) so that others can join or play.
+- **Player colours.** As a player I want my own colour in the lobby and in every game so that I can spot myself at a glance; I keep it all evening and get it back if I rejoin.

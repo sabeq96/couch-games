@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watchEffect } from "vue";
 import QRCode from "qrcode";
+import { playerColor } from "@couch/games";
 import type { RoomPlayer } from "../room.ts";
 
 const props = defineProps<{
@@ -43,9 +44,14 @@ watchEffect(async () => {
       <li
         v-for="(player, index) in players"
         :key="player.id"
-        class="flex items-center gap-2 rounded-box bg-base-300 px-4 py-2 text-2xl"
+        class="flex items-center gap-2 rounded-box border-2 bg-base-300 px-4 py-2 text-2xl"
+        :style="{ borderColor: playerColor(player.slot) }"
         :class="{ 'opacity-40': player.connId === null || (seats !== undefined && index >= seats) }"
       >
+        <span
+          class="h-4 w-4 shrink-0 rounded-full"
+          :style="{ backgroundColor: playerColor(player.slot) }"
+        ></span>
         <span v-if="player === leader" title="Leader">👑</span>
         <span>{{ player.name }}</span>
         <span v-if="player.connId === null" class="text-base">(disconnected)</span>

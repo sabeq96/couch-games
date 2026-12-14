@@ -8,6 +8,7 @@ export interface Player {
   id: string;
   name: string;
   index: number;
+  color: string; // hex, from the shared player palette
 }
 export interface GameResult {
   scores: Array<{ playerId: string; score: number }>; // sorted, best first

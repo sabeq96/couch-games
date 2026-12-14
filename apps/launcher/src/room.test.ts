@@ -86,4 +86,61 @@ describe("Room", () => {
     expect(room.inGame).toBe(false);
     expect(room.players.map((p) => p.name)).toEqual(["B"]);
   });
+
+  test("slots are handed out in join order", () => {
+    const room = new Room();
+    joined(room, "A", "B", "C");
+    expect(room.players.map((p) => p.slot)).toEqual([0, 1, 2]);
+  });
+
+  test("7th player is grey", () => {
+    const room = new Room();
+    joined(room, "A", "B", "C", "D", "E", "F", "G");
+    expect(room.players[6]?.slot).toBeNull();
+  });
+
+  test("leaving between games frees the slot and the earliest grey player takes it", () => {
+    const room = new Room();
+    joined(room, "A", "B", "C", "D", "E", "F", "G", "H");
+    room.disconnect("cB");
+    room.disconnect("cD");
+    expect(room.players.find((p) => p.name === "G")?.slot).toBe(1);
+    expect(room.players.find((p) => p.name === "H")?.slot).toBe(3);
+    expect(room.players.find((p) => p.name === "A")?.slot).toBe(0);
+  });
+
+  test("rejoining by name between games gets the old slot back when free", () => {
+    const room = new Room();
+    joined(room, "A", "B");
+    room.disconnect("cA");
+    room.join("cA2", "a");
+    expect(room.players.find((p) => p.name === "a")?.slot).toBe(0);
+  });
+
+  test("rejoining gets the lowest free slot when the old one is taken", () => {
+    const room = new Room();
+    joined(room, "A", "B");
+    room.disconnect("cA");
+    room.join("cX", "X");
+    room.join("cA2", "A");
+    expect(room.players.find((p) => p.name === "A")?.slot).toBe(2);
+  });
+
+  test("in-game rejoin keeps the slot", () => {
+    const room = new Room();
+    joined(room, "A", "B");
+    room.startGame();
+    room.disconnect("cB");
+    room.join("cB2", "B");
+    expect(room.players[1]?.slot).toBe(1);
+  });
+
+  test("endGame frees slots of dropped players for grey players", () => {
+    const room = new Room();
+    joined(room, "A", "B", "C", "D", "E", "F", "G");
+    room.startGame();
+    room.disconnect("cA");
+    room.endGame();
+    expect(room.players.find((p) => p.name === "G")?.slot).toBe(0);
+  });
 });

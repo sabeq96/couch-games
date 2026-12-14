@@ -9,6 +9,8 @@ export type {
   TiltInput,
 } from "./types.ts";
 
+export { NO_COLOR, PLAYER_COLORS, playerColor } from "./colors.ts";
+
 import type { GameDefinition } from "./types.ts";
 import { pong } from "./pong/index.ts";
 

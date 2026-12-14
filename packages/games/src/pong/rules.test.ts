@@ -12,7 +12,7 @@ import {
   ballSpeed,
   tiltToPaddleY,
 } from "./rules.ts";
-import type { Ball } from "./rules.ts";
+import type { Ball, BonusBall } from "./rules.ts";
 import { POWERUP } from "./powerups.ts";
 
 const BALL_HALF = BALL.size / 2;
@@ -305,5 +305,101 @@ describe("power-ups on the court", () => {
     m.update(0.05);
     expect(m.score.right).toBe(1);
     expect(m.powerUp).toBeNull();
+  });
+});
+
+function bonus(
+  b: { x: number; y: number; vx: number; vy: number; owner: "left" | "right" } & Partial<BonusBall>,
+): BonusBall {
+  return { hitter: b.owner, boosted: false, hits: 0, ...b };
+}
+
+describe("multiball", () => {
+  it("pickup spawns a slower bonus ball toward the opponent", () => {
+    const m = served();
+    m.ball = ball({ x: 400, y: 200, vx: -300, vy: 0, hitter: "right" });
+    m.powerUp = { kind: "multiball", x: 380, y: 200, age: 0 };
+    m.update(0.1);
+    expect(m.bonus).toMatchObject({ owner: "right", hitter: "right", hits: 0 });
+    expect(m.bonus!.vx).toBeLessThan(0);
+    expect(speedOf(m.bonus!)).toBeCloseTo(speedOf(m.ball) * POWERUP.bonusFactor, 0);
+    expect(m.effects.right).toEqual({});
+  });
+  it("bonus past the opponent scores for the owner and resets everything", () => {
+    const m = served();
+    m.takeEvents();
+    shuttle(m);
+    m.paddleY.left = 30;
+    m.bonus = bonus({ x: 2, y: 400, vx: -200, vy: 0, owner: "right" });
+    m.update(0.05);
+    expect(m.score).toEqual({ left: 0, right: 1 });
+    expect(m.bonus).toBeNull();
+    expect(m.ball).toMatchObject({ x: FIELD.width / 2, y: FIELD.height / 2, vx: 0, vy: 0 });
+    expect(m.takeEvents()).toContainEqual({ type: "point", side: "right" });
+  });
+  it("bonus past the owner disappears with no point", () => {
+    const m = served();
+    shuttle(m);
+    m.paddleY.right = 30;
+    m.bonus = bonus({ x: FIELD.width - 2, y: 400, vx: 200, vy: 0, owner: "right" });
+    m.update(0.05);
+    expect(m.score).toEqual({ left: 0, right: 0 });
+    expect(m.bonus).toBeNull();
+    expect(m.ball.vy).not.toBe(0); // rally goes on
+  });
+  it("bonus disappears after 3 paddle hits and those hits count for effects", () => {
+    const m = served();
+    shuttle(m);
+    m.effects.left = { big: 3 };
+    m.paddleY.left = FIELD.height / 2;
+    m.bonus = bonus({
+      x: PADDLE.inset + PADDLE.width + BALL_HALF + 1,
+      y: FIELD.height / 2,
+      vx: -200,
+      vy: 0,
+      owner: "right",
+      hits: 2,
+    });
+    m.update(0.02);
+    expect(m.bonus).toBeNull();
+    expect(m.effects.left.big).toBe(2);
+  });
+  it("multiball is not offered while a bonus ball is in play", () => {
+    const m = new PongMatch(() => 0.7); // 0.7 picks multiball from all five kinds
+    m.update(SERVE_DELAY + 0.001);
+    shuttle(m);
+    m.bonus = bonus({
+      x: FIELD.width / 2 + 40,
+      y: FIELD.height / 2,
+      vx: 0,
+      vy: 200,
+      owner: "left",
+    });
+    for (let t = 0; t < 6 && !m.powerUp; t += 0.05) {
+      m.update(0.05);
+    }
+    expect(m.powerUp).not.toBeNull();
+    expect(m.powerUp?.kind).not.toBe("multiball");
+  });
+  it("both balls leaving in one step score once", () => {
+    const m = served();
+    m.paddleY.left = 30;
+    m.paddleY.right = 30;
+    m.ball = ball({ x: 2, y: 400, vx: -300, vy: 0 });
+    m.bonus = bonus({ x: FIELD.width - 2, y: 400, vx: 200, vy: 0, owner: "left" });
+    m.update(0.05);
+    expect(m.score.left + m.score.right).toBe(1);
+  });
+  it("a bonus-ball point can win the match", () => {
+    const m = served();
+    shuttle(m);
+    m.score.left = 4;
+    m.paddleY.right = 30;
+    m.bonus = bonus({ x: FIELD.width - 2, y: 400, vx: 200, vy: 0, owner: "left" });
+    m.update(0.05);
+    expect(m.winner).toBe("left");
+    const before = { ...m.ball };
+    m.update(1);
+    expect(m.ball).toEqual(before);
   });
 });

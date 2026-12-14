@@ -25,6 +25,11 @@ export interface CourtPowerUp {
   age: number; // s since it appeared
 }
 
+export interface BonusBall extends Ball {
+  owner: Side; // picked up multiball; scores when this ball passes the opponent
+  hits: number; // paddle hits so far; the ball goes away after POWERUP.hits
+}
+
 const KINDS: Array<PowerUpKind> = ["speed", "big", "small", "multiball", "shield"];
 
 export const FIELD = { width: 800, height: 450 };
@@ -70,6 +75,7 @@ export class PongMatch {
   paddleY: Record<Side, number> = { left: FIELD.height / 2, right: FIELD.height / 2 };
   effects: Record<Side, Effects> = { left: {}, right: {} };
   powerUp: CourtPowerUp | null = null;
+  bonus: BonusBall | null = null;
 
   private target: Record<Side, number> = { left: FIELD.height / 2, right: FIELD.height / 2 };
   private serveTimer = SERVE_DELAY;
@@ -141,8 +147,42 @@ export class PongMatch {
     }
 
     this.sinceServe += dt;
-    const b = this.ball;
-    const speed = ballSpeed(this.sinceServe) * (b.boosted ? POWERUP.speedFactor : 1);
+    const speed = ballSpeed(this.sinceServe);
+    this.moveBall(this.ball, speed, dt);
+    this.bounceOffPaddle(this.ball, "left");
+    this.bounceOffPaddle(this.ball, "right");
+
+    const bonus = this.bonus;
+    if (bonus) {
+      this.moveBall(bonus, speed * POWERUP.bonusFactor, dt);
+      for (const side of ["left", "right"] as const) {
+        if (this.bounceOffPaddle(bonus, side) && ++bonus.hits >= POWERUP.hits) {
+          this.bonus = null;
+        }
+      }
+    }
+
+    this.updatePowerUp(dt);
+
+    // At most one point per step: point() resets both balls.
+    const out = this.outSide(this.ball);
+    if (out) {
+      this.point(other(out));
+      return;
+    }
+    const bonusOut = this.bonus && this.outSide(this.bonus);
+    if (this.bonus && bonusOut) {
+      if (bonusOut === this.bonus.owner) {
+        this.bonus = null;
+      } else {
+        this.point(this.bonus.owner);
+      }
+    }
+  }
+
+  // Moves a ball at the given base speed (boosted if it carries the speed power-up) and bounces it off the walls.
+  private moveBall(b: Ball, baseSpeed: number, dt: number): void {
+    const speed = baseSpeed * (b.boosted ? POWERUP.speedFactor : 1);
     const len = Math.hypot(b.vx, b.vy);
     b.vx = (b.vx / len) * speed;
     b.vy = (b.vy / len) * speed;
@@ -156,16 +196,17 @@ export class PongMatch {
       b.y = FIELD.height - BALL_HALF;
       b.vy = -Math.abs(b.vy);
     }
+  }
 
-    this.bounceOffPaddle("left");
-    this.bounceOffPaddle("right");
-    this.updatePowerUp(dt);
-
+  // The side whose edge the ball has fully passed, if any.
+  private outSide(b: Ball): Side | null {
     if (b.x + BALL_HALF < 0) {
-      this.point("right");
-    } else if (b.x - BALL_HALF > FIELD.width) {
-      this.point("left");
+      return "left";
     }
+    if (b.x - BALL_HALF > FIELD.width) {
+      return "right";
+    }
+    return null;
   }
 
   private updatePowerUp(dt: number): void {
@@ -189,7 +230,8 @@ export class PongMatch {
   }
 
   private spawnPowerUp(): void {
-    const kind = KINDS[Math.floor(this.random() * KINDS.length)] ?? "speed";
+    const kinds = this.bonus ? KINDS.filter((k) => k !== "multiball") : KINDS;
+    const kind = kinds[Math.floor(this.random() * kinds.length)] ?? "speed";
     const x = FIELD.width * (0.3 + 0.4 * this.random());
     const y = 60 + (FIELD.height - 120) * this.random();
     this.powerUp = { kind, x, y, age: 0 };
@@ -201,7 +243,18 @@ export class PongMatch {
   }
 
   private apply(side: Side, kind: PowerUpKind): void {
-    if (kind !== "multiball") {
+    if (kind === "multiball") {
+      const angle = (this.random() * 2 - 1) * MAX_SERVE_ANGLE;
+      const dir = side === "left" ? 1 : -1; // toward the opponent
+      this.bonus = {
+        ...centreBall(),
+        vx: dir * Math.cos(angle),
+        vy: Math.sin(angle),
+        hitter: side,
+        owner: side,
+        hits: 0,
+      };
+    } else {
       this.effects[side][kind] = POWERUP.hits;
     }
   }
@@ -214,11 +267,11 @@ export class PongMatch {
     this.sinceServe = 0;
   }
 
-  private bounceOffPaddle(side: Side): void {
-    const b = this.ball;
+  // Returns whether the paddle hit the ball.
+  private bounceOffPaddle(b: Ball, side: Side): boolean {
     const dir = side === "left" ? 1 : -1; // direction the ball leaves the paddle
     if (Math.sign(b.vx) === dir) {
-      return;
+      return false;
     } // already moving away
     const inner =
       side === "left" ? PADDLE.inset + PADDLE.width : FIELD.width - PADDLE.inset - PADDLE.width;
@@ -229,7 +282,7 @@ export class PongMatch {
     const offset = b.y - this.paddleY[side];
     const half = this.paddleHeight(side) / 2;
     if (!reached || !notPast || Math.abs(offset) > half + BALL_HALF) {
-      return;
+      return false;
     }
 
     const speed = Math.hypot(b.vx, b.vy);
@@ -240,6 +293,7 @@ export class PongMatch {
     b.hitter = side;
     this.events.push({ type: "hit", side, x: b.x, y: b.y });
     this.countHit(b, side);
+    return true;
   }
 
   // A paddle hit uses up the hitter's own effects and the opponent's small paddle.
@@ -254,6 +308,7 @@ export class PongMatch {
     this.score[side]++;
     this.events.push({ type: "point", side });
     this.ball = centreBall();
+    this.bonus = null;
     this.serveTimer = SERVE_DELAY;
     this.powerUp = null;
     this.spawnTimer = POWERUP.firstDelay;

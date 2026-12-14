@@ -63,8 +63,9 @@ export async function join(code: string, name: string): Promise<void> {
   state.name = name;
   localStorage.setItem("couch-name", name);
   // iOS asks for motion access only from a tap, so this must run before any await.
-  const motionApi: MotionPermissionApi = DeviceOrientationEvent;
-  const motion = motionApi.requestPermission?.();
+  const motionApi: MotionPermissionApi | undefined =
+    typeof DeviceOrientationEvent === "undefined" ? undefined : DeviceOrientationEvent;
+  const motion = motionApi?.requestPermission?.();
   try {
     if ((await motion) === "denied") {
       showToast("Motion access is needed to play");

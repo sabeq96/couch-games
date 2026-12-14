@@ -12,11 +12,11 @@ export function gammaToTilt(gamma: number | null): number {
 export function throttle<T extends Array<unknown>>(
   fn: (...a: T) => void,
   ms: number,
-): (...a: T) => void {
+): ((...a: T) => void) & { cancel: () => void } {
   let last = -Infinity;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: T | undefined;
-  return (...args) => {
+  const throttled = (...args: T) => {
     const wait = last + ms - Date.now();
     if (wait <= 0) {
       last = Date.now();
@@ -30,4 +30,10 @@ export function throttle<T extends Array<unknown>>(
       fn(...pending!);
     }, wait);
   };
+  return Object.assign(throttled, {
+    cancel: () => {
+      clearTimeout(timer);
+      timer = undefined;
+    },
+  });
 }

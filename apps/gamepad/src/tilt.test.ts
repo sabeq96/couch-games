@@ -28,4 +28,14 @@ describe("throttle", () => {
     expect(fn).toHaveBeenCalledTimes(2);
     expect(fn).toHaveBeenLastCalledWith(5);
   });
+
+  it("cancel drops the pending trailing call", () => {
+    const fn = vi.fn();
+    const throttled = throttle(fn, 33);
+    throttled(1);
+    throttled(2);
+    throttled.cancel();
+    vi.advanceTimersByTime(100);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
 });

@@ -4,33 +4,18 @@ import { sendInput } from "../session.ts";
 import { gammaToTilt, throttle } from "../tilt.ts";
 
 const tilt = ref(0);
-const send = throttle((value: number) => sendInput({ tilt: value }), 33);
-let wakeLock: WakeLockSentinel | undefined;
-let unmounted = false;
+const send = throttle((value: number) => sendInput({ tilt: value }), 34);
 
 function onOrientation(event: DeviceOrientationEvent) {
   tilt.value = gammaToTilt(event.gamma);
   send(tilt.value);
 }
 
-onMounted(async () => {
-  window.addEventListener("deviceorientation", onOrientation);
-  try {
-    const lock = await navigator.wakeLock?.request("screen");
-    if (unmounted) {
-      void lock?.release();
-    } else {
-      wakeLock = lock;
-    }
-  } catch {
-    // Wake lock is a nicety; ignore refusals.
-  }
-});
+onMounted(() => window.addEventListener("deviceorientation", onOrientation));
 
 onUnmounted(() => {
-  unmounted = true;
   window.removeEventListener("deviceorientation", onOrientation);
-  void wakeLock?.release().catch(() => {});
+  send.cancel();
 });
 </script>
 

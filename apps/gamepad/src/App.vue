@@ -15,7 +15,10 @@ const code = ref(
 const name = ref(state.name);
 
 function submit() {
-  void join(code.value, name.value.trim());
+  const trimmed = name.value.trim();
+  if (trimmed) {
+    void join(code.value, trimmed);
+  }
 }
 </script>
 

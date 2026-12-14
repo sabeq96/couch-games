@@ -6,6 +6,8 @@ export default defineConfig({
   lint: {
     extends: [cloudflare],
     env: cloudflare.env,
+    // Vue compiler macros in <script setup>
+    globals: { defineProps: "readonly", defineEmits: "readonly" },
     ignorePatterns: cloudflare.ignorePatterns,
     options: { typeCheck: true },
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],

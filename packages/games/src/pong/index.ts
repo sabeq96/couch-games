@@ -1,4 +1,4 @@
-import { Actor, Color, DisplayMode, Engine, Label, vec } from "excalibur";
+import { Actor, Color, DisplayMode, Engine, Font, Label, TextAlign, vec } from "excalibur";
 import type { GameDefinition, GameInstance } from "../types.ts";
 import type { Side } from "./rules.ts";
 import { BALL, FIELD, PADDLE, PongMatch } from "./rules.ts";
@@ -45,8 +45,9 @@ export const pong: GameDefinition = {
     const ball = rect(BALL.size, BALL.size);
     const scoreLabel = new Label({
       text: "0 : 0",
-      pos: vec(FIELD.width / 2, 40),
+      pos: vec(FIELD.width / 2, 70),
       color: Color.White,
+      font: new Font({ size: 64, bold: true, textAlign: TextAlign.Center }),
     });
     for (const actor of [paddles.left, paddles.right, ball, scoreLabel]) {
       engine.add(actor);
@@ -74,7 +75,18 @@ export const pong: GameDefinition = {
       }
     });
 
-    void engine.start();
+    let stopped = false;
+    engine
+      .start()
+      .catch((error: unknown) => {
+        console.error("Pong failed to start", error);
+      })
+      .finally(() => {
+        // stop() may have run before start resolved; make sure the engine is not left running.
+        if (stopped) {
+          engine.stop();
+        }
+      });
 
     return {
       input(playerId, data) {
@@ -90,6 +102,7 @@ export const pong: GameDefinition = {
         }
       },
       stop() {
+        stopped = true;
         clearTimeout(endTimer);
         engine.stop();
         engine.dispose();

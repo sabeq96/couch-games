@@ -1,0 +1,34 @@
+<script setup lang="ts">
+import { onMounted, useTemplateRef } from "vue";
+import { games } from "@couch/games";
+import type { Session } from "../session.ts";
+
+const props = defineProps<{ session: Session }>();
+const container = useTemplateRef<HTMLElement>("container");
+
+onMounted(() => {
+  const def = games.find((g) => g.id === props.session.state.gameId);
+  if (!def || !container.value) {
+    return;
+  }
+  props.session.attachGame(
+    def.create({
+      container: container.value,
+      players: props.session.playing,
+      end: props.session.finish,
+    }),
+  );
+});
+
+function quit() {
+  if (confirm("Quit the game?")) {
+    props.session.quit();
+  }
+}
+</script>
+
+<template>
+  <div ref="container" class="fixed inset-0 bg-black">
+    <button class="btn btn-sm btn-ghost absolute right-3 top-3 z-10" @click="quit">Quit</button>
+  </div>
+</template>

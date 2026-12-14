@@ -34,7 +34,11 @@ export class PongMatch {
   private serveTimer = SERVE_DELAY;
   private sinceServe = 0;
 
-  constructor(private random: () => number = Math.random) {}
+  private random: () => number;
+
+  constructor(random: () => number = Math.random) {
+    this.random = random;
+  }
 
   setTilt(side: Side, tilt: number): void {
     this.target[side] = tiltToPaddleY(tilt);

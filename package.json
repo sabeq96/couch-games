@@ -9,7 +9,7 @@
   "type": "module",
   "scripts": {
     "ready": "vp check && vp run -r test && vp run -r build",
-    "dev": "vp run @couch/launcher#dev"
+    "dev": "vp run --filter ./apps/launcher --filter ./apps/gamepad dev"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "^0.2.0",

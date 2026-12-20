@@ -45,6 +45,11 @@ function straightRun(along: number): number {
   return back + ahead;
 }
 
+/** At least 40° either way. */
+function big(t: number): boolean {
+  return Math.abs(t) >= (40 * Math.PI) / 180;
+}
+
 function count(kind: string): number {
   return DECOR.filter((d) => d.kind === kind).length;
 }
@@ -78,6 +83,25 @@ describe("track centre line", () => {
   it("starts on a straight and has a back straight of at least 150 m", () => {
     expect(straightRun(0)).toBeGreaterThanOrEqual(40);
     expect(Math.max(...JUMPS.map((j) => straightRun(j.along)))).toBeGreaterThanOrEqual(150);
+  });
+
+  it("never turns tighter than the fence, so road edges and fences never fold", () => {
+    // 4 m windows: the centre line is a ~1 m polyline, so shorter windows measure chord noise.
+    let tightest = Infinity;
+    for (let a = 0; a < TRACK_LENGTH; a += 0.5) {
+      tightest = Math.min(tightest, 4 / Math.abs(turn(a, a + 4)));
+    }
+    expect(tightest).toBeGreaterThan(FENCE.offset + 2);
+  });
+
+  it("has a chicane: two opposite turns of at least 40° within 60 m", () => {
+    let found = false;
+    for (let a = 0; a < TRACK_LENGTH && !found; a += 5) {
+      const first = turn(a, a + 25);
+      const second = turn(a + 30, a + 60);
+      found = big(first) && big(second) && Math.sign(first) !== Math.sign(second);
+    }
+    expect(found).toBe(true);
   });
 
   it("turns through two hairpins", () => {

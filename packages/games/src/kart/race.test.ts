@@ -213,7 +213,7 @@ describe("Race collisions", () => {
     for (const side of [1, -1]) {
       const race = started();
       const a = kart(race, "a");
-      const { pos, heading } = pointAt(620);
+      const { pos, heading } = pointAt(660);
       a.pos = { x: pos.x, y: pos.y };
       a.heading = heading + (side * Math.PI) / 2;
       race.input("a", { button: "gas", down: true });
@@ -238,7 +238,7 @@ describe("Race collisions", () => {
   it("nothing on the verge stops a kart: scenery is not solid", () => {
     const race = started();
     const a = kart(race, "a");
-    const { pos, heading } = pointAt(615);
+    const { pos, heading } = pointAt(660);
     const verge = TRACK.width / 2 + 1.5;
     a.pos = {
       x: pos.x + Math.cos(heading + Math.PI / 2) * verge,

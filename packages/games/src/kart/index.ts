@@ -2,6 +2,7 @@ import { PCFShadowMap, Scene, WebGLRenderer } from "three";
 import type { PerspectiveCamera } from "three";
 import type { GameDefinition, GameInstance } from "../types.ts";
 import { createActors } from "./actors.ts";
+import { createHud } from "./hud.ts";
 import { kartPose } from "./pose.ts";
 import { Race } from "./race.ts";
 import { locate } from "./track.ts";
@@ -45,6 +46,7 @@ export const kart: GameDefinition = {
     );
     const chases = race.karts.map(() => new ChaseCamera());
     const overview = createOverviewCamera();
+    const hud = createHud(ctx.container, ctx.players, race);
 
     let layout: ViewLayout = { karts: [], overview: null };
     let height = 0;
@@ -57,6 +59,7 @@ export const kart: GameDefinition = {
       if (layout.overview) {
         setAspect(overview, layout.overview);
       }
+      hud.layout(layout.karts, layout.overview);
     };
     const observer = new ResizeObserver(resize);
     observer.observe(ctx.container);
@@ -80,7 +83,7 @@ export const kart: GameDefinition = {
 
       race.update(dt);
       const events = race.takeEvents();
-      // Task 7: hand `events` to the HUD here.
+      hud.update(events, dt);
       if (events.some((e) => e.type === "end") && endTimer === undefined) {
         endTimer = setTimeout(() => ctx.end(race.result()), END_DELAY);
       }
@@ -114,6 +117,7 @@ export const kart: GameDefinition = {
         clearTimeout(endTimer);
         observer.disconnect();
         actors.dispose();
+        hud.dispose();
         world.dispose();
         renderer.dispose();
         renderer.forceContextLoss();

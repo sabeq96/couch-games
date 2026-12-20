@@ -24,6 +24,12 @@ export interface Kart {
   /** Seconds of shield left. */
   shield: number;
   item: ItemKind | null;
+  /** Seconds left airborne after a ramp; no steering or speed change while > 0. */
+  air: number;
+  /** Seconds of the current flight, for the arc: 1 − air / airTotal. */
+  airTotal: number;
+  /** Seconds left of a fall into a hole; > 0 while falling. */
+  fall: number;
   lap: number;
   nextCheckpoint: number;
   finishedAt: number | null;
@@ -45,6 +51,9 @@ export const KART = {
   pushDecay: 6,
 };
 
+/** Flight seconds per m/s at launch, fall duration, respawn distance after a hole (m). */
+export const JUMP = { airPerSpeed: 0.039, fallTime: 1, respawnAhead: 4 };
+
 export function newKart(id: string, pos: Vec2, heading: number): Kart {
   return {
     id,
@@ -57,6 +66,9 @@ export function newKart(id: string, pos: Vec2, heading: number): Kart {
     boost: 0,
     shield: 0,
     item: null,
+    air: 0,
+    airTotal: 0,
+    fall: 0,
     lap: 0,
     nextCheckpoint: 0,
     finishedAt: null,
@@ -86,16 +98,21 @@ function nextSpeed(k: Kart, dt: number): number {
 
 /** Advances one kart by `dt` seconds of driving. Mutates `k`. */
 export function driveKart(k: Kart, dt: number, offRoad: boolean): void {
-  const cap = k.boost > 0 ? KART.boostMax : offRoad ? KART.offRoadMax : KART.maxSpeed;
-  const speed = nextSpeed(k, dt);
-  // Above the cap the kart slows toward it at least at brake rate.
-  k.speed = speed > cap ? Math.max(cap, Math.min(speed, k.speed - KART.brake * dt)) : speed;
+  if (k.air > 0) {
+    // Airborne: the kart keeps its speed and heading.
+    k.air = Math.max(0, k.air - dt);
+  } else {
+    const cap = k.boost > 0 ? KART.boostMax : offRoad ? KART.offRoadMax : KART.maxSpeed;
+    const speed = nextSpeed(k, dt);
+    // Above the cap the kart slows toward it at least at brake rate.
+    k.speed = speed > cap ? Math.max(cap, Math.min(speed, k.speed - KART.brake * dt)) : speed;
 
-  if (k.spin <= 0) {
-    const tilt = Math.abs(k.controls.tilt) < KART.deadZone ? 0 : k.controls.tilt;
-    const s = Math.abs(k.speed);
-    const rate = KART.turnLow + (KART.turnHigh - KART.turnLow) * Math.min(1, s / KART.maxSpeed);
-    k.heading += tilt * rate * Math.min(1, s / 4) * Math.sign(k.speed) * dt;
+    if (k.spin <= 0) {
+      const tilt = Math.abs(k.controls.tilt) < KART.deadZone ? 0 : k.controls.tilt;
+      const s = Math.abs(k.speed);
+      const rate = KART.turnLow + (KART.turnHigh - KART.turnLow) * Math.min(1, s / KART.maxSpeed);
+      k.heading += tilt * rate * Math.min(1, s / 4) * Math.sign(k.speed) * dt;
+    }
   }
 
   k.pos.x += (Math.cos(k.heading) * k.speed + k.push.x) * dt;

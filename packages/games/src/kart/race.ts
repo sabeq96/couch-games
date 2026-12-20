@@ -1,18 +1,21 @@
 import type { GameResult } from "../types.ts";
 import type { ItemKind, Kart } from "./kart.ts";
-import { KART, driveKart, newKart } from "./kart.ts";
+import { JUMP, KART, driveKart, newKart } from "./kart.ts";
 import { ITEM, rollItem } from "./items.ts";
 import type { Vec2 } from "./track.ts";
 import {
   BOX_ROWS,
   CHECKPOINTS,
   FENCE,
+  JUMPS,
   TRACK,
   TRACK_LENGTH,
   checkpointOf,
   gridSlots,
+  inGap,
   locate,
   offset,
+  pointAt,
 } from "./track.ts";
 
 export const RACE = {
@@ -32,6 +35,9 @@ export type RaceEvent =
   | { type: "pickup"; kartId: string; item: ItemKind }
   | { type: "use"; kartId: string; item: ItemKind }
   | { type: "hit"; kartId: string; by: "banana" | "bomb" | "rocket"; blocked: boolean }
+  | { type: "jump"; kartId: string }
+  | { type: "fall"; kartId: string }
+  | { type: "respawn"; kartId: string }
   | { type: "end" };
 
 export interface Box {
@@ -80,6 +86,10 @@ function awayFrom(k: Kart, p: Vec2): Vec2 {
   const dy = k.pos.y - p.y;
   const d = Math.hypot(dx, dy);
   return d === 0 ? { x: -Math.cos(k.heading), y: -Math.sin(k.heading) } : { x: dx / d, y: dy / d };
+}
+
+function grounded(k: Kart): boolean {
+  return k.air === 0 && k.fall === 0;
 }
 
 function near(k: Kart, p: Vec2, radius: number): boolean {
@@ -141,7 +151,7 @@ export class Race {
       k.controls.gas = data.down;
     } else if (data.button === "brake") {
       k.controls.brake = data.down;
-    } else if (data.button === "item" && data.down) {
+    } else if (data.button === "item" && data.down && k.fall === 0) {
       this.useItem(k);
     }
   }
@@ -201,11 +211,17 @@ export class Race {
   private step(dt: number): void {
     this.time += dt;
     for (const k of this.karts) {
+      if (k.fall > 0) {
+        this.falling(k, dt);
+        continue;
+      }
+      const before = this.along.get(k.id) ?? 0;
       // Off-road from the previous substep's position, so each substep locates a kart once.
       driveKart(k, dt, Math.abs(this.lateral.get(k.id) ?? 0) > TRACK.width / 2);
       const { along, lateral } = locate(k.pos);
       this.lateral.set(k.id, this.fence(k, along, lateral));
       this.track(k, along, dt);
+      this.jumps(k, before, along);
     }
     this.collideKarts();
     this.updateBoxes(dt);
@@ -248,12 +264,48 @@ export class Race {
     }
   }
 
+  /** Launches a grounded kart that crossed a ramp lip forward; drops a grounded kart in a hole. */
+  private jumps(k: Kart, before: number, along: number): void {
+    if (!grounded(k)) {
+      return;
+    }
+    if (k.speed > 0 && JUMPS.some((j) => before < j.along && j.along <= along)) {
+      k.air = k.airTotal = k.speed * JUMP.airPerSpeed;
+      this.events.push({ type: "jump", kartId: k.id });
+    } else if (inGap(along)) {
+      k.fall = JUMP.fallTime;
+      this.events.push({ type: "fall", kartId: k.id });
+    }
+  }
+
+  /** Counts a fall down; at its end puts the kart on the road after the hole, stopped. */
+  private falling(k: Kart, dt: number): void {
+    k.fall = Math.max(0, k.fall - dt);
+    const jump = inGap(this.along.get(k.id) ?? 0);
+    if (k.fall > 0 || !jump) {
+      return;
+    }
+    const { pos, heading } = pointAt(jump.along + jump.gap + JUMP.respawnAhead);
+    k.pos = pos;
+    k.heading = heading;
+    k.speed = 0;
+    k.push = { x: 0, y: 0 };
+    k.spin = k.air = k.airTotal = 0;
+    this.events.push({ type: "respawn", kartId: k.id });
+    const { along, lateral } = locate(k.pos);
+    this.lateral.set(k.id, lateral);
+    this.track(k, along, dt);
+  }
+
   private collideKarts(): void {
     const min = 2 * KART.radius;
     for (let i = 0; i < this.karts.length; i++) {
       for (let j = i + 1; j < this.karts.length; j++) {
         const a = this.karts[i];
         const b = this.karts[j];
+        if (!grounded(a) || !grounded(b)) {
+          continue;
+        }
         let dx = b.pos.x - a.pos.x;
         let dy = b.pos.y - a.pos.y;
         const d = Math.hypot(dx, dy);
@@ -340,7 +392,7 @@ export class Race {
     for (const box of this.boxes) {
       box.respawn = Math.max(0, box.respawn - dt);
       for (const k of this.karts) {
-        if (box.respawn > 0 || !near(k, box.pos, ITEM.boxRadius)) {
+        if (box.respawn > 0 || k.fall > 0 || !near(k, box.pos, ITEM.boxRadius)) {
           continue;
         }
         box.respawn = ITEM.boxRespawn;
@@ -359,7 +411,10 @@ export class Race {
     }
     this.traps = this.traps.filter((t) => {
       const k = this.karts.find(
-        (x) => (x.id !== t.owner || t.age >= ITEM.grace) && near(x, t.pos, ITEM.trapRadius),
+        (x) =>
+          grounded(x) &&
+          (x.id !== t.owner || t.age >= ITEM.grace) &&
+          near(x, t.pos, ITEM.trapRadius),
       );
       if (!k) {
         return true;
@@ -383,7 +438,9 @@ export class Race {
       }
       r.pos.x += Math.cos(r.heading) * ITEM.rocketSpeed * dt;
       r.pos.y += Math.sin(r.heading) * ITEM.rocketSpeed * dt;
-      const k = this.karts.find((x) => x.id !== r.owner && near(x, r.pos, ITEM.rocketRadius));
+      const k = this.karts.find(
+        (x) => x.id !== r.owner && x.fall === 0 && near(x, r.pos, ITEM.rocketRadius),
+      );
       if (!k) {
         return true;
       }

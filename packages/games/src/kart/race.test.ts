@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 import { RACE, Race } from "./race.ts";
 import type { ItemKind, Kart } from "./kart.ts";
-import { KART } from "./kart.ts";
+import { JUMP, KART } from "./kart.ts";
 import { ITEM } from "./items.ts";
-import { CHECKPOINTS, FENCE, TRACK, TRACK_LENGTH, locate, pointAt } from "./track.ts";
+import { CHECKPOINTS, FENCE, JUMPS, TRACK, TRACK_LENGTH, locate, pointAt } from "./track.ts";
 
 const SEG = TRACK_LENGTH / CHECKPOINTS;
 
@@ -31,10 +31,10 @@ function teleport(race: Race, k: Kart, along: number): void {
   race.update(0.01);
 }
 
-/** Teleports through the middle of each checkpoint in order, starting after the start line. */
+/** Teleports into each checkpoint in order (30 % in, clear of the jump holes), starting after the start line. */
 function visit(race: Race, k: Kart, checkpoints: Array<number>): void {
   for (const c of checkpoints) {
-    teleport(race, k, (c + 0.5) * SEG);
+    teleport(race, k, (c + 0.3) * SEG);
   }
 }
 
@@ -464,5 +464,156 @@ describe("Race items", () => {
     expect(a.item).toBe("banana");
     expect(race.traps).toEqual([]);
     expect(race.takeEvents()).toEqual([]);
+  });
+});
+
+const respawnAt = (j: (typeof JUMPS)[number]) => pointAt(j.along + j.gap + JUMP.respawnAhead);
+
+describe("Race jumps", () => {
+  const [first, second] = JUMPS;
+
+  it("a kart at top speed clears the hole and lands past it", () => {
+    const race = started();
+    const a = kart(race, "a");
+    place(a, first.along - 10, KART.maxSpeed);
+    race.input("a", { button: "gas", down: true });
+    let flew = false;
+    for (let i = 0; i < 100; i++) {
+      race.update(0.02);
+      flew ||= a.air > 0;
+      expect(a.fall).toBe(0);
+    }
+    expect(flew).toBe(true);
+    const types = race.takeEvents().map((e) => e.type);
+    expect(types).toContain("jump");
+    expect(types).not.toContain("fall");
+    expect(locate(a.pos).along).toBeGreaterThan(first.along + first.gap);
+  });
+
+  it("a slow kart falls, then respawns after the hole at speed 0 with its item", () => {
+    const race = started();
+    const a = kart(race, "a");
+    a.item = "banana";
+    place(a, first.along - 4, 10);
+    race.update(1);
+    expect(race.takeEvents().map((e) => e.type)).toEqual(["jump", "fall"]);
+    expect(a.fall).toBeGreaterThan(0);
+    race.update(1);
+    expect(race.takeEvents()).toContainEqual({ type: "respawn", kartId: "a" });
+    const spot = respawnAt(first);
+    expect(a.pos.x).toBeCloseTo(spot.pos.x, 5);
+    expect(a.pos.y).toBeCloseTo(spot.pos.y, 5);
+    expect(a.heading).toBeCloseTo(spot.heading, 5);
+    expect(a.speed).toBe(0);
+    expect([a.air, a.airTotal, a.fall, a.spin]).toEqual([0, 0, 0, 0]);
+    expect(a.item).toBe("banana");
+  });
+
+  it("launch sets airTotal = air = speed × airPerSpeed", () => {
+    const race = started();
+    const a = kart(race, "a");
+    place(a, first.along - 1, 20);
+    race.update(0.1);
+    expect(a.air).toBeGreaterThan(0);
+    // Speed is frozen in the air, so it is still the launch speed.
+    expect(a.airTotal).toBeCloseTo(a.speed * JUMP.airPerSpeed, 10);
+  });
+
+  it("an airborne kart ignores tilt", () => {
+    const race = started();
+    const a = kart(race, "a");
+    place(a, first.along - 1, 20);
+    race.update(0.1);
+    expect(a.air).toBeGreaterThan(0);
+    const heading = a.heading;
+    race.input("a", { tilt: 1 });
+    race.update(0.3);
+    expect(a.air).toBeGreaterThan(0);
+    expect(a.heading).toBe(heading);
+  });
+
+  it("an airborne kart flies over a banana without spinning", () => {
+    const race = started();
+    const a = kart(race, "a");
+    place(a, first.along - 2, KART.maxSpeed);
+    race.input("a", { button: "gas", down: true });
+    race.traps.push({
+      id: 99,
+      kind: "banana",
+      pos: pointAt(first.along + 5).pos,
+      owner: "b",
+      age: 5,
+    });
+    race.update(0.6);
+    expect(a.spin).toBe(0);
+    expect(race.traps).toHaveLength(1);
+    expect(race.takeEvents().map((e) => e.type)).not.toContain("hit");
+  });
+
+  it("a grounded kart reversing into a hole falls", () => {
+    const race = started();
+    const a = kart(race, "a");
+    place(a, first.along + first.gap + 1, -4);
+    race.input("a", { button: "brake", down: true });
+    race.update(0.6);
+    expect(race.takeEvents()).toContainEqual({ type: "fall", kartId: "a" });
+    expect(a.fall).toBeGreaterThan(0);
+  });
+
+  it("a falling kart stays put and ignores bumps and traps", () => {
+    const race = started();
+    const [a, b] = [kart(race, "a"), kart(race, "b")];
+    place(a, first.along + 2, 0);
+    race.update(RACE.step);
+    expect(a.fall).toBeGreaterThan(0);
+    const at = { ...a.pos };
+    b.pos = { x: at.x, y: at.y };
+    race.traps.push({ id: 99, kind: "banana", pos: { ...at }, owner: "b", age: 5 });
+    race.update(0.1);
+    expect(a.pos).toEqual(at);
+    expect(a.spin).toBe(0);
+    expect(race.traps).toHaveLength(1);
+  });
+
+  it("a rocket still hits an airborne kart", () => {
+    const race = started();
+    const [a, b] = [kart(race, "a"), kart(race, "b")];
+    place(a, first.along - 1, 20);
+    race.update(0.1);
+    expect(a.air).toBeGreaterThan(0);
+    race.rockets.push({
+      id: 99,
+      pos: { ...a.pos },
+      heading: a.heading,
+      owner: b.id,
+      target: a.id,
+      age: 0,
+    });
+    race.update(RACE.step);
+    expect(race.takeEvents()).toContainEqual({
+      type: "hit",
+      kartId: "a",
+      by: "rocket",
+      blocked: false,
+    });
+    expect(a.spin).toBeGreaterThan(0);
+  });
+
+  it("respawn neither skips nor double-counts checkpoints and laps", () => {
+    const race = started();
+    const a = kart(race, "a");
+    visit(race, a, [1, 2, 3, 4]);
+    place(a, second.along - 4, 10);
+    race.update(2);
+    expect(race.takeEvents().map((e) => e.type)).toEqual(["jump", "fall", "respawn"]);
+    expect(a.nextCheckpoint).toBe(6);
+    visit(race, a, [6, 7]);
+    place(a, first.along - 4, 10);
+    race.update(2);
+    expect(race.takeEvents().map((e) => e.type)).toEqual(["lap", "jump", "fall", "respawn"]);
+    expect([a.lap, a.nextCheckpoint]).toEqual([1, 1]);
+    visit(race, a, LAP);
+    expect(a.lap).toBe(2);
+    expect(race.takeEvents().filter((e) => e.type === "lap")).toHaveLength(1);
   });
 });

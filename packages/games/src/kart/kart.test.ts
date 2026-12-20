@@ -136,3 +136,16 @@ describe("driveKart effects", () => {
     expect(Math.abs(k.push.x)).toBeLessThan(0.01);
   });
 });
+
+describe("driveKart in the air", () => {
+  it("keeps speed and heading, still moves, and counts air down", () => {
+    const k = kartAt(20);
+    k.air = 0.5;
+    k.controls = { tilt: 1, gas: true, brake: false };
+    run(k, 0.25);
+    expect(k.speed).toBe(20);
+    expect(k.heading).toBe(0);
+    expect(k.pos.x).toBeCloseTo(5, 5);
+    expect(k.air).toBeCloseTo(0.25, 5);
+  });
+});

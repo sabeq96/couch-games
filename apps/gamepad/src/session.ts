@@ -1,7 +1,7 @@
 import { computed, reactive } from "vue";
 import { joinHost } from "@couch/net";
 import type { HostMessage, PhoneLink } from "@couch/net";
-import type { ControllerLayout, DpadInput, TiltInput } from "@couch/games";
+import type { ControllerLayout, DpadInput, KartInput, TiltInput } from "@couch/games";
 
 export const state = reactive<{
   status: "join" | "connecting" | "joined";
@@ -43,7 +43,8 @@ function handle(msg: HostMessage) {
   } else if (msg.type === "room") {
     state.room = msg;
   } else if (msg.type === "layout") {
-    state.layout = msg.layout === "tilt" || msg.layout === "dpad" ? msg.layout : null;
+    state.layout =
+      msg.layout === "tilt" || msg.layout === "dpad" || msg.layout === "kart" ? msg.layout : null;
   } else {
     backToJoin(msg.message);
   }
@@ -92,7 +93,7 @@ export async function join(code: string, name: string): Promise<void> {
   }
 }
 
-export function sendInput(data: TiltInput | DpadInput): void {
+export function sendInput(data: TiltInput | DpadInput | KartInput): void {
   link?.send({ type: "input", data });
 }
 

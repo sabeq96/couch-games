@@ -5,6 +5,8 @@ export type {
   GameDefinition,
   GameInstance,
   GameResult,
+  KartButton,
+  KartInput,
   Player,
   TiltInput,
 } from "./types.ts";

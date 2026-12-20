@@ -1,8 +1,10 @@
-export type ControllerLayout = "tilt" | "dpad";
+export type ControllerLayout = "tilt" | "dpad" | "kart";
 export interface TiltInput {
   tilt: number; // -1…1
 }
 export type DpadInput = { dpad: "up" | "down" | "left" | "right" } | { button: "a" | "b" };
+export type KartButton = "gas" | "brake" | "item";
+export type KartInput = TiltInput | { button: KartButton; down: boolean };
 
 export interface Player {
   id: string;

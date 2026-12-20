@@ -288,7 +288,7 @@ function mulberry32(seed: number): () => number {
 }
 
 /** Heading change over the 10 m around `along`: > 0 turns right, so the outside is to the left. */
-function turnAt(along: number): number {
+export function turnAt(along: number): number {
   const d = pointAt(along + 5).heading - pointAt(along - 5).heading;
   return Math.atan2(Math.sin(d), Math.cos(d));
 }

@@ -131,14 +131,14 @@ export function createActors(
   const beamTex = night ? beamTexture() : null;
   let beam: Mesh | null = null;
   if (beamTex) {
-    const beamGeo = geo(new PlaneGeometry(6, 10));
+    const beamGeo = geo(new PlaneGeometry(7, 13));
     beamGeo.rotateX(-Math.PI / 2); // texture top → -z
     beamGeo.rotateY(-Math.PI / 2); // -z → +x, the kart's forward
-    beamGeo.translate(6, 0.1, 0);
+    beamGeo.translate(7.5, 0.1, 0);
     const beamMat = new MeshBasicMaterial({
       map: beamTex,
       transparent: true,
-      opacity: 0.85,
+      opacity: 1,
       blending: AdditiveBlending,
       depthWrite: false,
     });

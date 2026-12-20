@@ -83,13 +83,20 @@ export const kart: GameDefinition = {
         endTimer = setTimeout(() => ctx.end(race.result()), END_DELAY);
       }
       actors.sync(dt);
+      world.update(dt);
 
       race.karts.forEach((k, i) => chases[i].follow(k.pos, k.heading, dt));
       renderer.setScissorTest(true);
       renderer.shadowMap.needsUpdate = true;
       layout.karts.forEach((r, i) => draw(chases[i].camera, r));
       if (layout.overview) {
+        // The overview looks from far above, beyond the fog: clear it for that view only.
+        const { near, far } = world.fog;
+        world.fog.near = 1e4;
+        world.fog.far = 2e4;
         draw(overview, layout.overview);
+        world.fog.near = near;
+        world.fog.far = far;
       }
     };
     frame = requestAnimationFrame(loop);

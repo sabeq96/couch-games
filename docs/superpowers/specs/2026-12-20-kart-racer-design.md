@@ -40,7 +40,6 @@ Three.js is added to `packages/games` with the npm CLI, following its official i
 - Phone held in portrait (same as Pong's tilt). Reuses `gammaToTilt` (±60° full range) and the existing throttled tilt sending (~30/s).
 - Three big buttons: **Gas**, **Brake**, **Item**. Gas and brake are hold buttons (send press and release); Item fires on press. Large enough to hit without looking; tilt indicator stays visible.
 - Input shape (builder may refine): `{ tilt: number }` and `{ button: "gas" | "brake" | "item", down: boolean }`.
-- **Heartbeat:** the kart layout keeps sending its full held state (tilt, gas, brake) at least ~5 times a second even when nothing changes. The game treats a kart whose input is older than ~1 s as released (no gas, no brake, tilt 0). *My call: a dropped phone can't send the gas release, and this keeps the fix inside the racer with no change to the platform contract.*
 - Motion permission flow as for Pong.
 
 ## Driving rules
@@ -59,7 +58,7 @@ Three.js is added to `packages/games` with the npm CLI, following its official i
 - Wrong-way indicator when driving backwards along the track for a while (builder may tune or drop if it costs much).
 - Standings (1st–4th) live during the race: by laps, then checkpoint, then distance to next checkpoint.
 - When the first player finishes 3 laps, the others get **30 s** to finish (builder may tune); then the race ends. Short pause on the final standings, then `ctx.end`.
-- **Result:** `scores` in finishing order (unfinished players ordered by live standings). Score number = laps completed (3 for finishers). *My call: the existing Summary shows a number per player; laps is honest and needs no Summary change.*
+- **Result:** `ctx.end` with `scores` in finishing order (unfinished players ordered by live standings); each score is the player's finishing place (1, 2, 3, 4). The launcher's Summary shows it as it does for any game.
 
 ## Items
 
@@ -104,7 +103,7 @@ Item odds favour players further back (rocket and speed likelier for last place,
 - Rules testable without Three.js: steering, lap/checkpoint counting, standings, bumps, each item, end-of-race timeout.
 - Fixed simulation step (or capped dt) so bumps and pickups don't tunnel through at low frame rates.
 - 4 views on a typical laptop must stay smooth; the builder picks shadow map size, scenery count and pixel ratio to keep it so.
-- A player who drops mid-race keeps their kart on track and it coasts to a stop (via the input heartbeat above; the game is never told about disconnects); rejoining by name gives control back (existing rejoin flow).
+- Disconnects get no special handling: a dropped player's kart keeps its last input; rejoining by name gives control back (existing rejoin flow).
 
 ## Left to the builder
 

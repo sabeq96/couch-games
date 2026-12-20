@@ -22,7 +22,7 @@ import {
 import type { Scene, Texture } from "three";
 import type { Bounds } from "./terrain.ts";
 import { groundHeight, heightAt, trackBounds } from "./terrain.ts";
-import { SCENERY, TRACK, TRACK_LENGTH, locate, pointAt } from "./track.ts";
+import { DECOR, TRACK, TREE_KINDS, TRACK_LENGTH, locate, pointAt } from "./track.ts";
 
 export type TimeOfDay = "day" | "night";
 
@@ -165,10 +165,10 @@ const TREE_GREENS = ["#2f6b2a", "#3d8a34", "#24592a", "#4c8f2e", "#356f3d"];
 const ROCK_GREYS = ["#8a8a85", "#76767a", "#9b968c"];
 
 function buildScenery(): Array<InstancedMesh<BufferGeometry, MeshStandardMaterial>> {
-  const trees = SCENERY.filter((o) => o.kind === "tree");
-  const rocks = SCENERY.filter((o) => o.kind === "rock");
-  const pines = trees.filter((_, i) => i % 2 === 0);
-  const rounds = trees.filter((_, i) => i % 2 === 1);
+  const trees = DECOR.filter((d) => TREE_KINDS.includes(d.kind));
+  const rocks = DECOR.filter((d) => d.kind === "rock");
+  const pines = trees.filter((d) => d.kind === "pine");
+  const rounds = trees.filter((d) => d.kind !== "pine");
 
   const trunkGeo = new CylinderGeometry(0.25, 0.4, 2.4, 6);
   trunkGeo.translate(0, 1.2, 0);
@@ -223,7 +223,7 @@ function buildScenery(): Array<InstancedMesh<BufferGeometry, MeshStandardMateria
     });
   }
   rocks.forEach((r, i) => {
-    place(r.pos.x, r.pos.y, r.radius, i * 1.7);
+    place(r.pos.x, r.pos.y, r.scale, i * 1.7);
     dummy.scale.y *= 0.6;
     dummy.rotation.x = i * 0.9;
     dummy.updateMatrix();

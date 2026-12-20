@@ -6,12 +6,13 @@ import type { Vec2 } from "./track.ts";
 import {
   BOX_ROWS,
   CHECKPOINTS,
-  SCENERY,
+  FENCE,
   TRACK,
   TRACK_LENGTH,
   checkpointOf,
   gridSlots,
   locate,
+  offset,
 } from "./track.ts";
 
 export const RACE = {
@@ -59,7 +60,7 @@ export interface Rocket {
 const SEGMENT = TRACK_LENGTH / CHECKPOINTS;
 const WRONG_WAY_SPEED = 2; // m/s
 const WRONG_WAY_DELAY = 1; // s
-const BUMP_EVENT_GAP = 0.3; // s, per pair
+const BUMP_EVENT_GAP = 0.3; // s, per pair of karts, or per kart at the fence
 
 /** Signed shortest difference b − a along the closed track, in (−L/2, L/2]. */
 function alongDelta(a: number, b: number): number {
@@ -103,8 +104,10 @@ export class Race {
   private random: () => number;
   private events: Array<RaceEvent> = [];
   private along = new Map<string, number>();
+  private lateral = new Map<string, number>();
   private wrongTime = new Map<string, number>();
   private lastBump = new Map<string, number>();
+  private lastFence = new Map<string, number>();
   private firstFinish: number | null = null;
   private nextId = 1;
 
@@ -114,7 +117,9 @@ export class Race {
     this.karts = ids.map((id, i) => {
       const k = newKart(id, slots[i].pos, slots[i].heading);
       k.nextCheckpoint = 1;
-      this.along.set(id, locate(k.pos).along);
+      const { along, lateral } = locate(k.pos);
+      this.along.set(id, along);
+      this.lateral.set(id, lateral);
       this.wrongTime.set(id, 0);
       return k;
     });
@@ -196,14 +201,13 @@ export class Race {
   private step(dt: number): void {
     this.time += dt;
     for (const k of this.karts) {
+      // Off-road from the previous substep's position, so each substep locates a kart once.
+      driveKart(k, dt, Math.abs(this.lateral.get(k.id) ?? 0) > TRACK.width / 2);
       const { along, lateral } = locate(k.pos);
-      driveKart(k, dt, Math.abs(lateral) > TRACK.width / 2);
+      this.lateral.set(k.id, this.fence(k, along, lateral));
       this.track(k, along, dt);
     }
     this.collideKarts();
-    for (const k of this.karts) {
-      this.collideScenery(k);
-    }
     this.updateBoxes(dt);
     this.updateTraps(dt);
     this.updateRockets(dt);
@@ -279,16 +283,24 @@ export class Race {
     }
   }
 
-  private collideScenery(k: Kart): void {
-    for (const o of SCENERY) {
-      if (!near(k, o.pos, o.radius)) {
-        continue;
-      }
-      const min = KART.radius + o.radius;
-      const n = awayFrom(k, o.pos);
-      k.pos = { x: o.pos.x + n.x * min, y: o.pos.y + n.y * min };
-      bounce(k, n.x, n.y);
+  /** Holds `k` inside the fence, bouncing it inward on contact; returns its lateral offset after. */
+  private fence(k: Kart, along: number, lateral: number): number {
+    const limit = FENCE.offset - KART.radius;
+    if (Math.abs(lateral) <= limit) {
+      return lateral;
     }
+    const side = Math.sign(lateral);
+    const { pos, heading } = offset(along, side * limit);
+    k.pos = pos;
+    // Right of travel is heading + π/2; inward is the other way on the right-hand fence.
+    bounce(k, -side * Math.cos(heading + Math.PI / 2), -side * Math.sin(heading + Math.PI / 2));
+    const last = this.lastFence.get(k.id);
+    if (last === undefined || this.time - last >= BUMP_EVENT_GAP) {
+      this.lastFence.set(k.id, this.time);
+      const contact = offset(along, side * FENCE.offset).pos;
+      this.events.push({ type: "bump", x: contact.x, y: contact.y });
+    }
+    return side * limit;
   }
 
   private useItem(k: Kart): void {

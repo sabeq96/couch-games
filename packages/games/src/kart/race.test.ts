@@ -3,7 +3,7 @@ import { RACE, Race } from "./race.ts";
 import type { ItemKind, Kart } from "./kart.ts";
 import { KART } from "./kart.ts";
 import { ITEM } from "./items.ts";
-import { CHECKPOINTS, SCENERY, TRACK_LENGTH, locate, pointAt } from "./track.ts";
+import { CHECKPOINTS, FENCE, TRACK, TRACK_LENGTH, locate, pointAt } from "./track.ts";
 
 const SEG = TRACK_LENGTH / CHECKPOINTS;
 
@@ -209,20 +209,47 @@ describe("Race collisions", () => {
     expect(race.takeEvents().filter((e) => e.type === "bump")).toHaveLength(1);
   });
 
-  it("kart never ends inside a tree", () => {
+  it("fence keeps a kart driving straight out sideways inside and bumps it", () => {
+    for (const side of [1, -1]) {
+      const race = started();
+      const a = kart(race, "a");
+      const { pos, heading } = pointAt(620);
+      a.pos = { x: pos.x, y: pos.y };
+      a.heading = heading + (side * Math.PI) / 2;
+      race.input("a", { button: "gas", down: true });
+      const bumps = [];
+      for (let i = 0; i < 120; i++) {
+        race.update(1 / 60);
+        const { lateral } = locate(a.pos);
+        expect(Math.abs(lateral)).toBeLessThanOrEqual(FENCE.offset - KART.radius + 1e-6);
+        bumps.push(...race.takeEvents().filter((e) => e.type === "bump"));
+      }
+      expect(bumps.length).toBeGreaterThan(0);
+      // Throttled to one per 0.3 s.
+      expect(bumps.length).toBeLessThanOrEqual(Math.ceil(2 / 0.3));
+      const contact = bumps[0];
+      expect(contact.type === "bump" && locate(contact).lateral).toBeCloseTo(
+        side * FENCE.offset,
+        1,
+      );
+    }
+  });
+
+  it("nothing on the verge stops a kart: scenery is not solid", () => {
     const race = started();
     const a = kart(race, "a");
-    const tree = SCENERY[0];
-    a.pos = { x: tree.pos.x - 6, y: tree.pos.y };
-    a.heading = 0;
+    const { pos, heading } = pointAt(615);
+    const verge = TRACK.width / 2 + 1.5;
+    a.pos = {
+      x: pos.x + Math.cos(heading + Math.PI / 2) * verge,
+      y: pos.y + Math.sin(heading + Math.PI / 2) * verge,
+    };
+    a.heading = heading;
     race.input("a", { button: "gas", down: true });
-    let closest = Infinity;
-    for (let i = 0; i < 120; i++) {
-      race.update(1 / 60);
-      closest = Math.min(closest, Math.hypot(a.pos.x - tree.pos.x, a.pos.y - tree.pos.y));
-    }
-    expect(closest).toBeGreaterThanOrEqual(KART.radius + tree.radius - 1e-6);
-    expect(closest).toBeLessThan(KART.radius + tree.radius + 0.5);
+    race.update(2);
+    expect(race.takeEvents().filter((e) => e.type === "bump")).toEqual([]);
+    expect(a.speed).toBeCloseTo(KART.offRoadMax, 1);
+    expect(locate(a.pos).lateral).toBeCloseTo(verge, 0);
   });
 });
 

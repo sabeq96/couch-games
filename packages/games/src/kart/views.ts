@@ -1,6 +1,6 @@
 import { PerspectiveCamera } from "three";
 import type { Vec2 } from "./track.ts";
-import { SCENERY } from "./track.ts";
+import { DECOR, TREE_KINDS } from "./track.ts";
 import { groundHeight, trackBounds } from "./terrain.ts";
 
 /** Screen rectangle in CSS pixels, origin top-left. */
@@ -50,7 +50,7 @@ const CHASE = {
   crown: 2.6, // m, tree crown radius per unit of tree scale, plus a margin
 };
 
-const TREES = SCENERY.filter((o) => o.kind === "tree");
+const TREES = DECOR.filter((d) => TREE_KINDS.includes(d.kind));
 
 /** Furthest distance (≤ CHASE.back) behind (x, y) along -heading that is clear of tree crowns. */
 function clearBack(x: number, y: number, fx: number, fy: number): number {

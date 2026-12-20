@@ -1,4 +1,5 @@
 import {
+  AdditiveBlending,
   BoxGeometry,
   CanvasTexture,
   CircleGeometry,
@@ -6,7 +7,9 @@ import {
   CylinderGeometry,
   Group,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
+  PlaneGeometry,
   SRGBColorSpace,
   SphereGeometry,
   TorusGeometry,
@@ -14,7 +17,7 @@ import {
 import type { BufferGeometry, Material, Object3D, Scene, Texture } from "three";
 import type { Race } from "./race.ts";
 import type { TimeOfDay } from "./world.ts";
-import { groundHeight } from "./world.ts";
+import { groundHeight } from "./terrain.ts";
 
 export interface Actors {
   /** Moves every mesh to match the race; call once per frame. */
@@ -49,6 +52,32 @@ function mesh(g: BufferGeometry, m: Material, shadow = true): Mesh {
   const out = new Mesh(g, m);
   out.castShadow = shadow;
   return out;
+}
+
+/** Headlight beam on the ground: near edge at the bottom, fading and widening toward the top. */
+function beamTexture(): Texture {
+  const w = 64;
+  const h = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext("2d")!;
+  const img = g.createImageData(w, h);
+  for (let row = 0; row < h; row++) {
+    const far = 1 - row / (h - 1); // 0 at the kart, 1 at the far end
+    const half = 0.35 + 0.65 * far; // beam half-width as a fraction of the texture
+    for (let col = 0; col < w; col++) {
+      const across = Math.abs(col / (w - 1) - 0.5) * 2;
+      const side = Math.max(0, 1 - across / half);
+      const a = side ** 1.5 * (1 - far) ** 1.2 * Math.min(1, far * 8);
+      const i = (row * w + col) * 4;
+      img.data.set([255, 236, 190, Math.round(a * 255)], i);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
 }
 
 /** Creates meshes for karts, boxes, traps and rockets in `scene`; `colors[i]` is kart i's colour. */
@@ -98,10 +127,37 @@ export function createActors(
     depthWrite: false,
   });
 
+  // Night only: a cheap additive light pool ahead of each kart instead of a real spotlight.
+  const beamTex = night ? beamTexture() : null;
+  let beam: Mesh | null = null;
+  if (beamTex) {
+    const beamGeo = geo(new PlaneGeometry(6, 10));
+    beamGeo.rotateX(-Math.PI / 2); // texture top → -z
+    beamGeo.rotateY(-Math.PI / 2); // -z → +x, the kart's forward
+    beamGeo.translate(6, 0.1, 0);
+    const beamMat = new MeshBasicMaterial({
+      map: beamTex,
+      transparent: true,
+      opacity: 0.85,
+      blending: AdditiveBlending,
+      depthWrite: false,
+    });
+    materials.push(beamMat);
+    beam = new Mesh(beamGeo, beamMat);
+  }
+
   const karts = race.karts.map((_, i) => {
     const group = new Group();
     const visual = new Group(); // spins during a spin-out
-    const paint = mat({ color: colors[i] ?? "#cccccc", flatShading: true, roughness: 0.5 });
+    const color = colors[i] ?? "#cccccc";
+    // At night the paint glows a little so each kart stays readable in the dark.
+    const paint = mat({
+      color,
+      emissive: color,
+      emissiveIntensity: night ? 0.35 : 0,
+      flatShading: true,
+      roughness: 0.5,
+    });
     const body = mesh(bodyGeo, paint);
     body.position.y = 0.55;
     const nose = mesh(noseGeo, paint);
@@ -127,6 +183,9 @@ export function createActors(
     const shield = mesh(shieldGeo, shieldMat, false);
     shield.position.y = 0.8;
     group.add(visual, shield);
+    if (beam) {
+      group.add(beam.clone());
+    }
     root.add(group);
     return { group, visual, shield };
   });
@@ -253,6 +312,7 @@ export function createActors(
         m.dispose();
       }
       boxTex.dispose();
+      beamTex?.dispose();
     },
   };
 }

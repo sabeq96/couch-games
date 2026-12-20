@@ -20,6 +20,8 @@ import {
   SphereGeometry,
 } from "three";
 import type { Scene, Texture } from "three";
+import type { Bounds } from "./terrain.ts";
+import { groundHeight, heightAt, trackBounds } from "./terrain.ts";
 import { SCENERY, TRACK, TRACK_LENGTH, locate, pointAt } from "./track.ts";
 
 export type TimeOfDay = "day" | "night";
@@ -33,8 +35,6 @@ export interface World {
 
 const HALF = TRACK.width / 2;
 const KERB = 1; // m wide
-const FLAT = 6; // m from the road edge kept flat, so no ground triangle rises over the kerb
-const HILL_RISE = 10; // m beyond FLAT over which the hills fade in
 const DIRT = 3; // m from the road edge tinted as dirt
 const GROUND_MARGIN = 80; // m around the track
 const GROUND_CELL = 2; // m
@@ -49,52 +49,10 @@ const LOOK = {
   night: {
     sky: "#0b1026",
     fog: [90, 380] as const,
-    sun: { color: "#9fb4ff", intensity: 0.35 },
-    hemi: { sky: "#3a4680", ground: "#141c12", intensity: 0.6 },
+    sun: { color: "#9fb4ff", intensity: 0.9 },
+    hemi: { sky: "#5866a8", ground: "#1c2818", intensity: 1.1 },
   },
 };
-
-const smoothstep = (t: number) => {
-  const c = Math.min(1, Math.max(0, t));
-  return c * c * (3 - 2 * c);
-};
-
-/** Rolling hills, flat near the road. Shared by the ground, scenery, karts and cameras. */
-function hills(x: number, y: number): number {
-  return (
-    0.9 +
-    0.9 * Math.sin(x * 0.045 + 1.3) * Math.cos(y * 0.05 - 0.4) +
-    0.6 * Math.sin(x * 0.11 + y * 0.07)
-  );
-}
-
-function heightAt(x: number, y: number, lateral: number): number {
-  return smoothstep((Math.abs(lateral) - HALF - FLAT) / HILL_RISE) * hills(x, y);
-}
-
-/** Terrain height (Three y) at rule point (x, y); 0 on and near the road. */
-export function groundHeight(x: number, y: number): number {
-  return heightAt(x, y, locate({ x, y }).lateral);
-}
-
-interface Bounds {
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
-}
-
-function trackBounds(): Bounds {
-  const b = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
-  for (let a = 0; a < TRACK_LENGTH; a += 2) {
-    const { pos } = pointAt(a);
-    b.minX = Math.min(b.minX, pos.x);
-    b.maxX = Math.max(b.maxX, pos.x);
-    b.minY = Math.min(b.minY, pos.y);
-    b.maxY = Math.max(b.maxY, pos.y);
-  }
-  return b;
-}
 
 function buildGround(b: Bounds): WorldMesh {
   const w = b.maxX - b.minX + 2 * GROUND_MARGIN;

@@ -1,7 +1,7 @@
 import { PerspectiveCamera } from "three";
 import type { Vec2 } from "./track.ts";
-import { TRACK_LENGTH, pointAt } from "./track.ts";
-import { groundHeight } from "./world.ts";
+import { SCENERY } from "./track.ts";
+import { groundHeight, trackBounds } from "./terrain.ts";
 
 /** Screen rectangle in CSS pixels, origin top-left. */
 export interface Rect {
@@ -46,7 +46,23 @@ const CHASE = {
   up: 3.5, // m above the ground
   ahead: 6, // m ahead of the kart, where the camera looks
   lag: 0.15, // s, exponential follow time constant
+  minBack: 2, // m, closest the camera pulls in to stay out of tree crowns
+  crown: 2.6, // m, tree crown radius per unit of tree scale, plus a margin
 };
+
+const TREES = SCENERY.filter((o) => o.kind === "tree");
+
+/** Furthest distance (≤ CHASE.back) behind (x, y) along -heading that is clear of tree crowns. */
+function clearBack(x: number, y: number, fx: number, fy: number): number {
+  for (let back = CHASE.back; back > CHASE.minBack; back -= 0.5) {
+    const cx = x - fx * back;
+    const cy = y - fy * back;
+    if (TREES.every((t) => Math.hypot(t.pos.x - cx, t.pos.y - cy) > CHASE.crown * t.scale)) {
+      return back;
+    }
+  }
+  return CHASE.minBack;
+}
 
 /** Angle difference b − a wrapped into (−π, π]. */
 function angleDelta(a: number, b: number): number {
@@ -59,6 +75,7 @@ export class ChaseCamera {
   readonly camera = new PerspectiveCamera(CHASE.fov, 1, 0.5, 600);
   private pos: Vec2 | null = null;
   private heading = 0;
+  private back: number = CHASE.back;
 
   follow(pos: Vec2, heading: number, dt: number): void {
     if (this.pos === null) {
@@ -73,11 +90,15 @@ export class ChaseCamera {
     const fx = Math.cos(this.heading);
     const fy = Math.sin(this.heading);
     const ground = groundHeight(this.pos.x, this.pos.y);
+    // Pull in at once when a tree is in the way; ease back out like the rest of the follow.
+    const clear = clearBack(this.pos.x, this.pos.y, fx, fy);
+    this.back =
+      clear < this.back ? clear : this.back + (clear - this.back) * (1 - Math.exp(-dt / CHASE.lag));
     // Rule (x, y) is Three (x, 0, y).
     this.camera.position.set(
-      this.pos.x - fx * CHASE.back,
+      this.pos.x - fx * this.back,
       ground + CHASE.up,
-      this.pos.y - fy * CHASE.back,
+      this.pos.y - fy * this.back,
     );
     this.camera.lookAt(this.pos.x + fx * CHASE.ahead, ground, this.pos.y + fy * CHASE.ahead);
   }
@@ -85,16 +106,10 @@ export class ChaseCamera {
 
 /** A fixed camera high above the track centre that sees the whole track. */
 export function createOverviewCamera(): PerspectiveCamera {
-  const xs: Array<number> = [];
-  const ys: Array<number> = [];
-  for (let a = 0; a < TRACK_LENGTH; a += 4) {
-    const { pos } = pointAt(a);
-    xs.push(pos.x);
-    ys.push(pos.y);
-  }
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const b = trackBounds();
+  const cx = (b.minX + b.maxX) / 2;
+  const cy = (b.minY + b.maxY) / 2;
+  const span = Math.max(b.maxX - b.minX, b.maxY - b.minY);
   const camera = new PerspectiveCamera(50, 1, 1, 1000);
   // Slightly south of the centre so the view is tilted, not straight down.
   camera.position.set(cx, span * 0.85, cy + span * 0.35);

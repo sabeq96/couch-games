@@ -105,6 +105,7 @@ export const kart: GameDefinition = {
         actors.dispose();
         world.dispose();
         renderer.dispose();
+        renderer.forceContextLoss();
         canvas.remove();
       },
     };

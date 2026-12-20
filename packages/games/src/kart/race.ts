@@ -1,8 +1,10 @@
 import type { GameResult } from "../types.ts";
 import type { ItemKind, Kart } from "./kart.ts";
 import { KART, driveKart, newKart } from "./kart.ts";
+import { ITEM, rollItem } from "./items.ts";
 import type { Vec2 } from "./track.ts";
 import {
+  BOX_ROWS,
   CHECKPOINTS,
   SCENERY,
   TRACK,
@@ -31,6 +33,29 @@ export type RaceEvent =
   | { type: "hit"; kartId: string; by: "banana" | "bomb" | "rocket"; blocked: boolean }
   | { type: "end" };
 
+export interface Box {
+  pos: Vec2;
+  /** Seconds until it is back; 0 = present. */
+  respawn: number;
+}
+
+export interface Trap {
+  id: number;
+  kind: "banana" | "bomb";
+  pos: Vec2;
+  owner: string;
+  age: number;
+}
+
+export interface Rocket {
+  id: number;
+  pos: Vec2;
+  heading: number;
+  owner: string;
+  target: string | null;
+  age: number;
+}
+
 const SEGMENT = TRACK_LENGTH / CHECKPOINTS;
 const WRONG_WAY_SPEED = 2; // m/s
 const WRONG_WAY_DELAY = 1; // s
@@ -48,11 +73,32 @@ function bounce(k: Kart, nx: number, ny: number): void {
   k.speed *= RACE.bumpKeep;
 }
 
+/** Unit vector from `p` to the kart; a kart exactly on `p` gets the way back from its facing. */
+function awayFrom(k: Kart, p: Vec2): Vec2 {
+  const dx = k.pos.x - p.x;
+  const dy = k.pos.y - p.y;
+  const d = Math.hypot(dx, dy);
+  return d === 0 ? { x: -Math.cos(k.heading), y: -Math.sin(k.heading) } : { x: dx / d, y: dy / d };
+}
+
+function near(k: Kart, p: Vec2, radius: number): boolean {
+  return Math.hypot(k.pos.x - p.x, k.pos.y - p.y) < KART.radius + radius;
+}
+
+/** Angle difference b − a wrapped into (−π, π]. */
+function angleDelta(a: number, b: number): number {
+  const d = (((b - a) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  return d > Math.PI ? d - 2 * Math.PI : d;
+}
+
 export class Race {
   phase: "countdown" | "racing" | "done" = "countdown";
   countdown: number = RACE.countdown;
   time = 0;
   karts: Array<Kart>;
+  boxes: Array<Box> = BOX_ROWS.map((p) => ({ pos: { x: p.x, y: p.y }, respawn: 0 }));
+  traps: Array<Trap> = [];
+  rockets: Array<Rocket> = [];
 
   private random: () => number;
   private events: Array<RaceEvent> = [];
@@ -60,6 +106,7 @@ export class Race {
   private wrongTime = new Map<string, number>();
   private lastBump = new Map<string, number>();
   private firstFinish: number | null = null;
+  private nextId = 1;
 
   constructor(ids: Array<string>, random: () => number = Math.random) {
     this.random = random;
@@ -157,6 +204,9 @@ export class Race {
     for (const k of this.karts) {
       this.collideScenery(k);
     }
+    this.updateBoxes(dt);
+    this.updateTraps(dt);
+    this.updateRockets(dt);
     const finished = this.karts.filter((k) => k.finishedAt !== null).length;
     const timedOut =
       this.firstFinish !== null && this.time - this.firstFinish >= RACE.finishTimeout - 1e-9;
@@ -231,21 +281,116 @@ export class Race {
 
   private collideScenery(k: Kart): void {
     for (const o of SCENERY) {
-      const min = KART.radius + o.radius;
-      const dx = k.pos.x - o.pos.x;
-      const dy = k.pos.y - o.pos.y;
-      const d = Math.hypot(dx, dy);
-      if (d >= min) {
+      if (!near(k, o.pos, o.radius)) {
         continue;
       }
-      // A kart exactly on the centre is pushed back the way it faces.
-      const nx = d === 0 ? -Math.cos(k.heading) : dx / d;
-      const ny = d === 0 ? -Math.sin(k.heading) : dy / d;
-      k.pos = { x: o.pos.x + nx * min, y: o.pos.y + ny * min };
-      bounce(k, nx, ny);
+      const min = KART.radius + o.radius;
+      const n = awayFrom(k, o.pos);
+      k.pos = { x: o.pos.x + n.x * min, y: o.pos.y + n.y * min };
+      bounce(k, n.x, n.y);
     }
   }
 
-  /** Items are not in the race yet. */
-  private useItem(_k: Kart): void {}
+  private useItem(k: Kart): void {
+    const item = k.item;
+    if (this.phase !== "racing" || item === null) {
+      return;
+    }
+    k.item = null;
+    this.events.push({ type: "use", kartId: k.id, item });
+    const fx = Math.cos(k.heading);
+    const fy = Math.sin(k.heading);
+    if (item === "banana" || item === "bomb") {
+      const pos = { x: k.pos.x - fx * ITEM.trapBack, y: k.pos.y - fy * ITEM.trapBack };
+      this.traps.push({ id: this.nextId++, kind: item, pos, owner: k.id, age: 0 });
+      if (this.traps.length > ITEM.maxTraps) {
+        this.traps.shift();
+      }
+    } else if (item === "rocket") {
+      const order = this.standings();
+      const ahead = this.karts.find((x) => x.id === order[order.indexOf(k.id) - 1]);
+      this.rockets.push({
+        id: this.nextId++,
+        pos: { x: k.pos.x, y: k.pos.y },
+        heading: k.heading,
+        owner: k.id,
+        target: ahead && ahead.finishedAt === null ? ahead.id : null,
+        age: 0,
+      });
+    } else if (item === "shield") {
+      k.shield = ITEM.shield;
+    } else {
+      k.boost = ITEM.boost;
+    }
+  }
+
+  private updateBoxes(dt: number): void {
+    for (const box of this.boxes) {
+      box.respawn = Math.max(0, box.respawn - dt);
+      for (const k of this.karts) {
+        if (box.respawn > 0 || !near(k, box.pos, ITEM.boxRadius)) {
+          continue;
+        }
+        box.respawn = ITEM.boxRespawn;
+        if (k.item === null) {
+          const order = this.standings();
+          k.item = rollItem(order.indexOf(k.id), order.length, this.random);
+          this.events.push({ type: "pickup", kartId: k.id, item: k.item });
+        }
+      }
+    }
+  }
+
+  private updateTraps(dt: number): void {
+    for (const t of this.traps) {
+      t.age += dt;
+    }
+    this.traps = this.traps.filter((t) => {
+      const k = this.karts.find(
+        (x) => (x.id !== t.owner || t.age >= ITEM.grace) && near(x, t.pos, ITEM.trapRadius),
+      );
+      if (!k) {
+        return true;
+      }
+      this.hit(k, t.kind, t.pos);
+      return false;
+    });
+  }
+
+  private updateRockets(dt: number): void {
+    this.rockets = this.rockets.filter((r) => {
+      r.age += dt;
+      if (r.age >= ITEM.rocketLife) {
+        return false;
+      }
+      const target = this.karts.find((x) => x.id === r.target);
+      if (target) {
+        const want = Math.atan2(target.pos.y - r.pos.y, target.pos.x - r.pos.x);
+        const turn = ITEM.rocketTurn * dt;
+        r.heading += Math.max(-turn, Math.min(turn, angleDelta(r.heading, want)));
+      }
+      r.pos.x += Math.cos(r.heading) * ITEM.rocketSpeed * dt;
+      r.pos.y += Math.sin(r.heading) * ITEM.rocketSpeed * dt;
+      const k = this.karts.find((x) => x.id !== r.owner && near(x, r.pos, ITEM.rocketRadius));
+      if (!k) {
+        return true;
+      }
+      this.hit(k, "rocket", r.pos);
+      return false;
+    });
+  }
+
+  /** A trap or rocket at `from` reaches `k`: a shield absorbs it, else spin (bomb: bounce away). */
+  private hit(k: Kart, by: "banana" | "bomb" | "rocket", from: Vec2): void {
+    const blocked = k.shield > 0;
+    if (blocked) {
+      k.shield = 0;
+    } else if (by === "bomb") {
+      const n = awayFrom(k, from);
+      bounce(k, n.x, n.y);
+    } else {
+      k.spin = ITEM.spin;
+    }
+    this.events.push({ type: "hit", kartId: k.id, by, blocked });
+  }
 }

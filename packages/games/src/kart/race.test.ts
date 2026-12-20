@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 import { RACE, Race } from "./race.ts";
-import type { Kart } from "./kart.ts";
+import type { ItemKind, Kart } from "./kart.ts";
 import { KART } from "./kart.ts";
-import { CHECKPOINTS, SCENERY, TRACK_LENGTH, pointAt } from "./track.ts";
+import { ITEM } from "./items.ts";
+import { CHECKPOINTS, SCENERY, TRACK_LENGTH, locate, pointAt } from "./track.ts";
 
 const SEG = TRACK_LENGTH / CHECKPOINTS;
 
@@ -222,5 +223,219 @@ describe("Race collisions", () => {
     }
     expect(closest).toBeGreaterThanOrEqual(KART.radius + tree.radius - 1e-6);
     expect(closest).toBeLessThan(KART.radius + tree.radius + 0.5);
+  });
+});
+
+/** Puts a kart on the centre line at `along`, facing along the track, moving at `speed`. */
+function place(k: Kart, along: number, speed = 0): void {
+  const { pos, heading } = pointAt(along);
+  k.pos = { x: pos.x, y: pos.y };
+  k.heading = heading;
+  k.speed = speed;
+}
+
+function use(race: Race, k: Kart, item: ItemKind): void {
+  k.item = item;
+  race.input(k.id, { button: "item", down: true });
+}
+
+/** Puts `k` 4 m before box 0, heading at it at 10 m/s. */
+function approachBox(race: Race, k: Kart): void {
+  const box = race.boxes[0].pos;
+  const { heading } = pointAt(locate(box).along);
+  k.pos = { x: box.x - Math.cos(heading) * 4, y: box.y - Math.sin(heading) * 4 };
+  k.heading = heading;
+  k.speed = 10;
+}
+
+describe("Race mystery boxes", () => {
+  it("gives an item, emits pickup and is gone for 4 s", () => {
+    const race = started();
+    const a = kart(race, "a");
+    approachBox(race, a);
+    race.update(0.5);
+    expect(a.item).not.toBeNull();
+    expect(race.takeEvents()).toContainEqual({ type: "pickup", kartId: "a", item: a.item });
+    const left = race.boxes[0].respawn;
+    expect(left).toBeGreaterThan(3.5);
+    place(a, 0);
+    race.update(left - 0.05);
+    expect(race.boxes[0].respawn).toBeGreaterThan(0);
+    race.update(0.1);
+    expect(race.boxes[0].respawn).toBe(0);
+  });
+
+  it("breaks but leaves the held item when the kart already has one", () => {
+    const race = started();
+    const a = kart(race, "a");
+    a.item = "shield";
+    approachBox(race, a);
+    race.update(0.5);
+    expect(a.item).toBe("shield");
+    expect(race.boxes[0].respawn).toBeGreaterThan(0);
+    expect(race.takeEvents().filter((e) => e.type === "pickup")).toEqual([]);
+  });
+});
+
+describe("Race items", () => {
+  it("drops a banana behind; the owner reversing over it at once is not hit", () => {
+    const race = started();
+    const a = kart(race, "a");
+    place(a, 20);
+    use(race, a, "banana");
+    expect(a.item).toBeNull();
+    expect(race.takeEvents()).toContainEqual({ type: "use", kartId: "a", item: "banana" });
+    expect(race.traps).toHaveLength(1);
+    const trap = race.traps[0];
+    expect(locate(trap.pos).along).toBeCloseTo(20 - ITEM.trapBack, 0);
+    race.input("a", { button: "brake", down: true });
+    race.update(0.9);
+    expect(a.spin).toBe(0);
+    expect(race.traps).toHaveLength(1);
+  });
+
+  it("spins another kart that drives over a banana and removes it", () => {
+    const race = started();
+    const [a, b] = [kart(race, "a"), kart(race, "b")];
+    place(a, 20);
+    use(race, a, "banana");
+    place(a, 60);
+    place(b, 8, 12);
+    race.takeEvents();
+    race.update(1);
+    expect(b.spin).toBeGreaterThan(0);
+    expect(race.traps).toEqual([]);
+    expect(race.takeEvents()).toContainEqual({
+      type: "hit",
+      kartId: "b",
+      by: "banana",
+      blocked: false,
+    });
+  });
+
+  it("bomb pushes the kart away from it", () => {
+    const race = started();
+    const [a, b] = [kart(race, "a"), kart(race, "b")];
+    place(a, 20);
+    use(race, a, "bomb");
+    const bomb = { ...race.traps[0].pos };
+    place(a, 60);
+    place(b, 8, 12);
+    race.takeEvents();
+    race.update(1);
+    expect(race.takeEvents()).toContainEqual({
+      type: "hit",
+      kartId: "b",
+      by: "bomb",
+      blocked: false,
+    });
+    expect(race.traps).toEqual([]);
+    const away = (b.pos.x - bomb.x) * b.push.x + (b.pos.y - bomb.y) * b.push.y;
+    expect(away).toBeGreaterThan(0);
+    expect(b.spin).toBe(0);
+  });
+
+  it("shield blocks one banana and is then gone", () => {
+    const race = started();
+    const [a, b] = [kart(race, "a"), kart(race, "b")];
+    use(race, b, "shield");
+    expect(b.shield).toBe(ITEM.shield);
+    place(a, 20);
+    use(race, a, "banana");
+    place(a, 60);
+    place(b, 8, 12);
+    race.takeEvents();
+    race.update(1);
+    expect(race.takeEvents()).toContainEqual({
+      type: "hit",
+      kartId: "b",
+      by: "banana",
+      blocked: true,
+    });
+    expect(b.spin).toBe(0);
+    expect(b.shield).toBe(0);
+  });
+
+  it("speed boosts the kart past maxSpeed while it lasts", () => {
+    const race = started();
+    const a = kart(race, "a");
+    place(a, 0, KART.maxSpeed);
+    use(race, a, "speed");
+    expect(a.boost).toBe(ITEM.boost);
+    race.input("a", { button: "gas", down: true });
+    race.update(0.5);
+    expect(a.speed).toBeGreaterThan(KART.maxSpeed);
+  });
+
+  it("rocket from 2nd targets 1st and hits it", () => {
+    const race = started();
+    const [a, b] = [kart(race, "a"), kart(race, "b")];
+    teleport(race, a, 30);
+    teleport(race, b, 10);
+    expect(race.standings()).toEqual(["a", "b"]);
+    use(race, b, "rocket");
+    expect(race.rockets).toHaveLength(1);
+    expect(race.rockets[0].target).toBe("a");
+    race.takeEvents();
+    race.update(1);
+    expect(race.takeEvents()).toContainEqual({
+      type: "hit",
+      kartId: "a",
+      by: "rocket",
+      blocked: false,
+    });
+    expect(a.spin).toBeGreaterThan(0);
+    expect(race.rockets).toEqual([]);
+  });
+
+  it("rocket from 1st has no target, flies straight and expires after 4 s", () => {
+    const race = started();
+    const [a, b] = [kart(race, "a"), kart(race, "b")];
+    teleport(race, a, 30);
+    teleport(race, b, 10);
+    use(race, a, "rocket");
+    const rocket = race.rockets[0];
+    expect(rocket.target).toBeNull();
+    const heading = rocket.heading;
+    race.update(1);
+    expect(race.rockets[0].heading).toBe(heading);
+    race.update(3.01);
+    expect(race.rockets).toEqual([]);
+  });
+
+  it("long frame still hits banana", () => {
+    const race = started();
+    const a = kart(race, "a");
+    place(a, 30, 24);
+    race.input("a", { button: "gas", down: true });
+    race.traps.push({ id: 99, kind: "banana", pos: pointAt(36).pos, owner: "b", age: 5 });
+    race.update(0.5);
+    expect(race.takeEvents()).toContainEqual({
+      type: "hit",
+      kartId: "a",
+      by: "banana",
+      blocked: false,
+    });
+  });
+
+  it("keeps at most 12 traps, dropping the oldest", () => {
+    const race = started();
+    const a = kart(race, "a");
+    use(race, a, "banana");
+    const oldest = race.traps[0].id;
+    for (let i = 0; i < 12; i++) {
+      use(race, a, "banana");
+    }
+    expect(race.traps).toHaveLength(ITEM.maxTraps);
+    expect(race.traps.map((t) => t.id)).not.toContain(oldest);
+  });
+
+  it("ignores the item button during the countdown", () => {
+    const race = new Race(["a", "b"], () => 0.5);
+    const a = kart(race, "a");
+    use(race, a, "banana");
+    expect(a.item).toBe("banana");
+    expect(race.traps).toEqual([]);
+    expect(race.takeEvents()).toEqual([]);
   });
 });

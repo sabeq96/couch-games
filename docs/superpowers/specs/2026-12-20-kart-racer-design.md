@@ -111,3 +111,14 @@ Item odds favour players further back (rocket and speed likelier for last place,
 - Track shape, as long as it's a fun closed loop with a few curves of different tightness and room for 4 karts side by side.
 - Exact shapes, colours and night lighting details.
 - How rules expose state/events to the renderer.
+
+## Revision 2 — after first renders (user feedback)
+
+Supersedes the sections above where they conflict.
+
+- **Track:** longer, ~1,100 m (≈45 s a lap at top speed), with more turns: a fast sweeper, a chicane, two hairpins and a long back straight. Still one track, 3 laps.
+- **Fences:** a low barrier along both sides of the whole track, 3 m outside the road edge (grass verge between road and fence still slows karts). Karts cannot leave the fenced corridor; touching the fence gives the fixed bump inward. Red/white barriers on corners, wooden fence on straights.
+- **Scenery is decorative:** nothing outside the fence is solid. ~3× more trees in 4–5 kinds (pine, round, poplar, birch, bushy) with size/tint variation, plus bushes, flower patches, rocks, farmhouses, barns, haystacks, tyre stacks at corners, a grandstand and start gantry at the line, and a windmill landmark.
+- **Jumps (user's rule):** two jumps, each a ramp followed by a hole across the full road width. Going over the ramp launches the kart; flight distance grows with speed, so a fast kart clears the hole and a slow one doesn't. A kart that lands in (or drives into) the hole falls, then respawns on the road just after the hole, facing forward, at speed 0. *My calls:* clearing needs about 2/3 of top speed; in the air the kart can't steer or change speed, flies over bananas/bombs, doesn't bump karts, but rockets still hit it; a fall takes ~1 s before the respawn; the held item is kept.
+- **Night:** brighter — stronger moon/fill, headlights that clearly light the road, more lamp posts.
+- **Karts:** more detailed, still primitives: chassis with nose, side pods, seat, rear spoiler, exhaust pipes; chunky wheels with hubs that spin with speed, front wheels that steer with tilt; driver with a helmet in the player colour holding a steering wheel; body leans a little in turns.

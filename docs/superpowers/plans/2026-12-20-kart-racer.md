@@ -307,7 +307,74 @@ Rules (all inside substeps, so a long frame can't skip them):
 
 ---
 
-### Task 7: HUD, banners and docs
+### Task 7: Longer track, fences, decorative scenery (rules)
+
+Implements spec "Revision 2": track, fences, scenery.
+
+**Files:** Modify `packages/games/src/kart/track.ts`, `track.test.ts`, `race.ts`, `race.test.ts`
+
+**Interfaces:**
+- Produces (track.ts): `FENCE = { offset: TRACK.width / 2 + 3 }` (lateral distance of the fence from the centre line); `JUMPS: ReadonlyArray<{ along: number; gap: number }>` (`along` = the ramp lip, `gap` = hole length in m; two entries, values chosen here so Task 8 can use them); `inGap(along: number): Jump | null`; `Decor` replacing `Obstacle`: `{ kind: DecorKind; pos: Vec2; heading: number; scale: number; tint: number /*0…1*/ }` with `DecorKind = "pine" | "round" | "poplar" | "birch" | "bushy" | "bush" | "flowers" | "rock" | "house" | "barn" | "haystack" | "tyres" | "grandstand" | "gantry" | "windmill"`; `DECOR: ReadonlyArray<Decor>` replaces `SCENERY`.
+- Removes: scenery collision in `race.ts` (`collideScenery`) — nothing outside the fence is solid.
+
+Rules:
+- New control points for a closed loop of 1,050–1,200 m containing a fast sweeper, a chicane, two hairpins and a straight ≥ 150 m (the back straight). Start/finish on a straight.
+- `JUMPS`: two jumps, one on the back straight, one on another straight; `gap = 10`; each at least 60 m from the start line, from each other, and from every `BOX_ROWS` row. Box rows stay at 20/50/80 % unless that conflicts — then move them, keeping 3 rows of 4.
+- Fence in `race.ts`: per substep, from the one `locate` call, if `|lateral| > FENCE.offset − KART.radius`, move the kart back along the lateral direction to exactly that distance, set `push` to `RACE.bump` m/s inward, multiply `speed` by `bumpKeep`, emit `bump` at the contact point (throttled 0.3 s per kart).
+- `DECOR`: fixed-seed generation. ~480 trees (5 tree kinds, mixed), ~120 bushes, ~60 flower patches, ~40 rocks scattered outside `FENCE.offset + 3`; plus hand-placed set pieces: `grandstand` and `gantry` at the start line (gantry spans the road; it's decorative so it may sit over the road), `tyres` stacks just outside the fence at the outside of each hairpin and the chicane, 3–5 `house`/`barn`/`haystack` clusters, one `windmill` visible from the back straight. Everything except `gantry` sits outside `FENCE.offset + 2`.
+
+- [ ] **Step 1: Failing tests:** track length within 1,050–1,200; road-doesn't-touch-itself with clearance `2 · FENCE.offset + 4` for samples > 60 m apart along; `JUMPS` has 2 entries with spacing rules above, `inGap` true inside `[along, along+gap)` only; all non-gantry `DECOR` outside `FENCE.offset + 2`; at least 400 trees covering all 5 tree kinds; one `windmill`, one `grandstand`, one `gantry`; fence: kart driven at full gas straight out sideways for 2 s stays with `|lateral| ≤ FENCE.offset − radius + 1e-6` and emits `bump`; kart that used to hit a tree no longer collides with anything off-road (remove/replace the old tree test). Update existing tests that referenced `SCENERY`/old geometry.
+- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS; `npx vp check`.
+- [ ] **Step 5:** Commit `Kart: longer track, fences and decorative scenery`.
+
+---
+
+### Task 8: Jumps and holes (rules)
+
+**Files:** Modify `kart.ts`, `kart.test.ts`, `race.ts`, `race.test.ts`
+
+**Interfaces:**
+- Produces: on `Kart`: `air: number` (s left airborne), `airTotal: number` (s of the current flight; renderer uses `1 − air/airTotal` for the arc), `fall: number` (s left of a fall; > 0 while falling). `JUMP = { airPerSpeed: 0.039, fallTime: 1, respawnAhead: 4 }`. New events `{ type: "jump"; kartId }`, `{ type: "fall"; kartId }`, `{ type: "respawn"; kartId }`.
+
+Rules (per substep):
+- Launch: a grounded kart (`air === 0 && fall === 0`) moving forward (`speed > 0`) whose along crosses a jump's `along` forward → `airTotal = air = speed · airPerSpeed` (flight distance ≈ `airPerSpeed · speed²`; 10 m gap needs ≈ 16 m/s), emit `jump`.
+- In the air: `driveKart` keeps heading and speed (no steering, no gas/brake/drag); position still integrates; fence still applies; no trap hits, no kart–kart bumps; rockets and boxes still hit/collect.
+- Landing: when `air` reaches 0, if `inGap(along)` → fall. A grounded kart whose along is inside a gap (drove in slowly or backwards) → fall too.
+- Fall: `fall = fallTime`, emit `fall`; while falling the kart doesn't move or collide and ignores input. When it ends: kart placed at `pointAt(jump.along + jump.gap + respawnAhead)` on the centre line, heading along the track, `speed 0`, `push 0`, `spin 0`, item kept, emit `respawn`. Checkpoint progress follows normally from the new position.
+
+- [ ] **Step 1: Failing tests:** kart at 24 m/s over a ramp clears the gap (never `fall`), lands past it; kart at 10 m/s over the same ramp falls, then after 1 s is at the respawn point with speed 0 heading along the track; in-air kart ignores tilt; in-air kart passes over a banana without spinning; grounded kart reversing into a gap falls; rocket still hits an airborne kart; `driveKart` with `air > 0` leaves speed and heading unchanged; lap counting still correct after a respawn (respawn doesn't skip or double-count checkpoints).
+- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS; `npx vp check`.
+- [ ] **Step 5:** Commit `Kart: jumps over holes, falls and respawn`.
+
+---
+
+### Task 9: World for the new track — fences, holes, ramps, decor, brighter night
+
+**Files:** Modify `world.ts`, `terrain.ts`, `views.ts` (only if the camera needs it), `index.ts` (only if needed)
+
+**Interfaces:** Consumes `FENCE`, `JUMPS`, `DECOR` from Task 7. `buildWorld` signature unchanged.
+
+- [ ] **Step 1:** Fences along both sides at `FENCE.offset`: red/white segmented barrier where the track curves (curvature above a threshold) and a wooden post-and-rail fence on straights; instanced; casts shadows.
+- [ ] **Step 2:** Jumps: a ramp (wedge in road colour with yellow/black chevrons) ending at `jump.along`; the road ribbon and kerbs are cut for the `gap`; the ground under the gap is a dark pit with visible walls between the fences, so it reads as a hole across the full width.
+- [ ] **Step 3:** Decor: instanced meshes per kind from primitives (pine cone stacks, round crowns, tall thin poplars, white-trunk birches, bushy multi-sphere crowns, bushes, flower patches as small coloured dots, rocks; houses/barns as boxes with prism roofs; haystacks; tyre stacks as torus stacks; grandstand with tiers and roof; gantry with checkered banner; windmill with slowly turning sails). Instance tint from `Decor.tint`. Keep draw calls low (one `InstancedMesh` per kind/part).
+- [ ] **Step 4:** Night: brighter moon and fill than now, lamp posts every ~60 m along both sides (emissive heads; still at most 4 real `PointLight`s), headlight pools stronger. Night stays clearly night (dark sky).
+- [ ] **Step 5: Visual check** (scratch page as in Task 6, 4 players, day and night, plus one frame with a kart mid-jump over a hole using a stubbed race state if needed): fences visible on both sides, holes clearly read as holes, dense varied scenery, set pieces visible, night readable. Screenshots under the scratchpad `kart-preview/` with a `-r2` suffix.
+- [ ] **Step 6:** `npx vp check && npx vp run -r test && npx vp run -r build` → pass. Commit `Kart: fences, holes, dense scenery and brighter night`.
+
+---
+
+### Task 10: Detailed karts, jump and fall visuals
+
+**Files:** Modify `actors.ts` (split kart model into `kartModel.ts` if `actors.ts` grows past ~400 lines)
+
+- [ ] **Step 1:** Kart model from primitives: chassis with tapered nose, side pods, seat, rear spoiler on two struts, twin exhaust pipes, front bumper; 4 chunky wheels with hub caps; driver body + helmet in the player colour with a visor, hands on a steering wheel. Player colour on body panels and helmet; dark trim elsewhere.
+- [ ] **Step 2:** Animation from rules state each frame: wheels spin by distance travelled; front wheels yaw with `controls.tilt` (max ~25°); body rolls up to ~6° into turns and pitches slightly on accel/brake; jump arc height `4 · h · p · (1 − p)` with `p = 1 − air/airTotal` and `h ≈ 0.12 · airTotal · speed` capped at 4 m, nose pitched along the arc; fall: kart sinks and fades into the pit over `fall`; after `respawn` it blinks for 1 s.
+- [ ] **Step 3: Visual check:** close-up screenshot of one kart (day) plus a 4-player frame; karts read as detailed karts at split-screen size. `-r2` suffix.
+- [ ] **Step 4:** `npx vp check && npx vp run -r test && npx vp run -r build` → pass. Commit `Kart: detailed karts with wheel, lean, jump and fall animation`.
+
+---
+
+### Task 11: HUD, banners and docs
 
 **Files:** Create `packages/games/src/kart/hud.ts`, `hud.test.ts`; Modify `kart/index.ts`, `GLOSSARY.md`, `FEATURES.md`, `ARCHITECTURE.md`, root `package.json` version
 
@@ -321,7 +388,7 @@ Rules (all inside substeps, so a long frame can't skip them):
 
 - [ ] **Step 1: Failing test:** `formatPlace` for 1–4 as above. Run → FAIL; implement; run → PASS.
 - [ ] **Step 2:** `createHud`: absolutely-positioned DOM overlay per kart rect (pointer-events none): 4 px border in the player colour; top-left name; top-right big place (`formatPlace`) and `Lap x/3` (show 3/3 after finishing); bottom-centre item slot (rounded square showing the held item's emoji/symbol — 🍌 💣 🚀 🛡️ ⚡ — or empty); centred banners per view: `3`, `2`, `1`, `GO!` from the countdown, `FINISH — 1st` on the kart's `finish` event (stays), `WRONG WAY` while `race.wrongWay(id)`, short `LAP 2` / `FINAL LAP` on `lap` events, a brief red flash on `hit` (blue if blocked). Overview quadrant gets a small "Overview" label only. Wire into `index.ts` (`layout` on resize, `update` each frame with drained events).
-- [ ] **Step 3:** Repeat Task 6 Step 7's visual check with 2 and 4 players: HUD readable at 1600×900, banners centred per view.
-- [ ] **Step 4: Docs.** `GLOSSARY.md`: **Kart layout** (tilt + Gas/Brake/Item), **Mystery box**, **Item**, **Lap**, **Checkpoint**; Controller layout row gains `kart`. `FEATURES.md`: feature lines for *Kart race* (2–4 players, split screen, 3 laps, finishing order as result), *Kart controller* (tilt steers relative to the kart; hold Gas/Brake; Item), *Kart items* (five items and what each does), *Kart day or night* (random per race), *Kart bumps*. `ARCHITECTURE.md`: `packages/games` contains `kart` too; under "Games are pure" note Three.js renders the kart game as Excalibur renders Pong. Bump root `package.json` version to `0.2.0` (edit the field; it's not a dependency).
+- [ ] **Step 3:** Also show a short `FELL!` banner on `fall`. Repeat Task 6 Step 7's visual check with 2 and 4 players: HUD readable at 1600×900, banners centred per view.
+- [ ] **Step 4: Docs.** `GLOSSARY.md`: **Kart layout** (tilt + Gas/Brake/Item), **Mystery box**, **Item**, **Lap**, **Checkpoint**; Controller layout row gains `kart`. `FEATURES.md`: feature lines for *Kart race* (2–4 players, split screen, 3 laps, finishing order as result), *Kart controller* (tilt steers relative to the kart; hold Gas/Brake; Item), *Kart items* (five items and what each does), *Kart day or night* (random per race), *Kart bumps* (karts and fences), *Kart jumps* (ramp + hole; too slow → fall and restart after the hole from 0). `ARCHITECTURE.md`: `packages/games` contains `kart` too; under "Games are pure" note Three.js renders the kart game as Excalibur renders Pong. Bump root `package.json` version to `0.2.0` (edit the field; it's not a dependency).
 - [ ] **Step 5:** `npm run ready` → passes.
 - [ ] **Step 6:** Commit `Kart: HUD, banners and docs`; push the branch.

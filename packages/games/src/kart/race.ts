@@ -74,10 +74,12 @@ function alongDelta(a: number, b: number): number {
   return d > TRACK_LENGTH / 2 ? d - TRACK_LENGTH : d;
 }
 
-/** Pushes `k` at RACE.bump m/s along unit (nx, ny) and slows it. */
+/** Pushes `k` at RACE.bump m/s along unit (nx, ny) and slows it; an airborne kart keeps its speed. */
 function bounce(k: Kart, nx: number, ny: number): void {
   k.push = { x: nx * RACE.bump, y: ny * RACE.bump };
-  k.speed *= RACE.bumpKeep;
+  if (k.air === 0) {
+    k.speed *= RACE.bumpKeep;
+  }
 }
 
 /** Unit vector from `p` to the kart; a kart exactly on `p` gets the way back from its facing. */

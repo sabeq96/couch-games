@@ -3,7 +3,16 @@ import { RACE, Race } from "./race.ts";
 import type { ItemKind, Kart } from "./kart.ts";
 import { JUMP, KART } from "./kart.ts";
 import { ITEM } from "./items.ts";
-import { CHECKPOINTS, FENCE, JUMPS, TRACK, TRACK_LENGTH, locate, pointAt } from "./track.ts";
+import {
+  CHECKPOINTS,
+  FENCE,
+  JUMPS,
+  TRACK,
+  TRACK_LENGTH,
+  locate,
+  offset,
+  pointAt,
+} from "./track.ts";
 
 const SEG = TRACK_LENGTH / CHECKPOINTS;
 
@@ -517,6 +526,29 @@ describe("Race jumps", () => {
     expect(a.air).toBeGreaterThan(0);
     // Speed is frozen in the air, so it is still the launch speed.
     expect(a.airTotal).toBeCloseTo(a.speed * JUMP.airPerSpeed, 10);
+  });
+
+  it("an airborne kart bounced by the fence keeps its speed and clears the hole", () => {
+    const race = started();
+    const a = kart(race, "a");
+    const lip = offset(first.along - 1, FENCE.offset - KART.radius - 1);
+    a.pos = lip.pos;
+    a.heading = lip.heading + 0.15; // drifting right, into the fence
+    a.speed = KART.maxSpeed;
+    race.input("a", { button: "gas", down: true });
+    let bumpedInAir = false;
+    for (let i = 0; i < 150; i++) {
+      race.update(0.01);
+      const bumped = race.takeEvents();
+      expect(bumped.map((e) => e.type)).not.toContain("fall");
+      if (a.air > 0 && bumped.some((e) => e.type === "bump")) {
+        bumpedInAir = true;
+        // Launch speed (the verge slowed it a little before the lip).
+        expect(a.speed).toBeCloseTo(a.airTotal / JUMP.airPerSpeed, 10);
+      }
+    }
+    expect(bumpedInAir).toBe(true);
+    expect(locate(a.pos).along).toBeGreaterThan(first.along + first.gap);
   });
 
   it("an airborne kart ignores tilt", () => {

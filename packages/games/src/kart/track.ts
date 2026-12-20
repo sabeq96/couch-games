@@ -244,6 +244,12 @@ export const JUMPS: ReadonlyArray<Jump> = [
   { along: 750, gap: 10 },
 ];
 
+/** Ramp wedge before each lip (m): rises from the road to `height` at `jump.along`. */
+export const RAMP = { length: 7, height: 0.7 };
+
+/** Depth of each jump hole (m). */
+export const PIT_DEPTH = 5;
+
 /** The jump whose hole covers `along`, if any. */
 export function inGap(along: number): Jump | null {
   return JUMPS.find((j) => along >= j.along && along < j.along + j.gap) ?? null;

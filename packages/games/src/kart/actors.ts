@@ -2,7 +2,6 @@ import {
   AdditiveBlending,
   BoxGeometry,
   CanvasTexture,
-  CircleGeometry,
   ConeGeometry,
   CylinderGeometry,
   Group,
@@ -15,9 +14,13 @@ import {
   TorusGeometry,
 } from "three";
 import type { BufferGeometry, Material, Object3D, Scene, Texture } from "three";
+import { JUMP, KART } from "./kart.ts";
+import { buildKartModel } from "./kartModel.ts";
+import { kartPose } from "./pose.ts";
 import type { Race } from "./race.ts";
 import type { TimeOfDay } from "./world.ts";
 import { groundHeight } from "./terrain.ts";
+import { locate } from "./track.ts";
 
 export interface Actors {
   /** Moves every mesh to match the race; call once per frame. */
@@ -27,6 +30,16 @@ export interface Actors {
 
 const SPIN_TURNS = 2; // visual turns over a full spin-out
 const BOX_SIZE = 1.2;
+const WHEEL_RADIUS = 0.33; // m, average of front and rear, for the roll rate
+/** Max front wheel yaw, body roll in turns and body pitch on gas/brake (rad). */
+const LEAN = { steer: 0.44, roll: 0.1, pitch: 0.05 };
+const BLINK_TIME = 1; // s of blinking after a respawn
+const BLINK_RATE = 40; // rad/s of the blink wave
+
+/** Fraction to move toward a target this frame for an exponential follow with time constant `tau`. */
+function ease(dt: number, tau: number): number {
+  return 1 - Math.exp(-dt / tau);
+}
 
 function questionTexture(): Texture {
   const canvas = document.createElement("canvas");
@@ -103,21 +116,9 @@ export function createActors(
   scene.add(root);
 
   // Karts: forward is local +x, so heading h is rotation.y = -h.
-  const bodyGeo = geo(new BoxGeometry(2, 0.5, 1.3));
-  const noseGeo = geo(new BoxGeometry(0.6, 0.3, 1));
-  const wheelGeo = geo(new CylinderGeometry(0.32, 0.32, 0.3, 10));
-  wheelGeo.rotateX(Math.PI / 2);
-  const headGeo = geo(new SphereGeometry(0.35, 12, 10));
-  const lampGeo = geo(new CircleGeometry(0.14, 10));
-  lampGeo.rotateY(Math.PI / 2);
+  const model = buildKartModel();
+  geometries.push(model.paint, model.trim, model.lamps, model.frontWheel, model.rearWheel);
   const shieldGeo = geo(new SphereGeometry(1.7, 20, 14));
-  const wheelMat = mat({ color: "#1d1d22", flatShading: true });
-  const headMat = mat({ color: "#f3f3f3", roughness: 0.4 });
-  const lampMat = mat({
-    color: "#fffbe6",
-    emissive: "#fff2b0",
-    emissiveIntensity: night ? 4 : 0.3,
-  });
   const shieldMat = mat({
     color: "#7fdcff",
     emissive: "#3fb8ff",
@@ -147,47 +148,69 @@ export function createActors(
   }
 
   const karts = race.karts.map((_, i) => {
-    const group = new Group();
+    const group = new Group(); // on the ground at the rule position, turned to the heading
+    const pose = new Group(); // lifted and pitched over ramps, jumps and pits
     const visual = new Group(); // spins during a spin-out
+    const chassis = new Group(); // rolls into turns and pitches on gas and brake
     const color = colors[i] ?? "#cccccc";
+    // Own materials per kart so one kart can fade into a pit alone.
     // At night the paint glows a little so each kart stays readable in the dark.
     const paint = mat({
       color,
       emissive: color,
       emissiveIntensity: night ? 0.35 : 0,
-      flatShading: true,
-      roughness: 0.5,
+      roughness: 0.45,
+      metalness: 0.1,
     });
-    const body = mesh(bodyGeo, paint);
-    body.position.y = 0.55;
-    const nose = mesh(noseGeo, paint);
-    nose.position.set(1.2, 0.45, 0);
-    const head = mesh(headGeo, headMat);
-    head.position.set(-0.3, 1.15, 0);
-    visual.add(body, nose, head);
-    for (const [x, z] of [
-      [0.7, 0.7],
-      [0.7, -0.7],
-      [-0.7, 0.7],
-      [-0.7, -0.7],
-    ]) {
-      const wheel = mesh(wheelGeo, wheelMat);
-      wheel.position.set(x, 0.32, z);
-      visual.add(wheel);
+    const trim = mat({ vertexColors: true, roughness: 0.6, metalness: 0.2 });
+    const tyres = mat({ vertexColors: true, roughness: 0.85, flatShading: true });
+    const lamp = mat({
+      color: "#fffbe6",
+      emissive: "#fff2b0",
+      emissiveIntensity: night ? 4 : 0.3,
+    });
+    chassis.add(mesh(model.paint, paint), mesh(model.trim, trim), mesh(model.lamps, lamp, false));
+    const spinners: Array<Mesh> = [];
+    const steerers: Array<Group> = [];
+    for (const w of model.wheels) {
+      const pivot = new Group();
+      pivot.position.set(w.x, w.y, w.z);
+      const wheel = mesh(w.front ? model.frontWheel : model.rearWheel, tyres);
+      pivot.add(wheel);
+      visual.add(pivot);
+      spinners.push(wheel);
+      if (w.front) {
+        steerers.push(pivot);
+      }
     }
-    for (const z of [0.4, -0.4]) {
-      const lamp = mesh(lampGeo, lampMat, false);
-      lamp.position.set(1.51, 0.5, z);
-      visual.add(lamp);
-    }
+    visual.add(chassis);
     const shield = mesh(shieldGeo, shieldMat, false);
     shield.position.y = 0.8;
-    group.add(visual, shield);
-    if (beam) {
-      group.add(beam.clone());
+    pose.add(visual, shield);
+    group.add(pose);
+    const light = beam?.clone() ?? null;
+    if (light) {
+      group.add(light);
     }
     root.add(group);
-    return { group, visual, shield };
+    return {
+      group,
+      pose,
+      visual,
+      chassis,
+      shield,
+      light,
+      spinners,
+      steerers,
+      fading: [paint, trim, tyres, lamp],
+      roll: 0,
+      pitch: 0,
+      tilt: 0,
+      speed: 0,
+      wheelTurn: 0,
+      fall: 0,
+      blink: 0,
+    };
   });
 
   // Mystery boxes.
@@ -276,11 +299,54 @@ export function createActors(
     sync(dt) {
       clock += dt;
       race.karts.forEach((k, i) => {
-        const { group, visual, shield } = karts[i];
+        const kv = karts[i];
+        const { group, pose, visual, chassis, shield, light } = kv;
+        const shape = kartPose(k, locate(k.pos).along);
         group.position.set(k.pos.x, groundHeight(k.pos.x, k.pos.y), k.pos.y);
         group.rotation.y = -k.heading;
+        pose.position.set(shape.ahead, shape.lift, 0);
+        // Ease the pitch so ramp, flight and landing blend instead of snapping.
+        pose.rotation.z += (shape.pitch - pose.rotation.z) * ease(dt, 0.06);
         visual.rotation.y = k.spin * SPIN_TURNS * 2 * Math.PI;
         shield.visible = k.shield > 0;
+        if (light) {
+          light.visible = k.air === 0 && k.fall === 0;
+        }
+
+        // Wheels roll with distance; front wheels steer with tilt; the body leans and squats.
+        const grounded = k.air === 0 && k.fall === 0;
+        kv.wheelTurn -= (k.speed * dt) / WHEEL_RADIUS;
+        for (const w of kv.spinners) {
+          w.rotation.z = kv.wheelTurn;
+        }
+        kv.tilt += (k.controls.tilt - kv.tilt) * ease(dt, 0.08);
+        for (const p of kv.steerers) {
+          p.rotation.y = -kv.tilt * LEAN.steer;
+        }
+        const fast = Math.min(1, Math.abs(k.speed) / KART.maxSpeed);
+        const roll = grounded && k.spin === 0 ? kv.tilt * fast * LEAN.roll : 0;
+        const accel = dt > 0 && grounded ? (k.speed - kv.speed) / dt : 0;
+        const squat = Math.max(-1, Math.min(1, accel / KART.brake)) * LEAN.pitch;
+        kv.speed = k.speed;
+        kv.roll += (roll - kv.roll) * ease(dt, 0.12);
+        kv.pitch += (squat - kv.pitch) * ease(dt, 0.15);
+        chassis.rotation.set(kv.roll, 0, kv.pitch);
+
+        // Fade while falling; blink for a while after the respawn.
+        if (kv.fall > 0 && k.fall === 0) {
+          kv.blink = BLINK_TIME;
+        }
+        kv.fall = k.fall;
+        kv.blink = Math.max(0, kv.blink - dt);
+        const opacity = k.fall > 0 ? k.fall / JUMP.fallTime : 1;
+        for (const m of kv.fading) {
+          if (m.transparent !== opacity < 1) {
+            m.transparent = opacity < 1;
+            m.needsUpdate = true;
+          }
+          m.opacity = opacity;
+        }
+        pose.visible = kv.blink === 0 || Math.sin(kv.blink * BLINK_RATE) > 0;
       });
 
       race.boxes.forEach((b, i) => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Rect } from "./views.ts";
-import { viewRects } from "./views.ts";
+import { ChaseCamera, viewRects } from "./views.ts";
+import { pointAt } from "./track.ts";
 
 function overlaps(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -52,5 +53,23 @@ describe("viewRects", () => {
     }
     // Inside the area and disjoint, so equal total area means no gaps.
     expect(karts.reduce((sum, r) => sum + r.w * r.h, 0)).toBe(1601 * 901);
+  });
+});
+
+describe("ChaseCamera", () => {
+  const { pos, heading } = pointAt(30);
+  const heightAfter = (lift: number) => {
+    const chase = new ChaseCamera();
+    chase.follow(pos, heading, 0);
+    for (let i = 0; i < 120; i++) {
+      chase.follow(pos, heading, 1 / 60, lift);
+    }
+    return chase.camera.position.y;
+  };
+
+  it("rises with a kart in the air and never sinks with a kart in a pit", () => {
+    const road = heightAfter(0);
+    expect(heightAfter(3) - road).toBeCloseTo(3, 1);
+    expect(heightAfter(-5)).toBeCloseTo(road);
   });
 });

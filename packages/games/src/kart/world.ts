@@ -39,6 +39,8 @@ import {
   DECOR,
   FENCE,
   JUMPS,
+  PIT_DEPTH,
+  RAMP,
   TRACK,
   TRACK_LENGTH,
   locate,
@@ -64,8 +66,6 @@ const KERB = 1; // m wide
 const DIRT = 3; // m from the road edge tinted as dirt
 const GROUND_MARGIN = 80; // m around the track
 const GROUND_CELL = 2; // m
-const PIT_DEPTH = 5; // m
-const RAMP = { length: 7, height: 0.7 }; // m; the wedge rises to the lip at `jump.along`
 const RIM = 3; // m of flat ground patched around each pit, covering the ground cut there
 const FENCE_STEP = 2; // m of centre line per fence segment
 const CURVED = 0.04; // rad of heading change over 10 m above which the fence is a red/white barrier

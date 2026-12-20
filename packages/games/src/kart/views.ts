@@ -76,8 +76,10 @@ export class ChaseCamera {
   private pos: Vec2 | null = null;
   private heading = 0;
   private back: number = CHASE.back;
+  private lift = 0;
 
-  follow(pos: Vec2, heading: number, dt: number): void {
+  /** `lift`: m the kart is drawn above the road; the camera rises with it but never sinks. */
+  follow(pos: Vec2, heading: number, dt: number, lift = 0): void {
     if (this.pos === null) {
       this.pos = { x: pos.x, y: pos.y };
       this.heading = heading;
@@ -86,10 +88,11 @@ export class ChaseCamera {
       this.pos.x += (pos.x - this.pos.x) * a;
       this.pos.y += (pos.y - this.pos.y) * a;
       this.heading += angleDelta(this.heading, heading) * a;
+      this.lift += (Math.max(0, lift) - this.lift) * a;
     }
     const fx = Math.cos(this.heading);
     const fy = Math.sin(this.heading);
-    const ground = groundHeight(this.pos.x, this.pos.y);
+    const ground = groundHeight(this.pos.x, this.pos.y) + this.lift;
     // Pull in at once when a tree is in the way; ease back out like the rest of the follow.
     const clear = clearBack(this.pos.x, this.pos.y, fx, fy);
     this.back =

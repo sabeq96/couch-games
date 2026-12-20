@@ -2,7 +2,9 @@ import { PCFShadowMap, Scene, WebGLRenderer } from "three";
 import type { PerspectiveCamera } from "three";
 import type { GameDefinition, GameInstance } from "../types.ts";
 import { createActors } from "./actors.ts";
+import { kartPose } from "./pose.ts";
 import { Race } from "./race.ts";
+import { locate } from "./track.ts";
 import type { Rect, ViewLayout } from "./views.ts";
 import { ChaseCamera, createOverviewCamera, viewRects } from "./views.ts";
 import type { TimeOfDay } from "./world.ts";
@@ -85,7 +87,9 @@ export const kart: GameDefinition = {
       actors.sync(dt);
       world.update(dt);
 
-      race.karts.forEach((k, i) => chases[i].follow(k.pos, k.heading, dt));
+      race.karts.forEach((k, i) =>
+        chases[i].follow(k.pos, k.heading, dt, kartPose(k, locate(k.pos).along).lift),
+      );
       renderer.setScissorTest(true);
       renderer.shadowMap.needsUpdate = true;
       layout.karts.forEach((r, i) => draw(chases[i].camera, r));

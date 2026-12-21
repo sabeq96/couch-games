@@ -1,5 +1,4 @@
 export type PowerUpKind = "speed" | "big" | "small" | "multiball" | "shield";
-export const KINDS: Array<PowerUpKind> = ["speed", "big", "small", "multiball", "shield"];
 
 export const POWERUP = {
   hits: 3, // how many hits an effect lasts

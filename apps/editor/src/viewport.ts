@@ -1,24 +1,18 @@
 import { buildScene } from "@couch/engine";
-import type { SceneFile, SceneNode, ScriptRegistry, Vec3 } from "@couch/engine";
-import {
-  MathUtils,
-  PerspectiveCamera,
-  Raycaster,
-  Scene,
-  Vector2,
-  WebGLRenderer,
-} from "three";
+import type { SceneJson, ScriptRegistry } from "@couch/engine";
+import { MathUtils, PerspectiveCamera, Raycaster, Scene, Vector2, WebGLRenderer } from "three";
 import type { Material, Mesh, Object3D } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import type { NodePath } from "./doc.ts";
 
 export type TransformMode = "translate" | "rotate" | "scale";
+type Triple = [number, number, number];
 
 export interface Transform {
-  position: Vec3;
-  rotation: Vec3; // degrees
-  scale: Vec3;
+  position: Triple;
+  rotation: Triple; // degrees
+  scale: Triple;
 }
 
 export interface ViewportEvents {
@@ -26,35 +20,36 @@ export interface ViewportEvents {
   transform(path: NodePath, transform: Transform): void;
 }
 
-function pathOf(object: Object3D): NodePath | undefined {
-  // Only `tagPaths` sets `userData.path`, always to a NodePath.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return object.userData.path as NodePath | undefined;
-}
+const isRuntime = (object: Object3D) => object.userData.runtime === true;
 
 /**
- * Sets `userData.path` on each built node. A node's scene children are its last
- * children: `build()` runs before they are added, so what it adds comes first.
+ * Where `object` sits in the saved tree under `root`. A runtime object (added by a script) gives
+ * the path of its nearest saved ancestor. Children are counted without the runtime ones.
  */
-export function tagPaths(parent: Object3D, nodes: Array<SceneNode>, path: NodePath = []): void {
-  const built = parent.children.slice(parent.children.length - nodes.length);
-  nodes.forEach((spec, i) => {
-    const node = built[i];
-    node.userData.path = [...path, i];
-    tagPaths(node, spec.children ?? [], [...path, i]);
-  });
+export function pathOf(root: Object3D, object: Object3D): NodePath {
+  const chain: Array<Object3D> = [];
+  for (let o: Object3D | null = object; o !== null && o !== root; o = o.parent) {
+    chain.unshift(o);
+  }
+  const path: NodePath = [];
+  let parent = root;
+  for (const node of chain) {
+    if (isRuntime(node)) {
+      break;
+    }
+    path.push(parent.children.filter((c) => !isRuntime(c)).indexOf(node));
+    parent = node;
+  }
+  return path;
 }
 
-/** The tagged node at `path` under `root`. */
-function findNode(root: Object3D, path: NodePath): Object3D | undefined {
-  const key = path.join("/");
-  let found: Object3D | undefined;
-  root.traverse((o) => {
-    if (pathOf(o)?.join("/") === key) {
-      found = o;
-    }
-  });
-  return found;
+/** The saved node at `path` under `root`. */
+export function findNode(root: Object3D, path: NodePath): Object3D | undefined {
+  let node: Object3D | undefined = root;
+  for (const index of path) {
+    node = node?.children.filter((c) => !isRuntime(c))[index];
+  }
+  return node;
 }
 
 function isShown(object: Object3D): boolean {
@@ -87,6 +82,8 @@ function dispose(root: Object3D): void {
 
 /** The editor's 3D view: draws a scene through its scripts' `build()`, picks and moves nodes. */
 export class Viewport {
+  private container: HTMLElement;
+  private events: ViewportEvents;
   private renderer = new WebGLRenderer({ antialias: true });
   private scene = new Scene();
   private camera = new PerspectiveCamera(50, 1, 0.1, 500);
@@ -97,10 +94,9 @@ export class Viewport {
   private resizer: ResizeObserver;
   private down = new Vector2();
 
-  constructor(
-    private container: HTMLElement,
-    private events: ViewportEvents,
-  ) {
+  constructor(container: HTMLElement, events: ViewportEvents) {
+    this.container = container;
+    this.events = events;
     this.renderer.setPixelRatio(window.devicePixelRatio);
     container.append(this.renderer.domElement);
     this.camera.position.set(0, 7, 7);
@@ -109,6 +105,7 @@ export class Viewport {
     this.gizmo.addEventListener("dragging-changed", (e) => {
       this.orbit.enabled = !e.value;
     });
+    // While dragging the object moves directly; the change is committed on release.
     this.gizmo.addEventListener("mouseUp", () => this.emitTransform());
     this.scene.add(this.gizmo.getHelper());
 
@@ -127,16 +124,19 @@ export class Viewport {
     loop();
   }
 
-  /** Rebuilds the view from `scene` (already parsed) and puts the handles on `selected`. */
-  show(scene: SceneFile, scripts: ScriptRegistry, selected: NodePath | null): void {
+  /**
+   * Rebuilds the view from `doc` and puts the handles on `selected`. Throws for a scene that
+   * doesn't fit `scripts`; the view then keeps what it showed. Rapier must be initialised.
+   */
+  show(doc: SceneJson, scripts: ScriptRegistry, selected: NodePath | null): void {
+    const root = buildScene(doc, scripts);
     this.gizmo.detach();
     if (this.root !== undefined) {
       this.scene.remove(this.root);
       dispose(this.root);
     }
-    this.root = buildScene(scene, scripts).root;
-    tagPaths(this.root, scene.nodes);
-    this.scene.add(this.root);
+    this.root = root;
+    this.scene.add(root);
     this.select(selected);
   }
 
@@ -175,7 +175,7 @@ export class Viewport {
     this.camera.updateProjectionMatrix();
   }
 
-  /** A click (not an orbit drag) selects the nearest tagged node under the pointer. */
+  /** A click (not an orbit drag) selects the saved node owning the mesh under the pointer. */
   private pick(e: PointerEvent): void {
     const moved = this.down.distanceTo(new Vector2(e.clientX, e.clientY)) > 4;
     // `axis` is set while the pointer is over a handle.
@@ -193,26 +193,17 @@ export class Viewport {
     const hit = ray
       .intersectObject(this.root)
       .find((h) => "isMesh" in h.object && h.object.isMesh === true && isShown(h.object));
-    let path: NodePath | null = null;
-    for (let o: Object3D | null = hit?.object ?? null; o !== null; o = o.parent) {
-      const p = pathOf(o);
-      if (p !== undefined) {
-        path = p;
-        break;
-      }
-    }
-    this.events.select(path);
+    this.events.select(hit ? pathOf(this.root, hit.object) : null);
   }
 
   private emitTransform(): void {
     const node = this.gizmo.object;
-    const path = node ? pathOf(node) : undefined;
-    if (node === undefined || path === undefined) {
+    if (node === undefined || this.root === undefined) {
       return;
     }
     const { position: p, rotation: r, scale: s } = node;
     const deg = (v: number) => round(MathUtils.radToDeg(v));
-    this.events.transform(path, {
+    this.events.transform(pathOf(this.root, node), {
       position: [round(p.x), round(p.y), round(p.z)],
       rotation: [deg(r.x), deg(r.y), deg(r.z)],
       scale: [round(s.x), round(s.y), round(s.z)],

@@ -1,23 +1,24 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from "vue";
-import { builtinScripts } from "@couch/engine";
-import type { SceneFile, SceneNode, ScriptRegistry } from "@couch/engine";
+import { computed, ref, watch } from "vue";
+import { entriesOf } from "@couch/engine";
+import type { Object3D } from "three";
 import type { NodePath } from "../doc.ts";
+import AddMenu from "./AddMenu.vue";
 
 const props = defineProps<{
-  scene: SceneFile;
+  /** The parsed document. */
+  root: Object3D;
   selected: NodePath | null;
-  scripts: ScriptRegistry;
 }>();
 const emit = defineEmits<{
   select: [path: NodePath | null];
   rename: [path: NodePath, name: string];
   move: [from: NodePath, toParent: NodePath | null];
-  add: [script: string | null];
+  add: [object: Object3D];
 }>();
 
 interface Row {
-  node: SceneNode;
+  node: Object3D;
   path: NodePath;
   key: string;
   depth: number;
@@ -26,7 +27,7 @@ interface Row {
 const keyOf = (path: NodePath) => path.join("/");
 
 // Top-level nodes start open, everything below them closed.
-const expanded = ref(new Set(props.scene.nodes.map((_, i) => keyOf([i]))));
+const expanded = ref(new Set(props.root.children.map((_, i) => keyOf([i]))));
 
 function toggle(key: string) {
   const next = new Set(expanded.value);
@@ -50,17 +51,17 @@ watch(
 
 const rows = computed(() => {
   const out: Array<Row> = [];
-  const walk = (nodes: Array<SceneNode>, parent: NodePath) => {
+  const walk = (nodes: Array<Object3D>, parent: NodePath) => {
     nodes.forEach((node, i) => {
       const path = [...parent, i];
       const key = keyOf(path);
       out.push({ node, path, key, depth: parent.length });
       if (expanded.value.has(key)) {
-        walk(node.children ?? [], path);
+        walk(node.children, path);
       }
     });
   };
-  walk(props.scene.nodes, []);
+  walk(props.root.children, []);
   return out;
 });
 
@@ -87,17 +88,10 @@ function drop(toParent: NodePath | null) {
   dragging.value = null;
 }
 
-const menu = useTemplateRef<HTMLDetailsElement>("menu");
-const choices = computed(() => [
-  ...Object.keys(builtinScripts),
-  ...Object.keys(props.scripts),
-]);
-function add(script: string | null) {
-  if (menu.value) {
-    menu.value.open = false;
-  }
-  emit("add", script);
-}
+const scriptNames = (node: Object3D) =>
+  entriesOf(node)
+    .map((e) => e.type)
+    .join(", ");
 </script>
 
 <template>
@@ -125,7 +119,7 @@ function add(script: string | null) {
       >
         <button
           class="w-4 shrink-0 text-xs opacity-70"
-          :class="{ invisible: !row.node.children?.length }"
+          :class="{ invisible: !row.node.children.length }"
           :aria-label="expanded.has(row.key) ? 'Collapse' : 'Expand'"
           @click.stop="toggle(row.key)"
         >
@@ -142,17 +136,14 @@ function add(script: string | null) {
           @blur="finishRename(row, $event)"
         />
         <span v-else class="truncate">{{ row.node.name }}</span>
-        <span v-if="row.node.script && renaming !== row.key" class="ml-auto shrink-0 text-xs opacity-50">
-          {{ row.node.script }}
+        <span
+          v-if="scriptNames(row.node) && renaming !== row.key"
+          class="ml-auto shrink-0 truncate text-xs opacity-50"
+        >
+          {{ scriptNames(row.node) }}
         </span>
       </li>
     </ul>
-    <details ref="menu" class="dropdown dropdown-top m-2">
-      <summary class="btn btn-sm btn-block">+ Add node</summary>
-      <ul class="menu dropdown-content z-10 max-h-80 w-56 flex-nowrap overflow-auto rounded-box bg-base-100 shadow">
-        <li><a @click="add(null)">Empty</a></li>
-        <li v-for="name in choices" :key="name"><a @click="add(name)">{{ name }}</a></li>
-      </ul>
-    </details>
+    <AddMenu @add="emit('add', $event)" />
   </aside>
 </template>

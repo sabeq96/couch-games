@@ -1,51 +1,70 @@
-import type { SceneFile, SceneNode } from "@couch/engine";
+import { readScene, writeScene } from "@couch/engine";
+import type { SceneJson } from "@couch/engine";
+import type { Object3D } from "three";
 
-/** Where a node sits: child indices from the scene's top level, e.g. [0, 2] is the first node's third child. */
+/** Where a node sits: child indices from the scene root, e.g. [0, 2] is the first child's third child. */
 export type NodePath = Array<number>;
 
-/** A changed scene and where the affected node now sits. */
+/** A changed document and where the affected node now sits. */
 export interface Placed {
-  scene: SceneFile;
+  doc: SceneJson;
   path: NodePath;
 }
 
-function childrenOf(nodes: Array<SceneNode>, parent: NodePath): Array<SceneNode> {
-  let children = nodes;
-  for (const index of parent) {
-    const node = children[index];
-    if (node === undefined) {
-      throw new Error(`no node at [${parent.join(", ")}]`);
+/** The uuid of each light's `target`, by light uuid: `ObjectLoader` gives the target a new one on every read. */
+function targetUuids(doc: SceneJson): Map<string, string> {
+  const found = new Map<string, string>();
+  const visit = (object: unknown) => {
+    if (typeof object !== "object" || object === null) {
+      return;
     }
-    children = node.children ?? [];
-  }
-  return children;
+    if ("uuid" in object && "target" in object) {
+      const { uuid, target } = object;
+      if (typeof uuid === "string" && typeof target === "string") {
+        found.set(uuid, target);
+      }
+    }
+    if ("children" in object && Array.isArray(object.children)) {
+      object.children.forEach(visit);
+    }
+  };
+  visit(doc.object);
+  return found;
 }
 
-/** A copy of `nodes` with the child list at `parent` replaced by `change(children)`. */
-function withChildren(
-  nodes: Array<SceneNode>,
-  parent: NodePath,
-  change: (children: Array<SceneNode>) => Array<SceneNode>,
-): Array<SceneNode> {
-  if (parent.length === 0) {
-    return change(nodes);
-  }
-  const [index, ...rest] = parent;
-  const node = nodes[index];
-  if (node === undefined) {
-    throw new Error(`no node at index ${index}`);
-  }
-  const copy = [...nodes];
-  copy[index] = { ...node, children: withChildren(node.children ?? [], rest, change) };
-  return copy;
+/**
+ * Reads `doc`, lets `change` alter the tree, and writes it back. Everything `change` leaves alone
+ * is written as it was, light targets included.
+ */
+export function edit(doc: SceneJson, change: (root: Object3D) => void): SceneJson {
+  // `ObjectLoader` keeps references into its input (`userData`): read a copy so `doc` stays as it was.
+  const root = readScene(structuredClone(doc));
+  const targets = targetUuids(doc);
+  root.traverse((object) => {
+    const uuid = targets.get(object.uuid);
+    if (uuid !== undefined && "target" in object && isObject3D(object.target)) {
+      object.target.uuid = uuid;
+    }
+  });
+  change(root);
+  return writeScene(root);
 }
 
-function edit(
-  s: SceneFile,
-  parent: NodePath,
-  change: (children: Array<SceneNode>) => Array<SceneNode>,
-): SceneFile {
-  return { ...s, nodes: withChildren(s.nodes, parent, change) };
+function isObject3D(value: unknown): value is Object3D {
+  return typeof value === "object" && value !== null && "isObject3D" in value;
+}
+
+/** The object at `path` under `root`. Throws when there is none. */
+export function getNode(root: Object3D, path: NodePath): Object3D {
+  let node = root;
+  for (const index of path) {
+    const child = node.children[index];
+    if (child === undefined) {
+      throw new Error(`no node at [${path.join(", ")}]`);
+    }
+    node = child;
+  }
+  return node;
 }
 
 function split(path: NodePath) {
@@ -56,42 +75,38 @@ function split(path: NodePath) {
   return { parent: path.slice(0, -1), index };
 }
 
-/** `children` with `node` inserted at `index`. */
-function insert(children: Array<SceneNode>, index: number, node: SceneNode): Array<SceneNode> {
-  return [...children.slice(0, index), node, ...children.slice(index)];
+function insert(parent: Object3D, index: number, node: Object3D): void {
+  node.removeFromParent();
+  parent.children.splice(index, 0, node);
+  node.parent = parent;
 }
 
-export function getNode(s: SceneFile, path: NodePath): SceneNode {
-  const { parent, index } = split(path);
-  const node = childrenOf(s.nodes, parent)[index];
-  if (node === undefined) {
-    throw new Error(`no node at [${path.join(", ")}]`);
-  }
-  return node;
-}
-
-/** Appends `node` as the last child of `parent` (`null` = top level). */
-export function addNode(s: SceneFile, parent: NodePath | null, node: SceneNode): Placed {
+/** Appends `node` as the last child of `parent` (`null` = the root). */
+export function addNode(doc: SceneJson, parent: NodePath | null, node: Object3D): Placed {
   const at = parent ?? [];
-  const index = childrenOf(s.nodes, at).length;
-  return { scene: edit(s, at, (children) => [...children, node]), path: [...at, index] };
+  let index = 0;
+  const next = edit(doc, (root) => {
+    const to = getNode(root, at);
+    index = to.children.length;
+    insert(to, index, node);
+  });
+  return { doc: next, path: [...at, index] };
 }
 
-export function removeNode(s: SceneFile, path: NodePath): SceneFile {
-  getNode(s, path);
-  const { parent, index } = split(path);
-  return edit(s, parent, (children) => children.filter((_, i) => i !== index));
+export function removeNode(doc: SceneJson, path: NodePath): SceneJson {
+  return edit(doc, (root) => getNode(root, path).removeFromParent());
 }
 
-/** Places a deep copy named "<name> copy" right after the original. */
-export function duplicateNode(s: SceneFile, path: NodePath): Placed {
-  const original = getNode(s, path);
-  const copy = { ...structuredClone(original), name: `${original.name} copy` };
+/** Places a copy named "<name> copy" right after the original. It has new uuids and shares geometry and material. */
+export function duplicateNode(doc: SceneJson, path: NodePath): Placed {
   const { parent, index } = split(path);
-  return {
-    scene: edit(s, parent, (children) => insert(children, index + 1, copy)),
-    path: [...parent, index + 1],
-  };
+  const next = edit(doc, (root) => {
+    const original = getNode(root, path);
+    const copy = original.clone();
+    copy.name = `${original.name} copy`;
+    insert(getNode(root, parent), index + 1, copy);
+  });
+  return { doc: next, path: [...parent, index + 1] };
 }
 
 function startsWith(path: NodePath, prefix: NodePath): boolean {
@@ -99,17 +114,16 @@ function startsWith(path: NodePath, prefix: NodePath): boolean {
 }
 
 /**
- * Moves a node to `toParent` (`null` = top level) before the child now at `index`.
+ * Moves a node to `toParent` (`null` = the root) before the child now at `index`.
  * `toParent` and `index` are read before the move, as the tree shows them.
  * Throws when `toParent` is the node itself or inside it.
  */
 export function moveNode(
-  s: SceneFile,
+  doc: SceneJson,
   from: NodePath,
   toParent: NodePath | null,
   index: number,
 ): Placed {
-  const node = getNode(s, from);
   const target = [...(toParent ?? [])];
   if (startsWith(target, from)) {
     throw new Error("cannot move a node into itself");
@@ -123,34 +137,37 @@ export function moveNode(
   } else if (target.length > depth && startsWith(target, fromParent) && fromIndex < target[depth]) {
     target[depth]--;
   }
-  const removed = removeNode(s, from);
-  at = Math.min(at, childrenOf(removed.nodes, target).length);
-  return {
-    scene: edit(removed, target, (children) => insert(children, at, node)),
-    path: [...target, at],
-  };
+  const next = edit(doc, (root) => {
+    const node = getNode(root, from);
+    node.removeFromParent();
+    const to = getNode(root, target);
+    at = Math.min(at, to.children.length);
+    insert(to, at, node);
+  });
+  return { doc: next, path: [...target, at] };
 }
 
-export function updateNode(s: SceneFile, path: NodePath, patch: Partial<SceneNode>): SceneFile {
-  const node = getNode(s, path);
-  const { parent, index } = split(path);
-  return edit(s, parent, (children) =>
-    children.map((child, i) => (i === index ? { ...node, ...patch } : child)),
-  );
+/** Lets `change` alter the object at `path`. */
+export function updateNode(
+  doc: SceneJson,
+  path: NodePath,
+  change: (node: Object3D) => void,
+): SceneJson {
+  return edit(doc, (root) => change(getNode(root, path)));
 }
 
 const HISTORY_LIMIT = 100;
 
-/** Undo/redo over whole-scene snapshots, the last 100 kept. */
+/** Undo/redo over whole-document snapshots, the last 100 kept. */
 export class History {
-  private snapshots: Array<SceneFile>;
+  private snapshots: Array<SceneJson>;
   private index = 0;
 
-  constructor(initial: SceneFile) {
+  constructor(initial: SceneJson) {
     this.snapshots = [initial];
   }
 
-  get current(): SceneFile {
+  get current(): SceneJson {
     return this.snapshots[this.index];
   }
 
@@ -162,20 +179,20 @@ export class History {
     return this.index < this.snapshots.length - 1;
   }
 
-  /** Records a new scene; anything that was undone can no longer be redone. */
-  push(s: SceneFile): void {
-    this.snapshots = [...this.snapshots.slice(0, this.index + 1), s].slice(-HISTORY_LIMIT);
+  /** Records a new document; anything that was undone can no longer be redone. */
+  push(doc: SceneJson): void {
+    this.snapshots = [...this.snapshots.slice(0, this.index + 1), doc].slice(-HISTORY_LIMIT);
     this.index = this.snapshots.length - 1;
   }
 
-  undo(): SceneFile {
+  undo(): SceneJson {
     if (this.canUndo) {
       this.index--;
     }
     return this.current;
   }
 
-  redo(): SceneFile {
+  redo(): SceneJson {
     if (this.canRedo) {
       this.index++;
     }

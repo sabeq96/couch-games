@@ -1,8 +1,8 @@
-import { parseScene } from "@couch/engine";
-import type { SceneFile, ScriptRegistry } from "@couch/engine";
+import { checkScripts, readScene, withBuiltins } from "@couch/engine";
+import type { SceneJson, ScriptRegistry } from "@couch/engine";
 
 /** A stored draft, or a dropped one: it no longer fits the game's scripts and was removed. */
-export type Draft = { scene: SceneFile; dropped: false } | { scene: null; dropped: true };
+export type Draft = { scene: SceneJson; dropped: false } | { scene: null; dropped: true };
 
 function keyOf(gameId: string): string {
   return `couch-editor:${gameId}`;
@@ -15,14 +15,18 @@ export function loadDraft(gameId: string, scripts: ScriptRegistry): Draft | null
     return null;
   }
   try {
-    return { scene: parseScene(JSON.parse(text), scripts), dropped: false };
+    const json: unknown = JSON.parse(text);
+    checkScripts(readScene(json), withBuiltins(scripts));
+    // `readScene` accepted it, so it has an `object`.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    return { scene: json as SceneJson, dropped: false };
   } catch {
     clearDraft(gameId);
     return { scene: null, dropped: true };
   }
 }
 
-export function saveDraft(gameId: string, scene: SceneFile): void {
+export function saveDraft(gameId: string, scene: SceneJson): void {
   localStorage.setItem(keyOf(gameId), JSON.stringify(scene));
 }
 

@@ -1,22 +1,33 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowReactive } from "vue";
-import { formatScene, parseScene } from "@couch/engine";
-import type { SceneFile, SceneGame, SceneNode } from "@couch/engine";
+import { formatScene, readScene, withBuiltins } from "@couch/engine";
+import type { ScriptEntry, SceneGame, SceneJson } from "@couch/engine";
 import { sceneGames } from "@couch/games";
+import type { Object3D } from "three";
 import Inspector from "./components/Inspector.vue";
 import SceneTree from "./components/SceneTree.vue";
 import TopBar from "./components/TopBar.vue";
 import Viewport from "./components/Viewport.vue";
-import { History, addNode, duplicateNode, getNode, moveNode, removeNode, updateNode } from "./doc.ts";
+import {
+  History,
+  addNode,
+  duplicateNode,
+  getNode,
+  moveNode,
+  removeNode,
+  updateNode,
+} from "./doc.ts";
 import type { NodePath } from "./doc.ts";
+import { writeField } from "./descriptors.ts";
+import type { Field, FieldValue, Target } from "./descriptors.ts";
 import { clearDraft, loadDraft, saveDraft } from "./draft.ts";
-import type { TransformMode } from "./viewport.ts";
+import type { Transform, TransformMode } from "./viewport.ts";
 
-/** What the editor is working on. `scene` is always `history.current`, kept here so views react. */
+/** What the editor is working on. `doc` is always `history.current`, kept here so views react. */
 interface EditorState {
   game: SceneGame;
   history: History;
-  scene: SceneFile;
+  doc: SceneJson;
   selected: NodePath | null;
   dirty: boolean;
 }
@@ -37,14 +48,14 @@ function openGame(game: SceneGame): EditorState {
   if (draft?.dropped) {
     notify(`Dropped the unsaved edits to ${game.name}: they no longer fit its scripts.`, true);
   }
-  const scene = draft?.scene ?? game.scene;
-  savedText = formatScene(game.scene, game.scripts);
+  const doc = draft?.scene ?? game.scene;
+  savedText = formatScene(game.scene);
   return {
     game,
-    history: new History(scene),
-    scene,
+    history: new History(doc),
+    doc,
     selected: null,
-    dirty: formatScene(scene, game.scripts) !== savedText,
+    dirty: formatScene(doc) !== savedText,
   };
 }
 
@@ -52,33 +63,37 @@ const state = shallowReactive<EditorState>(openGame(sceneGames[0]));
 const mode = ref<TransformMode>("translate");
 const players = ref(2);
 
-function exists(scene: SceneFile, path: NodePath): boolean {
+/** The document as an object tree for the tree and inspector (scripts are not run). */
+const root = computed(() => readScene(state.doc));
+const registry = computed(() => withBuiltins(state.game.scripts));
+
+function exists(tree: Object3D, path: NodePath): boolean {
   try {
-    getNode(scene, path);
+    getNode(tree, path);
     return true;
   } catch {
     return false;
   }
 }
 
-/** Shows a scene from the history (after a push, undo or redo) and keeps it as the draft. */
-function show(scene: SceneFile) {
-  state.scene = scene;
-  if (state.selected && !exists(scene, state.selected)) {
+/** Shows a document from the history (after a push, undo or redo) and keeps it as the draft. */
+function show(doc: SceneJson) {
+  state.doc = doc;
+  if (state.selected && !exists(readScene(doc), state.selected)) {
     state.selected = null;
   }
-  state.dirty = formatScene(scene, state.game.scripts) !== savedText;
-  saveDraft(state.game.id, scene);
+  state.dirty = formatScene(doc) !== savedText;
+  saveDraft(state.game.id, doc);
 }
 
 /** Records an edit as one undo step and selects `select` (default: the current selection). */
-function commit(scene: SceneFile, select: NodePath | null = state.selected) {
-  if (JSON.stringify(scene) === JSON.stringify(state.scene)) {
+function commit(doc: SceneJson, select: NodePath | null = state.selected) {
+  if (JSON.stringify(doc) === JSON.stringify(state.doc)) {
     return;
   }
-  state.history.push(scene);
+  state.history.push(doc);
   state.selected = select;
-  show(scene);
+  show(doc);
 }
 
 function undo() {
@@ -96,16 +111,10 @@ function pickGame(id: string) {
 }
 
 async function save() {
-  // A focused field commits its edit on blur, before the scene is written.
+  // A focused field commits its edit on blur, before the document is written.
   document.querySelector<HTMLElement>(":focus")?.blur();
-  const { game, scene } = state;
-  let text: string;
-  try {
-    text = formatScene(parseScene(scene, game.scripts), game.scripts);
-  } catch (error) {
-    notify(`Not saved: ${String(error)}`, true);
-    return;
-  }
+  const { game, doc } = state;
+  const text = formatScene(doc);
   const res = await fetch("/__editor/save", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -121,33 +130,67 @@ async function save() {
   notify("Saved");
 }
 
-// `History` isn't reactive; every change to it also sets `state.scene`, which these read.
-const canUndo = computed(() => state.scene !== undefined && state.history.canUndo);
-const canRedo = computed(() => state.scene !== undefined && state.history.canRedo);
+// `History` isn't reactive; every change to it also sets `state.doc`, which these read.
+const canUndo = computed(() => state.doc !== undefined && state.history.canUndo);
+const canRedo = computed(() => state.doc !== undefined && state.history.canRedo);
 
-function add(script: string | null) {
-  const node: SceneNode = script === null ? { name: "Node" } : { name: script, script };
-  const placed = addNode(state.scene, state.selected, node);
-  commit(placed.scene, placed.path);
+function add(object: Object3D) {
+  const placed = addNode(state.doc, state.selected, object);
+  commit(placed.doc, placed.path);
 }
 
 function rename(path: NodePath, name: string) {
-  commit(updateNode(state.scene, path, { name }));
+  commit(
+    updateNode(state.doc, path, (node) => {
+      node.name = name;
+    }),
+  );
 }
 
 function move(from: NodePath, toParent: NodePath | null) {
   try {
-    const siblings = toParent === null ? state.scene.nodes : getNode(state.scene, toParent).children;
-    const placed = moveNode(state.scene, from, toParent, siblings?.length ?? 0);
-    commit(placed.scene, placed.path);
+    const siblings = toParent === null ? root.value : getNode(root.value, toParent);
+    const placed = moveNode(state.doc, from, toParent, siblings.children.length);
+    commit(placed.doc, placed.path);
   } catch {
     // dropped onto itself or inside itself: nothing to do
   }
 }
 
-function update(patch: Partial<SceneNode>) {
+function setField(target: Target, field: Field, value: FieldValue) {
   if (state.selected) {
-    commit(updateNode(state.scene, state.selected, patch));
+    commit(updateNode(state.doc, state.selected, (node) => writeField(node, target, field, value)));
+  }
+}
+
+const TRANSFORM_FIELDS: Array<[keyof Transform, Field]> = [
+  ["position", { key: "position", label: "position", kind: "vec3" }],
+  ["rotation", { key: "rotation", label: "rotation", kind: "degrees" }],
+  ["scale", { key: "scale", label: "scale", kind: "vec3" }],
+];
+
+/** The handles moved a node: commit its new position, rotation and scale as one step. */
+function transform(path: NodePath, t: Transform) {
+  commit(
+    updateNode(state.doc, path, (node) => {
+      for (const [key, field] of TRANSFORM_FIELDS) {
+        writeField(node, "object", field, t[key]);
+      }
+    }),
+  );
+}
+
+function setScripts(entries: Array<ScriptEntry>) {
+  if (state.selected) {
+    commit(
+      updateNode(state.doc, state.selected, (node) => {
+        if (entries.length > 0) {
+          node.userData.scripts = entries;
+        } else {
+          delete node.userData.scripts;
+        }
+      }),
+    );
   }
 }
 
@@ -179,10 +222,10 @@ function onKey(e: KeyboardEvent) {
     }
   } else if (ctrl && key === "d" && state.selected) {
     e.preventDefault();
-    const placed = duplicateNode(state.scene, state.selected);
-    commit(placed.scene, placed.path);
+    const placed = duplicateNode(state.doc, state.selected);
+    commit(placed.doc, placed.path);
   } else if (key === "delete" && state.selected) {
-    commit(removeNode(state.scene, state.selected), null);
+    commit(removeNode(state.doc, state.selected), null);
   } else if (!ctrl && key === "w") {
     mode.value = "translate";
   } else if (!ctrl && key === "e") {
@@ -210,34 +253,36 @@ onUnmounted(() => window.removeEventListener("keydown", onKey));
       @redo="redo"
       @save="save"
     />
-    <div class="grid min-h-0 flex-1 grid-cols-[16rem_1fr_18rem]">
+    <div class="grid min-h-0 flex-1 grid-cols-[16rem_1fr_20rem]">
       <SceneTree
         :key="state.game.id"
-        :scene="state.scene"
+        :root="root"
         :selected="state.selected"
-        :scripts="state.game.scripts"
         @select="(path) => (state.selected = path)"
         @rename="rename"
         @move="move"
         @add="add"
       />
       <Viewport
-        :scene="state.scene"
+        :doc="state.doc"
         :scripts="state.game.scripts"
         :selected="state.selected"
         :mode="mode"
         @select="(path) => (state.selected = path)"
-        @transform="(path, t) => commit(updateNode(state.scene, path, t))"
+        @transform="transform"
       />
       <Inspector
-        :scene="state.scene"
+        :root="root"
         :selected="state.selected"
-        :scripts="state.game.scripts"
-        @update="update"
+        :registry="registry"
+        @set="setField"
+        @scripts="setScripts"
       />
     </div>
     <div v-if="toast" class="toast toast-end">
-      <div class="alert" :class="toast.error ? 'alert-error' : 'alert-success'">{{ toast.text }}</div>
+      <div class="alert" :class="toast.error ? 'alert-error' : 'alert-success'">
+        {{ toast.text }}
+      </div>
     </div>
   </div>
 </template>

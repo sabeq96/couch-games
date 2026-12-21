@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
-import { parseScene } from "@couch/engine";
-import type { SceneFile, ScriptRegistry } from "@couch/engine";
+import { initPhysics } from "@couch/engine";
+import type { SceneJson, ScriptRegistry } from "@couch/engine";
 import type { NodePath } from "../doc.ts";
 import { Viewport } from "../viewport.ts";
 import type { Transform, TransformMode } from "../viewport.ts";
 
 const props = defineProps<{
-  scene: SceneFile;
+  doc: SceneJson;
   scripts: ScriptRegistry;
   selected: NodePath | null;
   mode: TransformMode;
@@ -18,23 +18,30 @@ const emit = defineEmits<{
 }>();
 
 const container = useTemplateRef<HTMLElement>("container");
-/** Why the scene can't be shown: the bad node's path and the reason. */
-const error = ref<{ path: string; message: string } | null>(null);
+/** Why the scene can't be shown. */
+const error = ref<string | null>(null);
 let view: Viewport | undefined;
 
-/** Parses then builds, so a scene that doesn't fit its scripts shows the banner, not a crash. */
+/** Builds the scene, so one that doesn't fit its scripts shows the banner, not a crash. */
 function rebuild() {
   try {
-    view?.show(parseScene(props.scene, props.scripts), props.scripts, props.selected);
+    view?.show(props.doc, props.scripts, props.selected);
     error.value = null;
-  } catch (e) {
-    const path = typeof e === "object" && e !== null && "path" in e ? String(e.path) : "";
-    error.value = { path, message: String(e) };
+  } catch (error_) {
+    error.value =
+      typeof error_ === "object" && error_ !== null && "message" in error_
+        ? String(error_.message)
+        : String(error_);
   }
 }
 
-onMounted(() => {
-  view = new Viewport(container.value!, {
+onMounted(async () => {
+  // Colliders need Rapier's WebAssembly started before the first build.
+  await initPhysics();
+  if (container.value === null) {
+    return;
+  }
+  view = new Viewport(container.value, {
     select: (path) => emit("select", path),
     transform: (path, t) => emit("transform", path, t),
   });
@@ -43,7 +50,7 @@ onMounted(() => {
 });
 onUnmounted(() => view?.dispose());
 
-watch(() => [props.scene, props.scripts], rebuild);
+watch(() => [props.doc, props.scripts], rebuild);
 watch(
   () => props.selected,
   (path) => view?.select(path),
@@ -59,8 +66,8 @@ watch(
     <div v-show="!error" ref="container" class="absolute inset-0" />
     <div v-if="error" role="alert" class="alert alert-error m-4">
       <div>
-        <p class="font-semibold">Can't show the scene: node “{{ error.path || "(scene)" }}” doesn't fit its scripts.</p>
-        <p class="text-sm">{{ error.message }}</p>
+        <p class="font-semibold">Can't show the scene.</p>
+        <p class="text-sm">{{ error }}</p>
       </div>
     </div>
     <p class="pointer-events-none absolute bottom-2 left-3 text-xs text-white/50">

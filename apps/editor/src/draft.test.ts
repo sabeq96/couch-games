@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Script } from "@couch/engine";
-import type { ScriptRegistry, SceneFile } from "@couch/engine";
+import { writeScene } from "@couch/engine";
+import type { SceneJson, ScriptRegistry } from "@couch/engine";
+import { Group, Scene } from "three";
 import { clearDraft, loadDraft, saveDraft } from "./draft.ts";
 
 class Paddle extends Script {
@@ -8,10 +10,14 @@ class Paddle extends Script {
 }
 const scripts: ScriptRegistry = { Paddle };
 
-const scene: SceneFile = {
-  version: 1,
-  nodes: [{ name: "Left", script: "Paddle", params: { speed: 2 } }],
-};
+const scene: SceneJson = (() => {
+  const root = new Scene();
+  const node = new Group();
+  node.name = "Left";
+  node.userData.scripts = [{ type: "Paddle", params: { speed: 2 } }];
+  root.add(node);
+  return writeScene(root);
+})();
 
 function memoryStorage() {
   const items = new Map<string, string>();

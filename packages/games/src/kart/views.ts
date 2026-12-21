@@ -1,6 +1,8 @@
 import { PerspectiveCamera } from "three";
+import { groundHeight } from "./terrain.ts";
 import type { Vec2 } from "./track.ts";
 import { TRACK_BOUNDS, angleDelta } from "./track.ts";
+import { WEATHER_LAYER } from "./weather.ts";
 
 /** Screen rectangle in CSS pixels, origin top-left. */
 export interface Rect {
@@ -59,6 +61,10 @@ export class ChaseCamera {
   private heading = 0;
   private lift = 0;
 
+  constructor() {
+    this.camera.layers.enable(WEATHER_LAYER);
+  }
+
   /** `lift`: m the kart is drawn above the road; the camera rises with it but never sinks. */
   follow(pos: Vec2, heading: number, dt: number, lift = 0): void {
     if (this.pos === null) {
@@ -73,13 +79,11 @@ export class ChaseCamera {
     }
     const fx = Math.cos(this.heading);
     const fy = Math.sin(this.heading);
-    // Rule (x, y) is Three (x, 0, y); the ground is flat inside the fence.
-    this.camera.position.set(
-      this.pos.x - fx * CHASE.back,
-      this.lift + CHASE.up,
-      this.pos.y - fy * CHASE.back,
-    );
-    this.camera.lookAt(this.pos.x + fx * CHASE.ahead, this.lift, this.pos.y + fy * CHASE.ahead);
+    // Rule (x, y) is Three (x, height, y); both ends follow the ground, so hills tilt the view.
+    const [x, y] = [this.pos.x - fx * CHASE.back, this.pos.y - fy * CHASE.back];
+    const [tx, ty] = [this.pos.x + fx * CHASE.ahead, this.pos.y + fy * CHASE.ahead];
+    this.camera.position.set(x, groundHeight(x, y) + this.lift + CHASE.up, y);
+    this.camera.lookAt(tx, groundHeight(tx, ty) + this.lift, ty);
   }
 }
 

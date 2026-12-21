@@ -257,149 +257,18 @@ export interface Jump {
   gap: number;
 }
 
-/** One jump near the end of the start straight, one in the middle of the back straight. */
-export const JUMPS: ReadonlyArray<Jump> = [
-  { along: 70, gap: 10 },
-  { along: 750, gap: 10 },
-];
+/** One big jump in the middle of the back straight. */
+export const JUMPS: ReadonlyArray<Jump> = [{ along: 750, gap: 24 }];
+
+/** The hole is drawn as a gorge reaching this far either side of the centre line (m). */
+export const GORGE = { half: 34 };
 
 /** The jump whose hole covers `along`, if any. */
 export function inGap(along: number): Jump | null {
   return JUMPS.find((j) => along >= j.along && along < j.along + j.gap) ?? null;
 }
 
-export type DecorKind =
-  | "pine"
-  | "round"
-  | "poplar"
-  | "birch"
-  | "bushy"
-  | "bush"
-  | "flowers"
-  | "rock"
-  | "house"
-  | "barn"
-  | "haystack"
-  | "tyres"
-  | "grandstand"
-  | "gantry"
-  | "windmill";
-
-export const TREE_KINDS: ReadonlyArray<DecorKind> = ["pine", "round", "poplar", "birch", "bushy"];
-
-/** A purely decorative object; `heading` is the way it faces, `tint` (0…1) varies its colour. */
-export interface Decor {
-  kind: DecorKind;
-  pos: Vec2;
-  heading: number;
-  scale: number;
-  tint: number;
-}
-
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d_2b_79_f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
-
 /** Heading change over the 10 m around `along`: > 0 turns right, so the outside is to the left. */
 export function turnAt(along: number): number {
   return angleDelta(pointAt(along - 5).heading, pointAt(along + 5).heading);
 }
-
-// Hand-placed set pieces at (along, lateral) spots; farm offsets are in along/lateral metres.
-const CORNERS: ReadonlyArray<readonly [number, number]> = [
-  [420, 485],
-  [565, 585],
-  [595, 615],
-  [890, 955],
-];
-const FARMS: ReadonlyArray<readonly [number, number]> = [
-  [150, -45],
-  [320, -40],
-  [770, -45],
-  [1070, -40],
-];
-const FARM: ReadonlyArray<readonly [DecorKind, number, number]> = [
-  ["house", 0, 0],
-  ["barn", 16, 4],
-  ["haystack", -11, -2],
-  ["haystack", -9, 6],
-  ["haystack", 6, 12],
-];
-
-function setPieces(random: () => number): Array<Decor> {
-  const out: Array<Decor> = [];
-  // `heading` relative to the track: 0 = along travel, π/2 = facing right of travel.
-  const put = (kind: DecorKind, along: number, lateral: number, heading: number, scale = 1) => {
-    const pose = offset(along, lateral);
-    out.push({ kind, pos: pose.pos, heading: pose.heading + heading, scale, tint: random() });
-  };
-  const start = -(FENCE.offset + 9);
-  put("gantry", 0, 0, 0);
-  put("grandstand", 0, start, Math.PI / 2);
-  put("windmill", 700, -50, Math.PI / 2, 1.5);
-  for (const [from, to] of CORNERS) {
-    for (let a = from; a <= to; a += 5) {
-      put("tyres", a, -Math.sign(turnAt(a)) * (FENCE.offset + 3), random() * Math.PI);
-    }
-  }
-  for (const [along, lateral] of FARMS) {
-    const side = Math.sign(lateral);
-    for (const [kind, da, dl] of FARM) {
-      put(kind, along + da, lateral + side * dl, (side * -Math.PI) / 2, 0.85 + random() * 0.3);
-    }
-  }
-  return out;
-}
-
-/** Trees, bushes, flowers and rocks scattered by a fixed seed, plus set pieces; none of it is solid. */
-export const DECOR: ReadonlyArray<Decor> = (() => {
-  const random = mulberry32(7);
-  const pieces = setPieces(random);
-  const buildings = pieces.filter((d) => d.kind !== "tyres" && d.kind !== "gantry");
-  const margin = 60;
-  const b = TRACK_BOUNDS;
-  const minX = b.minX - margin;
-  const minY = b.minY - margin;
-  const spanX = b.maxX + margin - minX;
-  const spanY = b.maxY + margin - minY;
-  const out: Array<Decor> = [];
-  /** `clearance`: least distance (m) from the centre line. */
-  const scatter = (
-    kinds: ReadonlyArray<DecorKind>,
-    count: number,
-    minScale: number,
-    maxScale: number,
-    clearance = FENCE.offset + 3,
-  ) => {
-    let placed = 0;
-    while (placed < count) {
-      const pos = { x: minX + random() * spanX, y: minY + random() * spanY };
-      if (
-        Math.abs(locate(pos).lateral) < clearance ||
-        buildings.some((b) => Math.hypot(b.pos.x - pos.x, b.pos.y - pos.y) < 14)
-      ) {
-        continue;
-      }
-      out.push({
-        kind: kinds[Math.floor(random() * kinds.length)],
-        pos,
-        heading: random() * 2 * Math.PI,
-        scale: minScale + random() * (maxScale - minScale),
-        tint: random(),
-      });
-      placed++;
-    }
-  };
-  // Trees stand further out, beyond the reach of a chase camera behind a kart at the fence.
-  scatter(TREE_KINDS, 480, 0.7, 1.4, FENCE.offset + 6);
-  scatter(["bush"], 120, 0.6, 1.3);
-  scatter(["flowers"], 60, 0.8, 1.6);
-  scatter(["rock"], 40, 1.2, 2.1);
-  return [...pieces, ...out];
-})();

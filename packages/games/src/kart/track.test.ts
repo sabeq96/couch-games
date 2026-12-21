@@ -2,11 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   BOX_ROWS,
   CHECKPOINTS,
-  DECOR,
   FENCE,
   JUMPS,
   TRACK,
-  TREE_KINDS,
   TRACK_LENGTH,
   checkpointOf,
   gridSlots,
@@ -47,10 +45,6 @@ function straightRun(along: number): number {
 /** At least 40° either way. */
 function big(t: number): boolean {
   return Math.abs(t) >= (40 * Math.PI) / 180;
-}
-
-function count(kind: string): number {
-  return DECOR.filter((d) => d.kind === kind).length;
 }
 
 /** Shortest distance between two arc lengths on the closed track. */
@@ -184,41 +178,15 @@ describe("grid, boxes and scenery", () => {
       expect(onRoad(b)).toBe(true);
     }
   });
-
-  it("keeps all decor but the gantry outside the fence, and trees out of the chase camera's way", () => {
-    for (const d of DECOR) {
-      const clear = Math.abs(locate(d.pos).lateral);
-      if (d.kind !== "gantry") {
-        expect(clear).toBeGreaterThanOrEqual(FENCE.offset + 2);
-      }
-      if (TREE_KINDS.includes(d.kind)) {
-        expect(clear).toBeGreaterThanOrEqual(FENCE.offset + 6);
-      }
-      expect(d.tint).toBeGreaterThanOrEqual(0);
-      expect(d.tint).toBeLessThanOrEqual(1);
-    }
-  });
-
-  it("has at least 400 trees of all five kinds, plus the set pieces", () => {
-    const trees = DECOR.filter((d) => TREE_KINDS.includes(d.kind));
-    expect(trees.length).toBeGreaterThanOrEqual(400);
-    expect(new Set(trees.map((d) => d.kind)).size).toBe(5);
-    expect(count("windmill")).toBe(1);
-    expect(count("grandstand")).toBe(1);
-    expect(count("gantry")).toBe(1);
-    for (const kind of ["bush", "flowers", "rock", "house", "barn", "haystack", "tyres"]) {
-      expect(count(kind)).toBeGreaterThan(0);
-    }
-  });
 });
 
 describe("jumps", () => {
-  it("has two 10 m holes on straights, clear of the line, each other and the boxes", () => {
-    expect(JUMPS).toHaveLength(2);
+  it("has one 24 m hole on a straight, clear of the line and the boxes", () => {
+    expect(JUMPS).toHaveLength(1);
     const rows = [...new Set(BOX_ROWS.map((b) => Math.round(locate(b).along)))];
     expect(rows).toHaveLength(3);
     for (const j of JUMPS) {
-      expect(j.gap).toBe(10);
+      expect(j.gap).toBe(24);
       expect(straightRun(j.along)).toBeGreaterThanOrEqual(j.gap + 40);
       for (const end of [j.along, j.along + j.gap]) {
         expect(apart(end, 0)).toBeGreaterThanOrEqual(60);
@@ -227,7 +195,6 @@ describe("jumps", () => {
         }
       }
     }
-    expect(apart(JUMPS[0].along, JUMPS[1].along)).toBeGreaterThanOrEqual(60 + JUMPS[0].gap);
   });
 
   it("inGap covers [along, along + gap) only", () => {

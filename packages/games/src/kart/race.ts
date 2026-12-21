@@ -1,6 +1,6 @@
 import type { GameResult } from "../types.ts";
 import type { ItemKind, Kart } from "./kart.ts";
-import { JUMP, KART, driveKart, grounded, newKart } from "./kart.ts";
+import { BLAST, JUMP, KART, driveKart, grounded, newKart } from "./kart.ts";
 import { ITEM, rollItem } from "./items.ts";
 import type { Vec2 } from "./track.ts";
 import {
@@ -69,11 +69,11 @@ const WRONG_WAY_SPEED = 2; // m/s
 const WRONG_WAY_DELAY = 1; // s
 const BUMP_EVENT_GAP = 0.3; // s, per pair of karts, or per kart at the fence
 
-/** Pushes `k` at RACE.bump m/s along unit (nx, ny) and slows it; an airborne kart keeps its speed. */
-function bounce(k: Kart, nx: number, ny: number): void {
-  k.push = { x: nx * RACE.bump, y: ny * RACE.bump };
+/** Pushes `k` at `push` m/s along unit (nx, ny) and slows it; an airborne kart keeps its speed. */
+function bounce(k: Kart, nx: number, ny: number, push = RACE.bump, keep = RACE.bumpKeep): void {
+  k.push = { x: nx * push, y: ny * push };
   if (k.air === 0) {
-    k.speed *= RACE.bumpKeep;
+    k.speed *= keep;
   }
 }
 
@@ -194,6 +194,9 @@ export class Race {
 
   private step(dt: number): void {
     this.time += dt;
+    this.standings().forEach((id, i) => {
+      this.karts.find((k) => k.id === id)!.behind = i;
+    });
     for (const k of this.karts) {
       if (k.fall > 0) {
         this.falling(k, dt);
@@ -258,6 +261,7 @@ export class Race {
       this.events.push({ type: "jump", kartId: k.id });
     } else if (inGap(along)) {
       k.fall = JUMP.fallTime;
+      k.hop = 0;
       this.events.push({ type: "fall", kartId: k.id });
     }
   }
@@ -382,8 +386,7 @@ export class Race {
         }
         box.respawn = ITEM.boxRespawn;
         if (k.item === null) {
-          const order = this.standings();
-          k.item = rollItem(order.indexOf(k.id), order.length, this.random);
+          k.item = rollItem(this.random);
           this.events.push({ type: "pickup", kartId: k.id, item: k.item });
         }
       }
@@ -435,14 +438,15 @@ export class Race {
     });
   }
 
-  /** A trap or rocket at `from` reaches `k`: a shield absorbs it, else spin (bomb: bounce away). */
+  /** A trap or rocket at `from` reaches `k`: a shield absorbs it, else spin (bomb: thrown away). */
   private hit(k: Kart, by: "banana" | "bomb" | "rocket", from: Vec2): void {
     const blocked = k.shield > 0;
     if (blocked) {
       k.shield = 0;
     } else if (by === "bomb") {
       const n = awayFrom(k, from);
-      bounce(k, n.x, n.y);
+      bounce(k, n.x, n.y, BLAST.push, BLAST.keep);
+      k.hop = BLAST.hopTime;
     } else {
       k.spin = ITEM.spin;
     }

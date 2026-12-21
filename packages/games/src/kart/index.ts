@@ -1,12 +1,14 @@
-import { PCFShadowMap, Scene, WebGLRenderer } from "three";
+import { PCFShadowMap, Scene, Vector3, WebGLRenderer } from "three";
 import type { PerspectiveCamera } from "three";
 import type { GameDefinition, GameInstance } from "../types.ts";
 import { createActors } from "./actors.ts";
+import { createBlasts } from "./blast.ts";
+import { pickConditions } from "./conditions.ts";
 import { createHud } from "./hud.ts";
 import { Race } from "./race.ts";
+import { groundHeight } from "./terrain.ts";
 import type { Rect, ViewLayout } from "./views.ts";
 import { ChaseCamera, createOverviewCamera, viewRects } from "./views.ts";
-import type { TimeOfDay } from "./world.ts";
 import { buildWorld } from "./world.ts";
 
 const MAX_DT = 1 / 20; // s; a stalled tab resumes without a huge step
@@ -33,14 +35,15 @@ export const kart: GameDefinition = {
     renderer.shadowMap.autoUpdate = false;
 
     const race = new Race(ctx.players.map((p) => p.id));
-    const time: TimeOfDay = Math.random() < 0.5 ? "day" : "night";
+    const conditions = pickConditions(Math.random);
     const scene = new Scene();
-    const world = buildWorld(scene, time);
+    const world = buildWorld(scene, conditions);
+    const blasts = createBlasts(scene);
     const actors = createActors(
       scene,
       race,
       ctx.players.map((p) => p.color),
-      time,
+      conditions.time,
     );
     const chases = race.karts.map(() => new ChaseCamera());
     const overview = createOverviewCamera();
@@ -85,6 +88,13 @@ export const kart: GameDefinition = {
       if (events.some((e) => e.type === "end") && endTimer === undefined) {
         endTimer = setTimeout(() => ctx.end(race.result()), END_DELAY);
       }
+      for (const e of events) {
+        if (e.type === "hit" && e.by === "bomb") {
+          const { pos } = race.karts.find((k) => k.id === e.kartId)!;
+          blasts.add(new Vector3(pos.x, groundHeight(pos.x, pos.y) + 0.6, pos.y));
+        }
+      }
+      blasts.update(dt);
       const poses = actors.sync(dt);
       world.update(dt);
 
@@ -111,6 +121,7 @@ export const kart: GameDefinition = {
         clearTimeout(endTimer);
         observer.disconnect();
         actors.dispose();
+        blasts.dispose();
         hud.dispose();
         world.dispose();
         renderer.dispose();

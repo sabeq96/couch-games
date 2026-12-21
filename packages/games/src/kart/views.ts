@@ -1,7 +1,6 @@
 import { PerspectiveCamera } from "three";
 import type { Vec2 } from "./track.ts";
-import { DECOR, TRACK_BOUNDS, TREE_KINDS, angleDelta } from "./track.ts";
-import { groundHeight } from "./terrain.ts";
+import { TRACK_BOUNDS, angleDelta } from "./track.ts";
 
 /** Screen rectangle in CSS pixels, origin top-left. */
 export interface Rect {
@@ -46,22 +45,11 @@ const CHASE = {
   up: 3.5, // m above the ground
   ahead: 6, // m ahead of the kart, where the camera looks
   lag: 0.15, // s, exponential follow time constant
-  minBack: 2, // m, closest the camera pulls in to stay out of tree crowns
-  crown: 2.6, // m, tree crown radius per unit of tree scale, plus a margin
 };
 
-const TREES = DECOR.filter((d) => TREE_KINDS.includes(d.kind));
-
-/** Furthest distance (≤ CHASE.back) behind (x, y) along -heading that is clear of tree crowns. */
-function clearBack(x: number, y: number, fx: number, fy: number): number {
-  for (let back = CHASE.back; back > CHASE.minBack; back -= 0.5) {
-    const cx = x - fx * back;
-    const cy = y - fy * back;
-    if (TREES.every((t) => Math.hypot(t.pos.x - cx, t.pos.y - cy) > CHASE.crown * t.scale)) {
-      return back;
-    }
-  }
-  return CHASE.minBack;
+/** Fraction to move toward a target this frame for an exponential follow with time constant `tau`. */
+export function ease(dt: number, tau: number): number {
+  return 1 - Math.exp(-dt / tau);
 }
 
 /** A camera that trails a kart, smoothing its position and heading. */
@@ -69,7 +57,6 @@ export class ChaseCamera {
   readonly camera = new PerspectiveCamera(CHASE.fov, 1, 0.5, 600);
   private pos: Vec2 | null = null;
   private heading = 0;
-  private back: number = CHASE.back;
   private lift = 0;
 
   /** `lift`: m the kart is drawn above the road; the camera rises with it but never sinks. */
@@ -78,7 +65,7 @@ export class ChaseCamera {
       this.pos = { x: pos.x, y: pos.y };
       this.heading = heading;
     } else {
-      const a = 1 - Math.exp(-dt / CHASE.lag);
+      const a = ease(dt, CHASE.lag);
       this.pos.x += (pos.x - this.pos.x) * a;
       this.pos.y += (pos.y - this.pos.y) * a;
       this.heading += angleDelta(this.heading, heading) * a;
@@ -86,18 +73,13 @@ export class ChaseCamera {
     }
     const fx = Math.cos(this.heading);
     const fy = Math.sin(this.heading);
-    const ground = groundHeight(this.pos.x, this.pos.y) + this.lift;
-    // Pull in at once when a tree is in the way; ease back out like the rest of the follow.
-    const clear = clearBack(this.pos.x, this.pos.y, fx, fy);
-    this.back =
-      clear < this.back ? clear : this.back + (clear - this.back) * (1 - Math.exp(-dt / CHASE.lag));
-    // Rule (x, y) is Three (x, 0, y).
+    // Rule (x, y) is Three (x, 0, y); the ground is flat inside the fence.
     this.camera.position.set(
-      this.pos.x - fx * this.back,
-      ground + CHASE.up,
-      this.pos.y - fy * this.back,
+      this.pos.x - fx * CHASE.back,
+      this.lift + CHASE.up,
+      this.pos.y - fy * CHASE.back,
     );
-    this.camera.lookAt(this.pos.x + fx * CHASE.ahead, ground, this.pos.y + fy * CHASE.ahead);
+    this.camera.lookAt(this.pos.x + fx * CHASE.ahead, this.lift, this.pos.y + fy * CHASE.ahead);
   }
 }
 

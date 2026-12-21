@@ -8,7 +8,6 @@ import {
   CylinderGeometry,
   DirectionalLight,
   DoubleSide,
-  Euler,
   ExtrudeGeometry,
   Float32BufferAttribute,
   Fog,
@@ -42,6 +41,7 @@ import {
   TRACK,
   TRACK_BOUNDS,
   TRACK_LENGTH,
+  inGap,
   locate,
   offset,
   pointAt,
@@ -53,8 +53,6 @@ export type TimeOfDay = "day" | "night";
 type WorldMesh = Mesh<BufferGeometry, MeshStandardMaterial | MeshBasicMaterial>;
 
 export interface World {
-  sun: DirectionalLight;
-  fog: Fog;
   /** Animates moving scenery (windmill sails). */
   update(dt: number): void;
   dispose(): void;
@@ -97,10 +95,7 @@ const OPEN: Array<readonly [number, number]> = (() => {
 
 /** True inside a jump hole, which spans the whole corridor between the fences. */
 function inPit(along: number, lateral: number): boolean {
-  return (
-    Math.abs(lateral) < FENCE.offset &&
-    JUMPS.some((j) => along > j.along && along < j.along + j.gap)
-  );
+  return Math.abs(lateral) < FENCE.offset && inGap(along) !== null;
 }
 
 /** Three-space point `lateral` m right of the centre line at `along`, at height `y`. */
@@ -112,6 +107,10 @@ function side(along: number, lateral: number, y: number): [number, number, numbe
 const GRASS_A = new Color("#5f9e3a");
 const GRASS_B = new Color("#3f7d2b");
 const DIRT_COLOR = new Color("#8a6a3e");
+/** Barrier and kerb colours. */
+const RED = new Color("#d23a2f");
+const WHITE = new Color("#f2f2f2");
+const kerb = (along: number) => (Math.floor(along / 2) % 2 === 0 ? RED : WHITE);
 
 function groundColor(x: number, y: number, lateral: number, out: Color): Color {
   const n = 0.5 + 0.5 * Math.sin(x * 0.07 + Math.cos(y * 0.05) * 2) * Math.cos(y * 0.09 - x * 0.02);
@@ -123,8 +122,20 @@ function groundColor(x: number, y: number, lateral: number, out: Color): Color {
   return out;
 }
 
-/** Terrain grid; triangles touching a pit are left out so the hole shows. */
+let groundGeometry: PlaneGeometry | null = null;
+
+/** Terrain grid; triangles touching a pit are left out so the hole shows. Built once, copied per race. */
 function buildGround(): WorldMesh {
+  groundGeometry ??= groundGrid();
+  const ground = new Mesh(
+    groundGeometry.clone(),
+    new MeshStandardMaterial({ vertexColors: true, flatShading: true }),
+  );
+  ground.receiveShadow = true;
+  return ground;
+}
+
+function groundGrid(): PlaneGeometry {
   const b = TRACK_BOUNDS;
   const w = b.maxX - b.minX + 2 * GROUND_MARGIN;
   const h = b.maxY - b.minY + 2 * GROUND_MARGIN;
@@ -155,9 +166,7 @@ function buildGround(): WorldMesh {
   geo.setIndex(kept);
   geo.setAttribute("color", new Float32BufferAttribute(colors, 3));
   geo.computeVertexNormals();
-  const ground = new Mesh(geo, new MeshStandardMaterial({ vertexColors: true, flatShading: true }));
-  ground.receiveShadow = true;
-  return ground;
+  return geo;
 }
 
 // Pulled toward the camera so the flat ground below never shows through from afar.
@@ -165,37 +174,17 @@ const OVER_GROUND = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffse
 
 /** Flat quads between two lateral offsets over the open road ranges, `colorOf(along)` per 2 m piece. */
 function strip(from: number, to: number, y: number, colorOf: (along: number) => Color): WorldMesh {
-  const positions: Array<number> = [];
-  const colors: Array<number> = [];
+  const t = new Tris();
   for (const [start, end] of OPEN) {
     const n = Math.ceil((end - start) / 2);
     for (let i = 0; i < n; i++) {
       const a0 = start + ((end - start) * i) / n;
       const a1 = start + ((end - start) * (i + 1)) / n;
-      const [p0, p1, q0, q1] = [
-        side(a0, from, y),
-        side(a0, to, y),
-        side(a1, from, y),
-        side(a1, to, y),
-      ];
-      // Two triangles, wound counter-clockwise seen from above (+y).
-      positions.push(...p0, ...p1, ...q0, ...p1, ...q1, ...q0);
-      const c = colorOf(a0);
-      for (let v = 0; v < 6; v++) {
-        colors.push(c.r, c.g, c.b);
-      }
+      // Wound counter-clockwise seen from above (+y).
+      t.quad(side(a0, from, y), side(a0, to, y), side(a1, to, y), side(a1, from, y), colorOf(a0));
     }
   }
-  const geo = new BufferGeometry();
-  geo.setAttribute("position", new Float32BufferAttribute(positions, 3));
-  geo.setAttribute("color", new Float32BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
-  const mesh = new Mesh(
-    geo,
-    new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...OVER_GROUND }),
-  );
-  mesh.receiveShadow = true;
-  return mesh;
+  return t.mesh(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...OVER_GROUND }));
 }
 
 /** Terrain colour at a track-relative point. */
@@ -238,11 +227,14 @@ class Tris {
 }
 
 /**
- * Each hole: a flat ground rim around it and the ramp's sides (lit), plus walls and floor
- * (unlit, fading to black) so it reads as a deep pit from the chase camera.
+ * Each jump: a flat ground rim around the hole and the ramp's sides (lit), walls and floor
+ * (unlit, fading to black) so it reads as a deep pit from the chase camera, and the sloped
+ * ramp top with chevrons ending at the lip.
  */
-function buildPits(): Array<WorldMesh> {
+function buildJumps(): Array<WorldMesh> {
   const lit = new Tris();
+  const top: Array<number> = [];
+  const uvs: Array<number> = [];
   const dark = new Tris();
   const wallTop = new Color("#2e2216");
   const bottom = new Color("#000000");
@@ -294,16 +286,31 @@ function buildPits(): Array<WorldMesh> {
       );
     }
     dark.quad(side(a0, -F, deep), side(a1, -F, deep), side(a1, F, deep), side(a0, F, deep), bottom);
-    // Ramp: a face at the lip down to the road, and a triangle on each side.
+    // Ramp: the top, a face at the lip down to the road, and a triangle on each side.
     const w = F - 0.2;
     const r0 = a0 - RAMP.length;
     const h = RAMP.height;
+    const p = [side(r0, -w, 0.03), side(r0, w, 0.03), side(a0, w, h), side(a0, -w, h)];
+    top.push(...p[0], ...p[1], ...p[2], ...p[0], ...p[2], ...p[3]);
+    const across = (2 * w) / 4; // one chevron per 4 m
+    uvs.push(0, 0, across, 0, across, 1, 0, 0, across, 1, 0, 1);
     lit.quad(side(a0, -w, h), side(a0, w, h), side(a0, w, 0), side(a0, -w, 0), rampSide);
     for (const l of [-w, w]) {
       lit.tri(side(r0, l, 0.03), side(a0, l, h), side(a0, l, 0), rampSide);
     }
   }
+  const rampGeo = new BufferGeometry();
+  rampGeo.setAttribute("position", new Float32BufferAttribute(top, 3));
+  rampGeo.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+  rampGeo.computeVertexNormals();
+  const ramps = new Mesh(
+    rampGeo,
+    new MeshStandardMaterial({ map: chevronTexture(), side: DoubleSide, roughness: 0.8 }),
+  );
+  ramps.receiveShadow = true;
+  ramps.castShadow = true;
   return [
+    ramps,
     lit.mesh(
       new MeshStandardMaterial({
         vertexColors: true,
@@ -316,7 +323,7 @@ function buildPits(): Array<WorldMesh> {
   ];
 }
 
-function canvasTexture(
+export function canvasTexture(
   w: number,
   h: number,
   paint: (g: CanvasRenderingContext2D) => void,
@@ -384,36 +391,6 @@ function buildStartLine(): WorldMesh {
   line.position.set(pos.x, 0.06, pos.y);
   line.receiveShadow = true;
   return line;
-}
-
-/** Sloped ramp tops with chevrons, one per jump, ending at the lip. */
-function buildRamps(): WorldMesh {
-  const positions: Array<number> = [];
-  const uvs: Array<number> = [];
-  const w = FENCE.offset - 0.2;
-  const across = (2 * w) / 4; // one chevron per 4 m
-  for (const j of JUMPS) {
-    const r0 = j.along - RAMP.length;
-    const p = [
-      side(r0, -w, 0.03),
-      side(r0, w, 0.03),
-      side(j.along, w, RAMP.height),
-      side(j.along, -w, RAMP.height),
-    ];
-    positions.push(...p[0], ...p[1], ...p[2], ...p[0], ...p[2], ...p[3]);
-    uvs.push(0, 0, across, 0, across, 1, 0, 0, across, 1, 0, 1);
-  }
-  const geo = new BufferGeometry();
-  geo.setAttribute("position", new Float32BufferAttribute(positions, 3));
-  geo.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
-  geo.computeVertexNormals();
-  const mesh = new Mesh(
-    geo,
-    new MeshStandardMaterial({ map: chevronTexture(), side: DoubleSide, roughness: 0.8 }),
-  );
-  mesh.receiveShadow = true;
-  mesh.castShadow = true;
-  return mesh;
 }
 
 // Instanced scenery: every object is a set of parts; parts that share a shape share one draw call.
@@ -654,8 +631,6 @@ function decorParts(d: Decor, add: AddPart): void {
 
 /** Fence segments along both sides: red/white barrier blocks on curves, posts and rails on straights. */
 function fenceParts(place: Place): void {
-  const red = new Color("#d23a2f");
-  const white = new Color("#f2f2f2");
   const wood = new Color("#8a6238");
   const steps = Math.ceil(TRACK_LENGTH / FENCE_STEP);
   for (const s of [-1, 1]) {
@@ -674,7 +649,7 @@ function fenceParts(place: Place): void {
       );
       place(base, (add) => {
         if (Math.abs(turnAt((a0 + a1) / 2)) > CURVED) {
-          add("box", [0, 0, 0], [len + 0.02, 0.8, 0.45], i % 2 === 0 ? red : white);
+          add("box", [0, 0, 0], [len + 0.02, 0.8, 0.45], i % 2 === 0 ? RED : WHITE);
         } else {
           add("box", [-len / 2, -0.2, 0], [0.18, 1.3, 0.18], wood);
           add("box", [0, 0.45, 0], [len, 0.12, 0.07], wood);
@@ -695,7 +670,8 @@ function lampParts(place: Place): Array<Vector3> {
   for (let i = 0; i < 2 * n; i++) {
     const s = i % 2 === 0 ? 1 : -1;
     const along = (i / (2 * n)) * TRACK_LENGTH;
-    const { pos, heading } = offset(along, s * (FENCE.offset + 1.2));
+    const post = s * (FENCE.offset + 1.2);
+    const { pos, heading } = offset(along, post);
     // Face the road: right of travel is heading + π/2, so the left-side lamps face that way.
     const facing = heading - (s * Math.PI) / 2;
     place(objectMatrix(pos.x, 0, pos.y, facing, 1), (add) => {
@@ -703,13 +679,8 @@ function lampParts(place: Place): Array<Vector3> {
       add("box", [reach / 2, LAMP_HEIGHT - 0.1, 0], [reach, 0.14, 0.14], "#3a3d44");
       add("glow", [reach, LAMP_HEIGHT - 0.35, 0], [0.7, 0.25, 0.45], "#fff2c4");
     });
-    heads.push(
-      new Vector3(
-        pos.x + Math.cos(facing) * reach,
-        LAMP_HEIGHT - 0.4,
-        pos.y + Math.sin(facing) * reach,
-      ),
-    );
+    const head = offset(along, post - s * reach).pos;
+    heads.push(new Vector3(head.x, LAMP_HEIGHT - 0.4, head.y));
   }
   return heads;
 }
@@ -744,16 +715,24 @@ function buildScenery(night: boolean): Scenery {
     banner: new MeshStandardMaterial({ map: checkerTexture() }),
   };
   const lists = new Map<ShapeName, Array<{ matrix: Matrix4; color: Color }>>();
+  const colors = new Map<string, Color>();
+  const parsed = (c: Color | string): Color => {
+    if (typeof c !== "string") {
+      return c;
+    }
+    const out = colors.get(c) ?? new Color(c);
+    colors.set(c, out);
+    return out;
+  };
   const part = new Matrix4();
+  const offsetAt = new Vector3();
+  const turn = new Quaternion();
+  const size3 = new Vector3();
   const place: Place = (base, parts) => {
     parts((shape, at, size, color, yaw = 0) => {
-      part.compose(
-        new Vector3(...at),
-        new Quaternion().setFromEuler(new Euler(0, yaw, 0)),
-        new Vector3(...size),
-      );
+      part.compose(offsetAt.set(...at), turn.setFromAxisAngle(UP, yaw), size3.set(...size));
       const list = lists.get(shape) ?? [];
-      list.push({ matrix: base.clone().multiply(part), color: new Color(color) });
+      list.push({ matrix: base.clone().multiply(part), color: parsed(color) });
       lists.set(shape, list);
     });
   };
@@ -893,13 +872,9 @@ export function buildWorld(scene: Scene, time: TimeOfDay): World {
   const cy = (TRACK_BOUNDS.minY + TRACK_BOUNDS.maxY) / 2;
 
   scene.background = new Color(look.sky);
-  const fog = new Fog(look.sky, look.fog[0], look.fog[1]);
-  scene.fog = fog;
+  scene.fog = new Fog(look.sky, look.fog[0], look.fog[1]);
 
   const asphalt = new Color("#4a4c52");
-  const red = new Color("#d23a2f");
-  const white = new Color("#f2f2f2");
-  const kerb = (along: number) => (Math.floor(along / 2) % 2 === 0 ? red : white);
   const scenery = buildScenery(night);
   const meshes: Array<WorldMesh> = [
     buildGround(),
@@ -907,8 +882,7 @@ export function buildWorld(scene: Scene, time: TimeOfDay): World {
     strip(-HALF - KERB, -HALF, 0.04, kerb),
     strip(HALF, HALF + KERB, 0.04, kerb),
     buildStartLine(),
-    ...buildPits(),
-    buildRamps(),
+    ...buildJumps(),
     ...scenery.meshes,
   ];
   const instanced: Array<InstancedMesh> = [...scenery.meshes];
@@ -935,8 +909,6 @@ export function buildWorld(scene: Scene, time: TimeOfDay): World {
   scene.add(...meshes, ...lights);
 
   return {
-    sun,
-    fog,
     update: (dt) => scenery.update(dt),
     dispose() {
       const geometries = new Set(meshes.map((m) => m.geometry));

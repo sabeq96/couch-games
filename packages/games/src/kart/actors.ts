@@ -1,7 +1,6 @@
 import {
   AdditiveBlending,
   BoxGeometry,
-  CanvasTexture,
   ConeGeometry,
   CylinderGeometry,
   Group,
@@ -9,21 +8,23 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
-  SRGBColorSpace,
   SphereGeometry,
   TorusGeometry,
 } from "three";
 import type { BufferGeometry, Material, Object3D, Scene, Texture } from "three";
-import { JUMP, KART } from "./kart.ts";
+import { NO_COLOR } from "../colors.ts";
+import { JUMP, KART, grounded } from "./kart.ts";
 import { buildKartModel } from "./kartModel.ts";
+import type { KartPose } from "./pose.ts";
 import { kartPose } from "./pose.ts";
 import type { Race } from "./race.ts";
+import { ease } from "./views.ts";
 import type { TimeOfDay } from "./world.ts";
-import { groundHeight } from "./terrain.ts";
+import { canvasTexture } from "./world.ts";
 
 export interface Actors {
-  /** Moves every mesh to match the race; call once per frame. */
-  sync(dt: number): void;
+  /** Moves every mesh to match the race; call once per frame. Returns each kart's pose. */
+  sync(dt: number): Array<KartPose>;
   dispose(): void;
 }
 
@@ -35,29 +36,19 @@ const LEAN = { steer: 0.44, roll: 0.1, pitch: 0.05 };
 const BLINK_TIME = 1; // s of blinking after a respawn
 const BLINK_RATE = 40; // rad/s of the blink wave
 
-/** Fraction to move toward a target this frame for an exponential follow with time constant `tau`. */
-function ease(dt: number, tau: number): number {
-  return 1 - Math.exp(-dt / tau);
-}
-
 function questionTexture(): Texture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 64;
-  const g = canvas.getContext("2d")!;
-  g.fillStyle = "#f2a516";
-  g.fillRect(0, 0, 64, 64);
-  g.strokeStyle = "#fff3c2";
-  g.lineWidth = 6;
-  g.strokeRect(3, 3, 58, 58);
-  g.fillStyle = "#ffffff";
-  g.font = "bold 46px sans-serif";
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText("?", 32, 35);
-  const tex = new CanvasTexture(canvas);
-  tex.colorSpace = SRGBColorSpace;
-  return tex;
+  return canvasTexture(64, 64, (g) => {
+    g.fillStyle = "#f2a516";
+    g.fillRect(0, 0, 64, 64);
+    g.strokeStyle = "#fff3c2";
+    g.lineWidth = 6;
+    g.strokeRect(3, 3, 58, 58);
+    g.fillStyle = "#ffffff";
+    g.font = "bold 46px sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("?", 32, 35);
+  });
 }
 
 function mesh(g: BufferGeometry, m: Material, shadow = true): Mesh {
@@ -70,26 +61,21 @@ function mesh(g: BufferGeometry, m: Material, shadow = true): Mesh {
 function beamTexture(): Texture {
   const w = 64;
   const h = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const g = canvas.getContext("2d")!;
-  const img = g.createImageData(w, h);
-  for (let row = 0; row < h; row++) {
-    const far = 1 - row / (h - 1); // 0 at the kart, 1 at the far end
-    const half = 0.35 + 0.65 * far; // beam half-width as a fraction of the texture
-    for (let col = 0; col < w; col++) {
-      const across = Math.abs(col / (w - 1) - 0.5) * 2;
-      const side = Math.max(0, 1 - across / half);
-      const a = side ** 1.5 * (1 - far) ** 1.2 * Math.min(1, far * 8);
-      const i = (row * w + col) * 4;
-      img.data.set([255, 236, 190, Math.round(a * 255)], i);
+  return canvasTexture(w, h, (g) => {
+    const img = g.createImageData(w, h);
+    for (let row = 0; row < h; row++) {
+      const far = 1 - row / (h - 1); // 0 at the kart, 1 at the far end
+      const half = 0.35 + 0.65 * far; // beam half-width as a fraction of the texture
+      for (let col = 0; col < w; col++) {
+        const across = Math.abs(col / (w - 1) - 0.5) * 2;
+        const side = Math.max(0, 1 - across / half);
+        const a = side ** 1.5 * (1 - far) ** 1.2 * Math.min(1, far * 8);
+        const i = (row * w + col) * 4;
+        img.data.set([255, 236, 190, Math.round(a * 255)], i);
+      }
     }
-  }
-  g.putImageData(img, 0, 0);
-  const tex = new CanvasTexture(canvas);
-  tex.colorSpace = SRGBColorSpace;
-  return tex;
+    g.putImageData(img, 0, 0);
+  });
 }
 
 /** Creates meshes for karts, boxes, traps and rockets in `scene`; `colors[i]` is kart i's colour. */
@@ -151,7 +137,7 @@ export function createActors(
     const pose = new Group(); // lifted and pitched over ramps, jumps and pits
     const visual = new Group(); // spins during a spin-out
     const chassis = new Group(); // rolls into turns and pitches on gas and brake
-    const color = colors[i] ?? "#cccccc";
+    const color = colors[i] ?? NO_COLOR;
     // Own materials per kart so one kart can fade into a pit alone.
     // At night the paint glows a little so each kart stays readable in the dark.
     const paint = mat({
@@ -297,23 +283,24 @@ export function createActors(
   return {
     sync(dt) {
       clock += dt;
-      race.karts.forEach((k, i) => {
+      const poses = race.karts.map((k, i) => {
         const kv = karts[i];
         const { group, pose, visual, chassis, shield, light } = kv;
         const shape = kartPose(k, k.along);
-        group.position.set(k.pos.x, groundHeight(k.pos.x, k.pos.y), k.pos.y);
+        // The ground is flat inside the fence.
+        group.position.set(k.pos.x, 0, k.pos.y);
         group.rotation.y = -k.heading;
         pose.position.set(shape.ahead, shape.lift, 0);
         // Ease the pitch so ramp, flight and landing blend instead of snapping.
         pose.rotation.z += (shape.pitch - pose.rotation.z) * ease(dt, 0.06);
         visual.rotation.y = k.spin * SPIN_TURNS * 2 * Math.PI;
         shield.visible = k.shield > 0;
+        const onRoad = grounded(k);
         if (light) {
-          light.visible = k.air === 0 && k.fall === 0;
+          light.visible = onRoad;
         }
 
         // Wheels roll with distance; front wheels steer with tilt; the body leans and squats.
-        const grounded = k.air === 0 && k.fall === 0;
         kv.wheelTurn -= (k.speed * dt) / WHEEL_RADIUS;
         for (const w of kv.spinners) {
           w.rotation.z = kv.wheelTurn;
@@ -323,8 +310,8 @@ export function createActors(
           p.rotation.y = -kv.tilt * LEAN.steer;
         }
         const fast = Math.min(1, Math.abs(k.speed) / KART.maxSpeed);
-        const roll = grounded && k.spin === 0 ? kv.tilt * fast * LEAN.roll : 0;
-        const accel = dt > 0 && grounded ? (k.speed - kv.speed) / dt : 0;
+        const roll = onRoad && k.spin === 0 ? kv.tilt * fast * LEAN.roll : 0;
+        const accel = dt > 0 && onRoad ? (k.speed - kv.speed) / dt : 0;
         const squat = Math.max(-1, Math.min(1, accel / KART.brake)) * LEAN.pitch;
         kv.speed = k.speed;
         kv.roll += (roll - kv.roll) * ease(dt, 0.12);
@@ -346,6 +333,7 @@ export function createActors(
           m.opacity = opacity;
         }
         pose.visible = kv.blink === 0 || Math.sin(kv.blink * BLINK_RATE) > 0;
+        return shape;
       });
 
       race.boxes.forEach((b, i) => {
@@ -357,7 +345,7 @@ export function createActors(
 
       reconcile(traps, race.traps, (t) => makeTrap(t.kind));
       for (const t of race.traps) {
-        traps.get(t.id)!.position.set(t.pos.x, groundHeight(t.pos.x, t.pos.y), t.pos.y);
+        traps.get(t.id)!.position.set(t.pos.x, 0, t.pos.y);
       }
       bombMat.emissiveIntensity = Math.sin(clock * 10) > 0 ? 2 : 0;
 
@@ -367,6 +355,7 @@ export function createActors(
         obj.position.set(r.pos.x, 0.9, r.pos.y);
         obj.rotation.y = -r.heading;
       }
+      return poses;
     },
     dispose() {
       scene.remove(root);

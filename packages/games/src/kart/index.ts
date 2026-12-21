@@ -3,7 +3,6 @@ import type { PerspectiveCamera } from "three";
 import type { GameDefinition, GameInstance } from "../types.ts";
 import { createActors } from "./actors.ts";
 import { createHud } from "./hud.ts";
-import { kartPose } from "./pose.ts";
 import { Race } from "./race.ts";
 import type { Rect, ViewLayout } from "./views.ts";
 import { ChaseCamera, createOverviewCamera, viewRects } from "./views.ts";
@@ -86,23 +85,19 @@ export const kart: GameDefinition = {
       if (events.some((e) => e.type === "end") && endTimer === undefined) {
         endTimer = setTimeout(() => ctx.end(race.result()), END_DELAY);
       }
-      actors.sync(dt);
+      const poses = actors.sync(dt);
       world.update(dt);
 
-      race.karts.forEach((k, i) =>
-        chases[i].follow(k.pos, k.heading, dt, kartPose(k, k.along).lift),
-      );
+      race.karts.forEach((k, i) => chases[i].follow(k.pos, k.heading, dt, poses[i].lift));
       renderer.setScissorTest(true);
       renderer.shadowMap.needsUpdate = true;
       layout.karts.forEach((r, i) => draw(chases[i].camera, r));
       if (layout.overview) {
-        // The overview looks from far above, beyond the fog: clear it for that view only.
-        const { near, far } = world.fog;
-        world.fog.near = 1e4;
-        world.fog.far = 2e4;
+        // The overview looks from far above, beyond the fog: no fog for that view.
+        const fog = scene.fog;
+        scene.fog = null;
         draw(overview, layout.overview);
-        world.fog.near = near;
-        world.fog.far = far;
+        scene.fog = fog;
       }
     };
     frame = requestAnimationFrame(loop);

@@ -1,3 +1,4 @@
+import { NO_COLOR } from "../colors.ts";
 import type { Player } from "../types.ts";
 import type { ItemKind } from "./kart.ts";
 import type { Race, RaceEvent } from "./race.ts";
@@ -90,7 +91,7 @@ export function createHud(container: HTMLElement, players: Array<Player>, race: 
   const views: Array<View> = race.karts.map((k) => {
     const player = players.find((p) => p.id === k.id);
     const root = div(hud, "kart-hud-view");
-    root.style.borderColor = player?.color ?? "#fff";
+    root.style.borderColor = player?.color ?? NO_COLOR;
     const flash = div(root, "kart-hud-flash");
     div(root, "kart-hud-name", player?.name ?? "");
     const standing = div(root, "kart-hud-standing");
@@ -163,7 +164,10 @@ export function createHud(container: HTMLElement, players: Array<Player>, race: 
         setText(v.place, formatPlace(order.indexOf(k.id) + 1));
         setText(v.lap, `Lap ${Math.min(k.lap + 1, RACE.laps)}/${RACE.laps}`);
         setText(v.item, k.item ? ITEM_SYMBOL[k.item] : "");
-        v.flash.style.opacity = `${(FLASH_PEAK * v.flashLeft) / FLASH_TIME}`;
+        const flash = `${(FLASH_PEAK * v.flashLeft) / FLASH_TIME}`;
+        if (v.flash.style.opacity !== flash) {
+          v.flash.style.opacity = flash;
+        }
 
         let banner = "";
         if (v.finish !== null) {

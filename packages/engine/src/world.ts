@@ -4,6 +4,9 @@ import type { SceneFile } from "./scene.ts";
 import type { ParamValue, ScriptRegistry } from "./script.ts";
 import { buildNode, buildScene } from "./build.ts";
 import { withBuiltins } from "./builtins.ts";
+import { Collider, overlap } from "./collider.ts";
+import type { Overlap } from "./collider.ts";
+import { parseScene } from "./scene.ts";
 import { Script, scriptOf } from "./script.ts";
 
 /** Game-wide logic run every substep, before scripts. */
@@ -30,6 +33,9 @@ export class World {
   readonly root: Object3D;
   readonly players: Array<Player>;
   readonly container: HTMLElement | undefined;
+  /** The game's own scripts, as given. */
+  readonly #scripts: ScriptRegistry;
+  /** The game's scripts plus the built-ins. */
   readonly #registry: ScriptRegistry;
   readonly #systems: Array<System>;
   readonly #random: () => number;
@@ -37,6 +43,7 @@ export class World {
   readonly #end: ((result: GameResult) => void) | undefined;
   readonly #inputs = new Map<string, unknown>();
   #ended = false;
+  #disposed = false;
   /** Events emitted since the last swap. */
   #current: Array<GameEvent> = [];
   /** Events `events()` returns. */
@@ -46,6 +53,7 @@ export class World {
   constructor(opts: WorldOptions) {
     this.players = opts.players;
     this.container = opts.container;
+    this.#scripts = opts.scripts;
     this.#registry = withBuiltins(opts.scripts);
     this.#systems = opts.systems;
     this.#random = opts.random ?? Math.random;
@@ -53,6 +61,7 @@ export class World {
     this.#end = opts.end;
     const { root, scripts } = buildScene(opts.scene, opts.scripts);
     this.root = root;
+    hideEditorOnly(root);
     this.#start(scripts);
   }
 
@@ -112,14 +121,22 @@ export class World {
     this.#end?.(result);
   }
 
-  /** Adds a node named `script` carrying that script, runs its `build()` then `ready()`. */
+  /**
+   * Adds a node named `script` carrying that script, runs its `build()` then `ready()`.
+   * Throws `SceneError` for an unknown script or param, as a scene file would.
+   */
   spawn(
     script: string,
     params: Record<string, ParamValue> = {},
     parent: Object3D = this.root,
   ): Script {
+    const [spec] = parseScene(
+      { version: 1, nodes: [{ name: script, script, params }] },
+      this.#scripts,
+    ).nodes;
     const made: Array<Script> = [];
-    buildNode({ name: script, script, params }, parent, this.#registry, made);
+    buildNode(spec, parent, this.#registry, made);
+    hideEditorOnly(made[0].node);
     this.#start(made);
     return made[0];
   }
@@ -130,7 +147,10 @@ export class World {
     node.removeFromParent();
   }
 
-  /** Systems in substeps of at most `maxStep`, then every script's `update(dt)` once. */
+  /**
+   * Systems in substeps of at most `maxStep`, then every script's `update(dt)` once.
+   * A script removed earlier in the frame gets no `update`.
+   */
   step(dt: number): void {
     this.#visible = this.#current;
     this.#current = [];
@@ -143,17 +163,41 @@ export class World {
     this.#visible = [...this.#visible, ...this.#current];
     this.#current = [];
     for (const script of this.all(Script)) {
-      script.update(dt);
+      if (this.#inTree(script.node)) {
+        script.update(dt);
+      }
     }
     this.#visible = [];
   }
 
-  overlaps(_groupA: string, _groupB: string): never {
-    throw new Error("not implemented");
+  /**
+   * Every touching pair of colliders with `a` in `groupA` and `b` in `groupB`, in tree order.
+   * Within one group each pair appears once and a collider never pairs with itself.
+   */
+  overlaps(groupA: string, groupB: string): Array<Overlap> {
+    const colliders = this.all(Collider);
+    const out: Array<Overlap> = [];
+    colliders.forEach((a, i) => {
+      if (a.params.group !== groupA) {
+        return;
+      }
+      const others = groupA === groupB ? colliders.slice(i + 1) : colliders;
+      for (const b of others) {
+        const hit = b.params.group === groupB ? overlap(a, b) : undefined;
+        if (hit !== undefined) {
+          out.push(hit);
+        }
+      }
+    });
+    return out;
   }
 
-  /** Runs `destroy()` on every script. */
+  /** Runs `destroy()` on every script. Later calls do nothing. */
   dispose(): void {
+    if (this.#disposed) {
+      return;
+    }
+    this.#disposed = true;
     this.#destroyAll(this.root);
   }
 
@@ -169,6 +213,23 @@ export class World {
   #destroyAll(node: Object3D) {
     node.traverse((n) => scriptOf(n)?.destroy());
   }
+
+  #inTree(node: Object3D): boolean {
+    let n: Object3D | null = node;
+    while (n !== null && n !== this.root) {
+      n = n.parent;
+    }
+    return n === this.root;
+  }
+}
+
+/** Play never shows what is flagged `userData.editorOnly` (e.g. collider outlines). */
+function hideEditorOnly(node: Object3D) {
+  node.traverse((n) => {
+    if (n.userData.editorOnly === true) {
+      n.visible = false;
+    }
+  });
 }
 
 /** Builds the scene and starts play: every script's `build()`, then every `ready()`, in tree order. */

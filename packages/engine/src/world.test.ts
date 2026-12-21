@@ -251,3 +251,38 @@ it("keeps the players and has no container unless given one", () => {
   expect(w.players).toBe(players);
   expect(w.root).toBeInstanceOf(Object3D);
 });
+
+describe("review fixes", () => {
+  it("does not update a script another script removed earlier in the same frame", () => {
+    class Remover extends Script {
+      update() {
+        log.push("update Remover");
+        this.world.remove(this.world.all(Probe)[0].node);
+      }
+    }
+    const w = createWorld({
+      scene: { version: 1, nodes: [{ name: "R", script: "Remover" }, ...scene.nodes] },
+      scripts: { Probe, Remover },
+      systems: [],
+      players: [],
+    });
+    log = [];
+    w.step(0.016);
+    expect(log).toEqual(["update Remover", "destroy A", "destroy B", "update C 0.016"]);
+  });
+
+  it("spawn rejects an unknown script or param by name", () => {
+    const w = world();
+    expect(() => w.spawn("Nope")).toThrow(/unknown script "Nope"/);
+    expect(() => w.spawn("Probe", { speed: 2 })).toThrow(/unknown param "speed"/);
+    expect(() => w.spawn("Probe", { n: "two" })).toThrow(/param "n" must be a number/);
+  });
+
+  it("dispose twice destroys each script once", () => {
+    const w = world();
+    w.dispose();
+    log = [];
+    w.dispose();
+    expect(log).toEqual([]);
+  });
+});

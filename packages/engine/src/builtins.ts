@@ -10,6 +10,7 @@ import {
   PointLight,
   SphereGeometry,
 } from "three";
+import { Collider } from "./collider.ts";
 import { Script } from "./script.ts";
 import type { ScriptRegistry } from "./script.ts";
 
@@ -81,7 +82,7 @@ export class Camera extends Script<CameraParams> {
   }
 }
 
-export const builtinScripts: ScriptRegistry = { Shape, Light, Camera };
+export const builtinScripts: ScriptRegistry = { Shape, Light, Camera, Collider };
 
 /** The game's scripts plus the built-ins. A game script named like a built-in throws. */
 export function withBuiltins(scripts: ScriptRegistry): ScriptRegistry {

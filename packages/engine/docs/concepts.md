@@ -75,7 +75,7 @@ Five words:
 
 ## Services
 
-Game-wide objects you pass in `services` and look up by class with `world.service(Cls)`: a score board, a HUD, host callbacks. See [services](./guides/services.md).
+Game-wide objects you pass in `services` and look up by class with `world.service(Cls)`: a running tally, a HUD, host callbacks. See [services](./guides/services.md).
 
 ## Colliders and contacts
 

@@ -12,7 +12,6 @@ import {
   gridSlots,
   inGap,
   locate,
-  onRoad,
   pointAt,
 } from "./track.ts";
 import type { Vec2 } from "./track.ts";
@@ -58,6 +57,10 @@ function count(kind: string): number {
 function apart(a: number, b: number): number {
   const d = Math.abs(a - b) % TRACK_LENGTH;
   return Math.min(d, TRACK_LENGTH - d);
+}
+
+function onRoad(p: Vec2): boolean {
+  return Math.abs(locate(p).lateral) <= TRACK.width / 2;
 }
 
 // A point `dist` metres to the right of the centre line at `along`.
@@ -182,10 +185,14 @@ describe("grid, boxes and scenery", () => {
     }
   });
 
-  it("keeps all decor but the gantry outside the fence", () => {
+  it("keeps all decor but the gantry outside the fence, and trees out of the chase camera's way", () => {
     for (const d of DECOR) {
+      const clear = Math.abs(locate(d.pos).lateral);
       if (d.kind !== "gantry") {
-        expect(Math.abs(locate(d.pos).lateral)).toBeGreaterThanOrEqual(FENCE.offset + 2);
+        expect(clear).toBeGreaterThanOrEqual(FENCE.offset + 2);
+      }
+      if (TREE_KINDS.includes(d.kind)) {
+        expect(clear).toBeGreaterThanOrEqual(FENCE.offset + 6);
       }
       expect(d.tint).toBeGreaterThanOrEqual(0);
       expect(d.tint).toBeLessThanOrEqual(1);

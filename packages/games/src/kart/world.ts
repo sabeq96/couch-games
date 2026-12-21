@@ -32,16 +32,15 @@ import {
 } from "three";
 import type { Scene, Texture, Object3D } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import type { Bounds } from "./terrain.ts";
-import { groundHeight, heightAt, trackBounds } from "./terrain.ts";
+import { PIT_DEPTH, RAMP } from "./pose.ts";
+import { groundHeight, heightAt } from "./terrain.ts";
 import type { Decor } from "./track.ts";
 import {
   DECOR,
   FENCE,
   JUMPS,
-  PIT_DEPTH,
-  RAMP,
   TRACK,
+  TRACK_BOUNDS,
   TRACK_LENGTH,
   locate,
   offset,
@@ -125,7 +124,8 @@ function groundColor(x: number, y: number, lateral: number, out: Color): Color {
 }
 
 /** Terrain grid; triangles touching a pit are left out so the hole shows. */
-function buildGround(b: Bounds): WorldMesh {
+function buildGround(): WorldMesh {
+  const b = TRACK_BOUNDS;
   const w = b.maxX - b.minX + 2 * GROUND_MARGIN;
   const h = b.maxY - b.minY + 2 * GROUND_MARGIN;
   const geo = new PlaneGeometry(w, h, Math.ceil(w / GROUND_CELL), Math.ceil(h / GROUND_CELL));
@@ -846,7 +846,8 @@ function buildLampLight(heads: Array<Vector3>): LampLight {
 }
 
 /** Fits the sun's shadow camera around the whole ground and everything standing on it. */
-function fitShadow(sun: DirectionalLight, b: Bounds): void {
+function fitShadow(sun: DirectionalLight): void {
+  const b = TRACK_BOUNDS;
   const view = new OrthographicCamera();
   view.position.copy(sun.position);
   view.lookAt(sun.target.position);
@@ -888,9 +889,8 @@ function fitShadow(sun: DirectionalLight, b: Bounds): void {
 export function buildWorld(scene: Scene, time: TimeOfDay): World {
   const look = LOOK[time];
   const night = time === "night";
-  const bounds = trackBounds();
-  const cx = (bounds.minX + bounds.maxX) / 2;
-  const cy = (bounds.minY + bounds.maxY) / 2;
+  const cx = (TRACK_BOUNDS.minX + TRACK_BOUNDS.maxX) / 2;
+  const cy = (TRACK_BOUNDS.minY + TRACK_BOUNDS.maxY) / 2;
 
   scene.background = new Color(look.sky);
   const fog = new Fog(look.sky, look.fog[0], look.fog[1]);
@@ -902,7 +902,7 @@ export function buildWorld(scene: Scene, time: TimeOfDay): World {
   const kerb = (along: number) => (Math.floor(along / 2) % 2 === 0 ? red : white);
   const scenery = buildScenery(night);
   const meshes: Array<WorldMesh> = [
-    buildGround(bounds),
+    buildGround(),
     strip(-HALF, HALF, 0.03, () => asphalt),
     strip(-HALF - KERB, -HALF, 0.04, kerb),
     strip(HALF, HALF + KERB, 0.04, kerb),
@@ -926,7 +926,7 @@ export function buildWorld(scene: Scene, time: TimeOfDay): World {
   sun.position.set(cx + 270, 480, cy + 180);
   sun.target.position.set(cx, 0, cy);
   sun.castShadow = true;
-  fitShadow(sun, bounds);
+  fitShadow(sun);
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.05;

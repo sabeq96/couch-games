@@ -26,10 +26,11 @@ export interface Kart {
   item: ItemKind | null;
   /** Seconds left airborne after a ramp; no steering or speed change while > 0. */
   air: number;
-  /** Seconds of the current flight, for the arc: 1 − air / airTotal. */
-  airTotal: number;
   /** Seconds left of a fall into a hole; > 0 while falling. */
   fall: number;
+  /** Track position after the last race step (kept by Race). */
+  along: number;
+  lateral: number;
   lap: number;
   nextCheckpoint: number;
   finishedAt: number | null;
@@ -54,6 +55,15 @@ export const KART = {
 /** Flight seconds per m/s at launch, fall duration, respawn distance after a hole (m). */
 export const JUMP = { airPerSpeed: 0.039, fallTime: 1, respawnAhead: 4 };
 
+/**
+ * On the road: neither airborne nor falling. Ramps, holes, traps and kart bumps act only on
+ * grounded karts. Exceptions, which leave out only falling karts: rockets hit airborne karts,
+ * airborne karts collect boxes, and items can be used in the air.
+ */
+export function grounded(k: Kart): boolean {
+  return k.air === 0 && k.fall === 0;
+}
+
 export function newKart(id: string, pos: Vec2, heading: number): Kart {
   return {
     id,
@@ -67,10 +77,12 @@ export function newKart(id: string, pos: Vec2, heading: number): Kart {
     shield: 0,
     item: null,
     air: 0,
-    airTotal: 0,
     fall: 0,
+    along: 0,
+    lateral: 0,
     lap: 0,
-    nextCheckpoint: 0,
+    // Karts start just behind the line: crossing it at the start is not a lap.
+    nextCheckpoint: 1,
     finishedAt: null,
   };
 }

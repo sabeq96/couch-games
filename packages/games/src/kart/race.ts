@@ -1,6 +1,6 @@
 import type { GameResult } from "../types.ts";
 import type { ItemKind, Kart } from "./kart.ts";
-import { JUMP, KART, driveKart, newKart } from "./kart.ts";
+import { JUMP, KART, driveKart, grounded, newKart } from "./kart.ts";
 import { ITEM, rollItem } from "./items.ts";
 import type { Vec2 } from "./track.ts";
 import {
@@ -8,8 +8,10 @@ import {
   CHECKPOINTS,
   FENCE,
   JUMPS,
+  SEGMENT,
   TRACK,
-  TRACK_LENGTH,
+  alongDelta,
+  angleDelta,
   checkpointOf,
   gridSlots,
   inGap,
@@ -63,16 +65,9 @@ export interface Rocket {
   age: number;
 }
 
-const SEGMENT = TRACK_LENGTH / CHECKPOINTS;
 const WRONG_WAY_SPEED = 2; // m/s
 const WRONG_WAY_DELAY = 1; // s
 const BUMP_EVENT_GAP = 0.3; // s, per pair of karts, or per kart at the fence
-
-/** Signed shortest difference b − a along the closed track, in (−L/2, L/2]. */
-function alongDelta(a: number, b: number): number {
-  const d = (((b - a) % TRACK_LENGTH) + TRACK_LENGTH) % TRACK_LENGTH;
-  return d > TRACK_LENGTH / 2 ? d - TRACK_LENGTH : d;
-}
 
 /** Pushes `k` at RACE.bump m/s along unit (nx, ny) and slows it; an airborne kart keeps its speed. */
 function bounce(k: Kart, nx: number, ny: number): void {
@@ -90,18 +85,14 @@ function awayFrom(k: Kart, p: Vec2): Vec2 {
   return d === 0 ? { x: -Math.cos(k.heading), y: -Math.sin(k.heading) } : { x: dx / d, y: dy / d };
 }
 
-function grounded(k: Kart): boolean {
-  return k.air === 0 && k.fall === 0;
-}
-
 function near(k: Kart, p: Vec2, radius: number): boolean {
   return Math.hypot(k.pos.x - p.x, k.pos.y - p.y) < KART.radius + radius;
 }
 
-/** Angle difference b − a wrapped into (−π, π]. */
-function angleDelta(a: number, b: number): number {
-  const d = (((b - a) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-  return d > Math.PI ? d - 2 * Math.PI : d;
+/** Distance raced: whole laps and checkpoints passed, plus the way into the current segment. */
+function progress(k: Kart): number {
+  const passed = (k.nextCheckpoint - 1 + CHECKPOINTS) % CHECKPOINTS;
+  return (k.lap * CHECKPOINTS + passed) * SEGMENT + alongDelta(passed * SEGMENT, k.along);
 }
 
 export class Race {
@@ -115,11 +106,10 @@ export class Race {
 
   private random: () => number;
   private events: Array<RaceEvent> = [];
-  private along = new Map<string, number>();
-  private lateral = new Map<string, number>();
+  /** Seconds each kart (by id) has been driving the wrong way. */
   private wrongTime = new Map<string, number>();
+  /** Time of the last bump event per source: a pair of karts, or a kart at the fence. */
   private lastBump = new Map<string, number>();
-  private lastFence = new Map<string, number>();
   private firstFinish: number | null = null;
   private nextId = 1;
 
@@ -128,10 +118,7 @@ export class Race {
     const slots = gridSlots(ids.length);
     this.karts = ids.map((id, i) => {
       const k = newKart(id, slots[i].pos, slots[i].heading);
-      k.nextCheckpoint = 1;
-      const { along, lateral } = locate(k.pos);
-      this.along.set(id, along);
-      this.lateral.set(id, lateral);
+      Object.assign(k, locate(k.pos));
       this.wrongTime.set(id, 0);
       return k;
     });
@@ -153,7 +140,7 @@ export class Race {
       k.controls.gas = data.down;
     } else if (data.button === "brake") {
       k.controls.brake = data.down;
-    } else if (data.button === "item" && data.down && k.fall === 0) {
+    } else if (data.button === "item" && data.down) {
       this.useItem(k);
     }
   }
@@ -181,11 +168,6 @@ export class Race {
   }
 
   standings(): Array<string> {
-    const progress = (k: Kart) => {
-      const passed = (k.nextCheckpoint - 1 + CHECKPOINTS) % CHECKPOINTS;
-      const into = alongDelta(passed * SEGMENT, this.along.get(k.id) ?? 0);
-      return (k.lap * CHECKPOINTS + passed) * SEGMENT + into;
-    };
     return [...this.karts]
       .sort((a, b) => {
         if (a.finishedAt !== null || b.finishedAt !== null) {
@@ -217,11 +199,11 @@ export class Race {
         this.falling(k, dt);
         continue;
       }
-      const before = this.along.get(k.id) ?? 0;
+      const before = k.along;
       // Off-road from the previous substep's position, so each substep locates a kart once.
-      driveKart(k, dt, Math.abs(this.lateral.get(k.id) ?? 0) > TRACK.width / 2);
+      driveKart(k, dt, Math.abs(k.lateral) > TRACK.width / 2);
       const { along, lateral } = locate(k.pos);
-      this.lateral.set(k.id, this.fence(k, along, lateral));
+      k.lateral = this.fence(k, along, lateral);
       this.track(k, along, dt);
       this.jumps(k, before, along);
     }
@@ -238,14 +220,14 @@ export class Race {
     }
   }
 
-  /** Checkpoints, laps, finish and wrong-way timing from the kart's track position. */
+  /** Moves the kart to `along`: checkpoints, laps, finish and wrong-way timing. */
   private track(k: Kart, along: number, dt: number): void {
-    const delta = alongDelta(this.along.get(k.id) ?? along, along);
-    this.along.set(k.id, along);
+    const delta = alongDelta(k.along, along);
+    k.along = along;
     if (delta > 0) {
       this.wrongTime.set(k.id, 0);
     } else if (delta < 0 && k.speed > WRONG_WAY_SPEED) {
-      this.wrongTime.set(k.id, (this.wrongTime.get(k.id) ?? 0) + dt);
+      this.wrongTime.set(k.id, this.wrongTime.get(k.id)! + dt);
     }
 
     if (k.finishedAt !== null || checkpointOf(along) !== k.nextCheckpoint) {
@@ -272,7 +254,7 @@ export class Race {
       return;
     }
     if (k.speed > 0 && JUMPS.some((j) => before < j.along && j.along <= along)) {
-      k.air = k.airTotal = k.speed * JUMP.airPerSpeed;
+      k.air = k.speed * JUMP.airPerSpeed;
       this.events.push({ type: "jump", kartId: k.id });
     } else if (inGap(along)) {
       k.fall = JUMP.fallTime;
@@ -283,19 +265,20 @@ export class Race {
   /** Counts a fall down; at its end puts the kart on the road after the hole, stopped. */
   private falling(k: Kart, dt: number): void {
     k.fall = Math.max(0, k.fall - dt);
-    const jump = inGap(this.along.get(k.id) ?? 0);
-    if (k.fall > 0 || !jump) {
+    if (k.fall > 0) {
       return;
     }
+    // A falling kart does not move, so it is still in the hole it fell into.
+    const jump = inGap(k.along)!;
     const { pos, heading } = pointAt(jump.along + jump.gap + JUMP.respawnAhead);
     k.pos = pos;
     k.heading = heading;
     k.speed = 0;
     k.push = { x: 0, y: 0 };
-    k.spin = k.air = k.airTotal = 0;
+    k.spin = k.air = 0;
     this.events.push({ type: "respawn", kartId: k.id });
     const { along, lateral } = locate(k.pos);
-    this.lateral.set(k.id, lateral);
+    k.lateral = lateral;
     this.track(k, along, dt);
   }
 
@@ -327,12 +310,7 @@ export class Race {
         b.pos = { x: mid.x + (dx * min) / 2, y: mid.y + (dy * min) / 2 };
         bounce(a, -dx, -dy);
         bounce(b, dx, dy);
-        const pair = `${a.id}\n${b.id}`;
-        const last = this.lastBump.get(pair);
-        if (last === undefined || this.time - last >= BUMP_EVENT_GAP) {
-          this.lastBump.set(pair, this.time);
-          this.events.push({ type: "bump", x: mid.x, y: mid.y });
-        }
+        this.bumpEvent(`${a.id}\n${b.id}`, mid);
       }
     }
   }
@@ -344,22 +322,26 @@ export class Race {
       return lateral;
     }
     const side = Math.sign(lateral);
-    const { pos, heading } = offset(along, side * limit);
-    k.pos = pos;
-    // Right of travel is heading + π/2; inward is the other way on the right-hand fence.
-    bounce(k, -side * Math.cos(heading + Math.PI / 2), -side * Math.sin(heading + Math.PI / 2));
-    const last = this.lastFence.get(k.id);
-    if (last === undefined || this.time - last >= BUMP_EVENT_GAP) {
-      this.lastFence.set(k.id, this.time);
-      const contact = offset(along, side * FENCE.offset).pos;
-      this.events.push({ type: "bump", x: contact.x, y: contact.y });
-    }
+    k.pos = offset(along, side * limit).pos;
+    // Inward: toward the centre line, which is `limit` m away.
+    const centre = offset(along, 0).pos;
+    bounce(k, (centre.x - k.pos.x) / limit, (centre.y - k.pos.y) / limit);
+    this.bumpEvent(`fence\n${k.id}`, offset(along, side * FENCE.offset).pos);
     return side * limit;
+  }
+
+  /** Emits a bump at `at`, at most once per BUMP_EVENT_GAP for the same `source`. */
+  private bumpEvent(source: string, at: Vec2): void {
+    const last = this.lastBump.get(source);
+    if (last === undefined || this.time - last >= BUMP_EVENT_GAP) {
+      this.lastBump.set(source, this.time);
+      this.events.push({ type: "bump", x: at.x, y: at.y });
+    }
   }
 
   private useItem(k: Kart): void {
     const item = k.item;
-    if (this.phase !== "racing" || item === null) {
+    if (this.phase !== "racing" || item === null || k.fall > 0) {
       return;
     }
     k.item = null;
@@ -394,6 +376,7 @@ export class Race {
     for (const box of this.boxes) {
       box.respawn = Math.max(0, box.respawn - dt);
       for (const k of this.karts) {
+        // Not `grounded`: an airborne kart grabs a box it flies through.
         if (box.respawn > 0 || k.fall > 0 || !near(k, box.pos, ITEM.boxRadius)) {
           continue;
         }
@@ -441,6 +424,7 @@ export class Race {
       r.pos.x += Math.cos(r.heading) * ITEM.rocketSpeed * dt;
       r.pos.y += Math.sin(r.heading) * ITEM.rocketSpeed * dt;
       const k = this.karts.find(
+        // Not `grounded`: a rocket hits an airborne kart too.
         (x) => x.id !== r.owner && x.fall === 0 && near(x, r.pos, ITEM.rocketRadius),
       );
       if (!k) {

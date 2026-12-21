@@ -5,7 +5,6 @@ import { createActors } from "./actors.ts";
 import { createHud } from "./hud.ts";
 import { kartPose } from "./pose.ts";
 import { Race } from "./race.ts";
-import { locate } from "./track.ts";
 import type { Rect, ViewLayout } from "./views.ts";
 import { ChaseCamera, createOverviewCamera, viewRects } from "./views.ts";
 import type { TimeOfDay } from "./world.ts";
@@ -91,7 +90,7 @@ export const kart: GameDefinition = {
       world.update(dt);
 
       race.karts.forEach((k, i) =>
-        chases[i].follow(k.pos, k.heading, dt, kartPose(k, locate(k.pos).along).lift),
+        chases[i].follow(k.pos, k.heading, dt, kartPose(k, k.along).lift),
       );
       renderer.setScissorTest(true);
       renderer.shadowMap.needsUpdate = true;

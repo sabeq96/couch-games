@@ -20,7 +20,6 @@ import { kartPose } from "./pose.ts";
 import type { Race } from "./race.ts";
 import type { TimeOfDay } from "./world.ts";
 import { groundHeight } from "./terrain.ts";
-import { locate } from "./track.ts";
 
 export interface Actors {
   /** Moves every mesh to match the race; call once per frame. */
@@ -301,7 +300,7 @@ export function createActors(
       race.karts.forEach((k, i) => {
         const kv = karts[i];
         const { group, pose, visual, chassis, shield, light } = kv;
-        const shape = kartPose(k, locate(k.pos).along);
+        const shape = kartPose(k, k.along);
         group.position.set(k.pos.x, groundHeight(k.pos.x, k.pos.y), k.pos.y);
         group.rotation.y = -k.heading;
         pose.position.set(shape.ahead, shape.lift, 0);

@@ -150,7 +150,30 @@ for (let i = 0; i < LINE.length; i++) {
 
 export const TRACK_LENGTH: number = ALONG[LINE.length];
 
+/** Length of one checkpoint segment. */
+export const SEGMENT = TRACK_LENGTH / CHECKPOINTS;
+
+/** Axis-aligned bounds of the centre line. */
+export const TRACK_BOUNDS = {
+  minX: Math.min(...LINE.map((p) => p.x)),
+  maxX: Math.max(...LINE.map((p) => p.x)),
+  minY: Math.min(...LINE.map((p) => p.y)),
+  maxY: Math.max(...LINE.map((p) => p.y)),
+};
+
 const wrap = (along: number) => ((along % TRACK_LENGTH) + TRACK_LENGTH) % TRACK_LENGTH;
+
+/** Signed shortest difference b − a along the closed track, in (−L/2, L/2]. */
+export function alongDelta(a: number, b: number): number {
+  const d = wrap(b - a);
+  return d > TRACK_LENGTH / 2 ? d - TRACK_LENGTH : d;
+}
+
+/** Angle difference b − a wrapped into (−π, π]. */
+export function angleDelta(a: number, b: number): number {
+  const d = (((b - a) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  return d > Math.PI ? d - 2 * Math.PI : d;
+}
 
 /** Centre-line position and travel heading at arc length `along` (wraps). */
 export function pointAt(along: number): Pose {
@@ -199,12 +222,8 @@ export function locate(p: Vec2): TrackPosition {
   return { along: wrap(along), lateral };
 }
 
-export function onRoad(p: Vec2): boolean {
-  return Math.abs(locate(p).lateral) <= TRACK.width / 2;
-}
-
 export function checkpointOf(along: number): number {
-  return Math.floor(along / (TRACK_LENGTH / CHECKPOINTS));
+  return Math.floor(along / SEGMENT);
 }
 
 /** The point `lateral` metres right of the centre line at `along`, with the travel heading there. */
@@ -243,12 +262,6 @@ export const JUMPS: ReadonlyArray<Jump> = [
   { along: 70, gap: 10 },
   { along: 750, gap: 10 },
 ];
-
-/** Ramp wedge before each lip (m): rises from the road to `height` at `jump.along`. */
-export const RAMP = { length: 7, height: 0.7 };
-
-/** Depth of each jump hole (m). */
-export const PIT_DEPTH = 5;
 
 /** The jump whose hole covers `along`, if any. */
 export function inGap(along: number): Jump | null {
@@ -295,8 +308,7 @@ function mulberry32(seed: number): () => number {
 
 /** Heading change over the 10 m around `along`: > 0 turns right, so the outside is to the left. */
 export function turnAt(along: number): number {
-  const d = pointAt(along + 5).heading - pointAt(along - 5).heading;
-  return Math.atan2(Math.sin(d), Math.cos(d));
+  return angleDelta(pointAt(along - 5).heading, pointAt(along + 5).heading);
 }
 
 // Hand-placed set pieces at (along, lateral) spots; farm offsets are in along/lateral metres.
@@ -351,24 +363,25 @@ export const DECOR: ReadonlyArray<Decor> = (() => {
   const pieces = setPieces(random);
   const buildings = pieces.filter((d) => d.kind !== "tyres" && d.kind !== "gantry");
   const margin = 60;
-  const xs = LINE.map((p) => p.x);
-  const ys = LINE.map((p) => p.y);
-  const minX = Math.min(...xs) - margin;
-  const minY = Math.min(...ys) - margin;
-  const spanX = Math.max(...xs) + margin - minX;
-  const spanY = Math.max(...ys) + margin - minY;
+  const b = TRACK_BOUNDS;
+  const minX = b.minX - margin;
+  const minY = b.minY - margin;
+  const spanX = b.maxX + margin - minX;
+  const spanY = b.maxY + margin - minY;
   const out: Array<Decor> = [];
+  /** `clearance`: least distance (m) from the centre line. */
   const scatter = (
     kinds: ReadonlyArray<DecorKind>,
     count: number,
     minScale: number,
     maxScale: number,
+    clearance = FENCE.offset + 3,
   ) => {
     let placed = 0;
     while (placed < count) {
       const pos = { x: minX + random() * spanX, y: minY + random() * spanY };
       if (
-        Math.abs(locate(pos).lateral) < FENCE.offset + 3 ||
+        Math.abs(locate(pos).lateral) < clearance ||
         buildings.some((b) => Math.hypot(b.pos.x - pos.x, b.pos.y - pos.y) < 14)
       ) {
         continue;
@@ -383,7 +396,8 @@ export const DECOR: ReadonlyArray<Decor> = (() => {
       placed++;
     }
   };
-  scatter(TREE_KINDS, 480, 0.7, 1.4);
+  // Trees stand further out, beyond the reach of a chase camera behind a kart at the fence.
+  scatter(TREE_KINDS, 480, 0.7, 1.4, FENCE.offset + 6);
   scatter(["bush"], 120, 0.6, 1.3);
   scatter(["flowers"], 60, 0.8, 1.6);
   scatter(["rock"], 40, 1.2, 2.1);

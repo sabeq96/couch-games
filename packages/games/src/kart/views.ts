@@ -1,7 +1,7 @@
 import { PerspectiveCamera } from "three";
 import type { Vec2 } from "./track.ts";
-import { DECOR, TREE_KINDS } from "./track.ts";
-import { groundHeight, trackBounds } from "./terrain.ts";
+import { DECOR, TRACK_BOUNDS, TREE_KINDS, angleDelta } from "./track.ts";
+import { groundHeight } from "./terrain.ts";
 
 /** Screen rectangle in CSS pixels, origin top-left. */
 export interface Rect {
@@ -64,12 +64,6 @@ function clearBack(x: number, y: number, fx: number, fy: number): number {
   return CHASE.minBack;
 }
 
-/** Angle difference b − a wrapped into (−π, π]. */
-function angleDelta(a: number, b: number): number {
-  const d = (((b - a) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-  return d > Math.PI ? d - 2 * Math.PI : d;
-}
-
 /** A camera that trails a kart, smoothing its position and heading. */
 export class ChaseCamera {
   readonly camera = new PerspectiveCamera(CHASE.fov, 1, 0.5, 600);
@@ -109,7 +103,7 @@ export class ChaseCamera {
 
 /** A fixed camera high above the track centre that sees the whole track. */
 export function createOverviewCamera(): PerspectiveCamera {
-  const b = trackBounds();
+  const b = TRACK_BOUNDS;
   const cx = (b.minX + b.maxX) / 2;
   const cy = (b.minY + b.maxY) / 2;
   const span = Math.max(b.maxX - b.minX, b.maxY - b.minY);

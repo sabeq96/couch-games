@@ -1,16 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 import { JUMP, KART, newKart } from "./kart.ts";
 import type { Kart } from "./kart.ts";
-import { kartPose } from "./pose.ts";
-import { JUMPS, PIT_DEPTH, RAMP } from "./track.ts";
+import { PIT_DEPTH, RAMP, kartPose } from "./pose.ts";
+import { JUMPS } from "./track.ts";
 
 const JUMP0 = JUMPS[0];
 
 function flying(speed: number, progress: number): Kart {
   const k = newKart("a", { x: 0, y: 0 }, 0);
   k.speed = speed;
-  k.airTotal = speed * JUMP.airPerSpeed;
-  k.air = k.airTotal * (1 - progress);
+  k.air = speed * JUMP.airPerSpeed * (1 - progress);
   return k;
 }
 

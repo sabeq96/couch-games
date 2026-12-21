@@ -1,4 +1,4 @@
-import { TRACK, TRACK_LENGTH, locate, pointAt } from "./track.ts";
+import { TRACK, locate } from "./track.ts";
 
 const HALF = TRACK.width / 2;
 const FLAT = 6; // m from the road edge kept flat, so no ground triangle rises over the kerb
@@ -26,24 +26,4 @@ export function heightAt(x: number, y: number, lateral: number): number {
 /** Terrain height (Three y) at rule point (x, y); 0 on and near the road. */
 export function groundHeight(x: number, y: number): number {
   return heightAt(x, y, locate({ x, y }).lateral);
-}
-
-export interface Bounds {
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
-}
-
-/** Axis-aligned bounds of the track centre line. */
-export function trackBounds(): Bounds {
-  const b = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
-  for (let a = 0; a < TRACK_LENGTH; a += 2) {
-    const { pos } = pointAt(a);
-    b.minX = Math.min(b.minX, pos.x);
-    b.maxX = Math.max(b.maxX, pos.x);
-    b.minY = Math.min(b.minY, pos.y);
-    b.maxY = Math.max(b.maxY, pos.y);
-  }
-  return b;
 }

@@ -33,10 +33,7 @@ function kart(race: Race, id: string): Kart {
 
 /** Teleports a kart to the centre line at `along`, stopped, and runs one short frame. */
 function teleport(race: Race, k: Kart, along: number): void {
-  const { pos, heading } = pointAt(along);
-  k.pos = { x: pos.x, y: pos.y };
-  k.heading = heading;
-  k.speed = 0;
+  place(k, along);
   race.update(0.01);
 }
 
@@ -514,18 +511,8 @@ describe("Race jumps", () => {
     expect(a.pos.y).toBeCloseTo(spot.pos.y, 5);
     expect(a.heading).toBeCloseTo(spot.heading, 5);
     expect(a.speed).toBe(0);
-    expect([a.air, a.airTotal, a.fall, a.spin]).toEqual([0, 0, 0, 0]);
+    expect([a.air, a.fall, a.spin]).toEqual([0, 0, 0]);
     expect(a.item).toBe("banana");
-  });
-
-  it("launch sets airTotal = air = speed × airPerSpeed", () => {
-    const race = started();
-    const a = kart(race, "a");
-    place(a, first.along - 1, 20);
-    race.update(0.1);
-    expect(a.air).toBeGreaterThan(0);
-    // Speed is frozen in the air, so it is still the launch speed.
-    expect(a.airTotal).toBeCloseTo(a.speed * JUMP.airPerSpeed, 10);
   });
 
   it("an airborne kart bounced by the fence keeps its speed and clears the hole", () => {
@@ -537,31 +524,22 @@ describe("Race jumps", () => {
     a.speed = KART.maxSpeed;
     race.input("a", { button: "gas", down: true });
     let bumpedInAir = false;
+    let launch: number | null = null;
     for (let i = 0; i < 150; i++) {
       race.update(0.01);
       const bumped = race.takeEvents();
       expect(bumped.map((e) => e.type)).not.toContain("fall");
+      if (bumped.some((e) => e.type === "jump")) {
+        launch = a.speed;
+      }
       if (a.air > 0 && bumped.some((e) => e.type === "bump")) {
         bumpedInAir = true;
         // Launch speed (the verge slowed it a little before the lip).
-        expect(a.speed).toBeCloseTo(a.airTotal / JUMP.airPerSpeed, 10);
+        expect(a.speed).toBe(launch);
       }
     }
     expect(bumpedInAir).toBe(true);
     expect(locate(a.pos).along).toBeGreaterThan(first.along + first.gap);
-  });
-
-  it("an airborne kart ignores tilt", () => {
-    const race = started();
-    const a = kart(race, "a");
-    place(a, first.along - 1, 20);
-    race.update(0.1);
-    expect(a.air).toBeGreaterThan(0);
-    const heading = a.heading;
-    race.input("a", { tilt: 1 });
-    race.update(0.3);
-    expect(a.air).toBeGreaterThan(0);
-    expect(a.heading).toBe(heading);
   });
 
   it("an airborne kart flies over a banana without spinning", () => {

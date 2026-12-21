@@ -14,6 +14,12 @@ const layouts: Record<ControllerLayout, Component> = {
   dpad: DpadLayout,
   kart: KartLayout,
 };
+/** The host's layout, or null (waiting screen) for none or one this gamepad doesn't know. */
+const layout = computed(() =>
+  state.layout !== null && Object.hasOwn(layouts, state.layout)
+    ? layouts[state.layout as ControllerLayout]
+    : null,
+);
 
 const code = ref(
   (new URLSearchParams(location.search).get("code") ?? "").toUpperCase().slice(0, 4),
@@ -62,7 +68,7 @@ function submit() {
     </form>
     <component
       :is="showQuit ? GamepadFrame : 'div'"
-      v-else-if="state.layout === null"
+      v-else-if="layout === null"
       class="flex min-h-screen flex-col items-center gap-6 p-6 text-center"
     >
       <h1 v-if="!showQuit" class="text-3xl font-bold">{{ state.name }}</h1>
@@ -80,7 +86,7 @@ function submit() {
       </p>
     </component>
     <GamepadFrame v-else>
-      <component :is="layouts[state.layout]" />
+      <component :is="layout" />
     </GamepadFrame>
     <div v-if="state.toast" class="toast toast-top toast-center">
       <div class="alert alert-error text-xl">{{ state.toast }}</div>

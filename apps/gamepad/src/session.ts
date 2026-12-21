@@ -1,14 +1,15 @@
 import { computed, reactive } from "vue";
 import { joinHost } from "@couch/net";
 import type { HostMessage, PhoneLink } from "@couch/net";
-import type { ControllerLayout, DpadInput, KartInput, TiltInput } from "@couch/games";
+import type { DpadInput, KartInput, TiltInput } from "@couch/games";
 
 export const state = reactive<{
   status: "join" | "connecting" | "joined";
   playerId: string | null;
   name: string;
   room: Extract<HostMessage, { type: "room" }> | null;
-  layout: ControllerLayout | null;
+  /** As the host sent it; App.vue shows the waiting screen for null or an unknown layout. */
+  layout: string | null;
   toast: string | null;
 }>({
   status: "join",
@@ -43,8 +44,7 @@ function handle(msg: HostMessage) {
   } else if (msg.type === "room") {
     state.room = msg;
   } else if (msg.type === "layout") {
-    state.layout =
-      msg.layout === "tilt" || msg.layout === "dpad" || msg.layout === "kart" ? msg.layout : null;
+    state.layout = msg.layout;
   } else {
     backToJoin(msg.message);
   }

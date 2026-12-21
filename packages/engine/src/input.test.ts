@@ -1,108 +1,116 @@
 import { describe, expect, it } from "vite-plus/test";
-import { createKeyboard, InputState, LAYOUTS, normalizeKey } from "./input.ts";
+import { InputState, keys, normalizeKey } from "./input.ts";
 
-function fed(layout: keyof typeof LAYOUTS, ...messages: Array<unknown>) {
-  const state = new InputState();
-  for (const m of messages) {
-    LAYOUTS[layout].feed(state, m);
-  }
-  return state;
-}
+const make = () => new InputState({ move: "axis", jump: "button" });
 
-describe("layouts", () => {
-  it("feeds tilt into the tilt axis", () => {
-    expect(fed("tilt", { tilt: 0.5 }).axis("tilt")).toBe(0.5);
+describe("InputState", () => {
+  it("stores axes, clamped to −1…1", () => {
+    const s = make();
+    s.setAxis("move", 0.5);
+    expect(s.axis("move")).toBe(0.5);
+    s.setAxis("move", 3);
+    expect(s.axis("move")).toBe(1);
+    s.setAxis("move", -3);
+    expect(s.axis("move")).toBe(-1);
   });
-  it("ignores malformed tilt data and keeps the last good value", () => {
-    const s = fed("tilt", { tilt: 0.5 }, null, 5, {}, { tilt: "1" }, { tilt: null });
-    expect(s.axis("tilt")).toBe(0.5);
+  it("ignores values that are not finite", () => {
+    const s = make();
+    s.setAxis("move", 0.5);
+    s.setAxis("move", Number.NaN);
+    s.setAxis("move", Infinity);
+    expect(s.axis("move")).toBe(0.5);
   });
-  it("presses a dpad button for the frame it arrives in", () => {
-    const s = fed("dpad", { button: "a" }, { dpad: "left" });
-    expect(s.pressed("a")).toBe(true);
-    expect(s.held("a")).toBe(true);
-    expect(s.pressed("left")).toBe(true);
+  it("presses on hold, holds until release", () => {
+    const s = make();
+    s.hold("jump");
+    expect(s.pressed("jump")).toBe(true);
+    expect(s.held("jump")).toBe(true);
     s.endFrame();
-    expect(s.pressed("a")).toBe(false);
-    expect(s.held("a")).toBe(false);
-    expect(s.held("left")).toBe(false);
+    expect(s.pressed("jump")).toBe(false);
+    expect(s.held("jump")).toBe(true);
+    s.hold("jump");
+    expect(s.pressed("jump")).toBe(false);
+    s.release("jump");
+    expect(s.held("jump")).toBe(false);
   });
-  it("holds a kart button until it is released", () => {
-    const s = fed("kart", { button: "gas", down: true });
-    expect(s.pressed("gas")).toBe(true);
+  it("taps for one frame", () => {
+    const s = make();
+    s.tap("jump");
+    expect(s.pressed("jump")).toBe(true);
+    expect(s.held("jump")).toBe(true);
     s.endFrame();
-    expect(s.pressed("gas")).toBe(false);
-    expect(s.held("gas")).toBe(true);
-    LAYOUTS.kart.feed(s, { button: "gas", down: false });
-    expect(s.held("gas")).toBe(false);
+    expect(s.pressed("jump")).toBe(false);
+    expect(s.held("jump")).toBe(false);
   });
-  it("feeds kart tilt into the steer axis", () => {
-    expect(fed("kart", { tilt: -0.3 }).axis("steer")).toBe(-0.3);
-  });
-  it("returns 0 or false for unknown names", () => {
-    const s = fed("tilt", { tilt: 0.5 });
-    expect(s.axis("nope")).toBe(0);
-    expect(s.held("nope")).toBe(false);
-    expect(s.pressed("nope")).toBe(false);
+  it("throws for unknown actions and actions of the wrong kind", () => {
+    const s = make();
+    expect(() => s.axis("nope")).toThrow(/nope/);
+    expect(() => s.held("nope")).toThrow(/nope/);
+    expect(() => s.setAxis("jump", 1)).toThrow(/jump/);
+    expect(() => s.hold("move")).toThrow(/move/);
   });
 });
 
-const tiltOf = (out: Array<{ playerId: string; data: unknown }>, id: string) =>
-  out.find((m) => m.playerId === id)?.data;
+const makeKeys = () => {
+  const state = new InputState({ move: "axis", jump: "button" });
+  const binding = keys("p1", {
+    a: { axis: "move", dir: -1 },
+    d: { axis: "move", dir: 1 },
+    " ": { button: "jump" },
+    W: { button: "jump" },
+  });
+  const send = (key: string, down: boolean) => binding.read({ key, down }, state);
+  return { state, binding, send };
+};
 
-describe("keyboard", () => {
-  it("moves an axis toward its key at 4 per second, clamped", () => {
-    const kb = createKeyboard("tilt", ["p1", "p2"]);
-    kb.keydown("w");
-    expect(tiltOf(kb.tick(0.1), "p1")).toEqual({ tilt: expect.closeTo(-0.4, 9) });
-    expect(tiltOf(kb.tick(1), "p1")).toEqual({ tilt: -1 });
+describe("keys", () => {
+  it("is the keyboard source of its owner", () => {
+    const { binding } = makeKeys();
+    expect(binding.source).toBe("keyboard");
+    expect(binding.owner).toBe("p1");
+    expect(binding.takes?.("a")).toBe(true);
+    expect(binding.takes?.("w")).toBe(true);
+    expect(binding.takes?.("z")).toBe(false);
   });
-  it("returns toward 0 after release", () => {
-    const kb = createKeyboard("tilt", ["p1"]);
-    kb.keydown("s");
-    kb.tick(1);
-    kb.keyup("s");
-    expect(tiltOf(kb.tick(0.1), "p1")).toEqual({ tilt: expect.closeTo(0.6, 9) });
-    expect(tiltOf(kb.tick(1), "p1")).toEqual({ tilt: 0 });
+  it("sums held axis keys", () => {
+    const { state, send } = makeKeys();
+    send("a", true);
+    expect(state.axis("move")).toBe(-1);
+    send("d", true);
+    expect(state.axis("move")).toBe(0);
+    send("a", false);
+    expect(state.axis("move")).toBe(1);
   });
-  it("maps player 2 to the arrow keys", () => {
-    const kb = createKeyboard("tilt", ["p1", "p2"]);
-    kb.keydown("ArrowDown");
-    expect(tiltOf(kb.tick(0.1), "p2")).toEqual({ tilt: expect.closeTo(0.4, 9) });
-    expect(tiltOf(kb.tick(0.1), "p1")).toBeUndefined();
+  it("ignores auto-repeat of a held key", () => {
+    const { state, send } = makeKeys();
+    send(" ", true);
+    send(" ", true);
+    expect(state.pressed("jump")).toBe(true);
+    state.endFrame();
+    send(" ", true);
+    expect(state.pressed("jump")).toBe(false);
+    send(" ", false);
+    expect(state.held("jump")).toBe(false);
   });
-  it("ignores keys of players that are not in the game", () => {
-    const kb = createKeyboard("tilt", ["p1"]);
-    kb.keydown("ArrowUp");
-    expect(kb.tick(0.5)).toEqual([]);
+  it("reads Shift and CapsLock variants as the same key", () => {
+    const { state, send } = makeKeys();
+    send("A", true);
+    expect(state.axis("move")).toBe(-1);
+    send("w", true);
+    expect(state.held("jump")).toBe(true);
   });
-  it("sends dpad keys as the messages a phone would send", () => {
-    const kb = createKeyboard("dpad", ["p1"]);
-    kb.keydown("ArrowUp");
-    kb.keydown("Enter");
-    expect(kb.tick(0.016)).toEqual([
-      { playerId: "p1", data: { dpad: "up" } },
-      { playerId: "p1", data: { button: "a" } },
-    ]);
-    expect(kb.tick(0.016)).toEqual([]);
-  });
-  it("has no keys for kart yet", () => {
-    const kb = createKeyboard("kart", ["p1"]);
-    kb.keydown("w");
-    expect(kb.tick(0.5)).toEqual([]);
+  it("ignores malformed messages and unmapped keys", () => {
+    const { state, binding, send } = makeKeys();
+    for (const m of [null, 5, {}, { key: "a" }, { key: 1, down: true }]) {
+      binding.read(m, state);
+    }
+    send("z", true);
+    expect(state.axis("move")).toBe(0);
+    expect(state.held("jump")).toBe(false);
   });
 });
 
-describe("key case", () => {
-  it("W with Shift moves like w, and its keyup releases w", () => {
-    const kb = createKeyboard("tilt", ["p1"]);
-    kb.keydown("W");
-    expect(kb.tick(0.1)).toEqual([{ playerId: "p1", data: { tilt: -0.4 } }]);
-    kb.keyup("w");
-    kb.tick(1);
-    expect(kb.tick(1)).toEqual([]);
-  });
-
+describe("normalizeKey", () => {
   it("keeps named keys as they are", () => {
     expect(normalizeKey("ArrowUp")).toBe("ArrowUp");
     expect(normalizeKey("S")).toBe("s");

@@ -5,8 +5,9 @@ import { buildScene, createScripts, markRuntime } from "./build.ts";
 import { withBuiltins } from "./builtins.ts";
 import { Collider, initPhysics } from "./collider.ts";
 import type { Contact } from "./collider.ts";
-import { InputState, LAYOUTS } from "./input.ts";
+import { InputState } from "./input.ts";
 import type { Input } from "./input.ts";
+import { actionsOf, LAYOUTS } from "./legacyLayouts.ts";
 import { checkScripts } from "./scene.ts";
 import { Script, scriptsOn } from "./script.ts";
 
@@ -231,7 +232,7 @@ export class World {
   #state(playerId: string): InputState {
     let state = this.#inputs.get(playerId);
     if (state === undefined) {
-      state = new InputState();
+      state = new InputState(actionsOf(LAYOUTS[this.#layout]));
       this.#inputs.set(playerId, state);
     }
     return state;

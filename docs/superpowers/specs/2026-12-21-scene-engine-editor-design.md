@@ -26,6 +26,9 @@ Kart moves in a **second, separate design** after this one ships. Kart keeps run
 
 - Nodes, scripts and systems as the way games are written.
 - Scene files the editor saves and games load; edits in the editor never touch `.ts` files.
+- The engine owns the game loop, renderer, resize, input routing and teardown; a game supplies only its scene, scripts and systems.
+- Built-in overlap detection (colliders) shared by games; responses stay in each game.
+- Engine docs that explain how to build a game the engine's way.
 - Editor: see the scene in 3D, add / select / move / rotate / scale / rename / delete / duplicate nodes, attach a script, edit its parameters, undo/redo, save, Play/Stop with keyboard players.
 - Pong plays and looks exactly as it does today, on phones, through the launcher.
 - Each game's folder reads as: a scene file, a `scripts/` folder, a `systems/` folder, a short `index.ts`.
@@ -45,7 +48,8 @@ Kart moves in a **second, separate design** after this one ships. Kart keeps run
 - **Scripts that have to defend against the editor.** Scripts run only in play mode, on a freshly built scene; they never see a node moved or replaced mid-game.
 - **Game code that depends on the editor**, or an editor that ends up in the deployed bundle.
 - **Pong getting worse**: different feel, lost effects, lower frame rate, or lost test coverage.
-- **New vocabulary beyond node, script, system, scene.**
+- **New vocabulary beyond node, script, system, scene** (plus world, event and collider, which the docs explain).
+- **Complexity.** The user's standing instruction: keep it simple. Prefer the smallest mechanism that covers Pong and kart; no generality for games we don't have.
 
 ## Approaches
 
@@ -112,6 +116,7 @@ Built-in scripts the engine ships, so a level can hold plain objects with no gam
 - `Shape`: box, sphere, cylinder or plane, with size and colour params.
 - `Light`: ambient, directional or point, with colour and intensity.
 - `Camera`: the camera the game renders from (perspective, fov param).
+- `Collider`: see below.
 
 A node with no script is a plain group.
 
@@ -126,6 +131,18 @@ export const scoring: System = (world, dt) => {
 - A plain function, run every frame after every script's `update`, in the order the game lists them.
 - `world.all(ScriptClass)` returns the script instances of that class; `world.first(ScriptClass)` the one, or throws.
 
+### Colliders
+
+Overlap detection is built in; what happens on contact is always the game's.
+
+- A `Collider` is a built-in script on its own child node (a node has one script, so a paddle's hitbox is a child "Hitbox" of the paddle node).
+- Params: `shape` (`box` or `circle`), `width`/`depth` for a box, `radius` for a circle, `group` (a name such as `"paddle"`, `"ball"`, `"kart"`).
+- Flat: shapes live on the ground plane (x/z) at the node's world position and scale; boxes are axis-aligned and ignore rotation. That covers Pong (boxes) and karts (circles).
+- The editor draws colliders as wireframes, so hitboxes are seen and sized like any node. In the game they are invisible.
+- `world.overlaps("ball", "paddle")` returns `{ a, b, normal, depth }` for every overlapping pair, where `a` is from the first group, `normal` points from `b` to `a`, and `depth` is how far to push `a` out. `a.owner(Ball)` gives the nearest ancestor's script of that class.
+- Checked on demand, per substep, by brute force. Fine at our object counts; no spatial index until a game needs one.
+- No physics: no forces, no automatic pushing apart. Systems apply their own rules (Pong's bounce angle, kart bumps).
+
 ### World
 
 What a running scene gives scripts and systems:
@@ -133,7 +150,8 @@ What a running scene gives scripts and systems:
 - `all` / `first` queries.
 - `players`: the `Player` list the launcher passed in.
 - `input(playerId)`: that player's latest input data (tilt, D-pad, buttons as plain data); scripts and systems read it, nothing is pushed.
-- `emit(event)` / `events()`: plain events for this frame, read by scripts that make effects (sparks, shake, HUD banners). Cleared at the end of each frame.
+- `emit(event)` / `events()`: plain events, read by scripts that make effects (sparks, shake, HUD banners). Events emitted during a frame (by systems, in any substep) are what `events()` returns to scripts during the next frame; then they are dropped. Scripts run before systems, so effects are one frame (~16 ms) behind the rule that caused them.
+- `overlaps(groupA, groupB)`: collider pairs that overlap right now (see Colliders).
 - `random()`: the game's random source, injectable for tests.
 - `end(result)`: report the result to the launcher (with the game's own delay, as today).
 - `container`: the HTML element, for DOM overlays like the HUD.
@@ -146,6 +164,15 @@ What a running scene gives scripts and systems:
 ### Running without a screen
 
 The world must build and step a scene with no canvas and no WebGL (Node test runner): scripts' `build()` may create meshes and materials, which Three.js allows without a renderer. Tests drive games this way.
+
+### Engine docs
+
+`packages/engine/README.md` is the guide to working the engine's way, written alongside the engine and kept current:
+
+- Concepts: node, script, system, scene, world, events, colliders, game shell.
+- How-tos: add a game, add a script with params, add a system, react to an overlap, emit and read events, spawn and remove nodes, test a game headlessly, use the editor.
+- The rules: visuals in `build()`, behaviour in `ready`/`update`; rules across nodes in systems; never look nodes up by name (use script queries and params); effects listen to events; the scene stores only what differs from defaults; detection by colliders, response in systems.
+- Pong as the worked example.
 
 ### Scene file
 

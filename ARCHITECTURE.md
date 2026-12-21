@@ -7,8 +7,8 @@ apps/launcher     Vue app at /couch-games/          room, menus, summary, runs g
 apps/gamepad      Vue app at /couch-games/gamepad/  controller layouts in a shared frame
 apps/editor       Vue app on port 5175 (dev only, never deployed): edits and plays game scenes
 packages/net      PeerJS transport + message protocol
-packages/engine   scene engine: Three.js scenes with scripts, Rapier contacts, input layouts, game shell
-packages/games    game contract, registry and games (pong on the engine, kart)
+packages/engine   generic scene engine: scenes with scripts, Rapier contacts, actions/bindings input, `mount` shell
+packages/games    couch layer, registry and games (pong on the engine, kart)
 ```
 
 Workspace names: `@couch/launcher`, `@couch/gamepad`, `@couch/editor`, `@couch/net`, `@couch/engine`, `@couch/games`.
@@ -45,15 +45,16 @@ A game takes plain-data input (`input(playerId, data)`) and emits plain-data res
 
 ## Scene games
 
-A game on the engine (`defineSceneGame`; Pong so far) is a scene of Three.js objects with scripts, plus systems for the rules that span nodes.
+A game on the engine (`defineCouchGame`; Pong so far) is a scene of Three.js objects with scripts, plus systems for the rules that span nodes.
 
 - **Scene**: Three.js's own JSON (`Object3D.toJSON()`), kept in the game's `scene.json`. `readScene` loads it with `ObjectLoader`; a node's scripts are listed in `userData.scripts`. The editor edits this same JSON.
 - **Scripts** are classes with params and `build()` (visuals, also in the editor), `ready()`, `update(dt)` and `destroy()`. What they add is flagged `userData.runtime` and never saved.
+- **Engine and couch layer**: the engine is generic (no players or scores; services are passed to `mount`). `packages/games/src/couch` holds the launcher format, layouts, keyboard stand-in and the `Couch` service.
 - **Frame**: systems run in substeps, then every script's `update`, then events are dropped.
 - **Rapier is used for detection only.** The built-in `Collider` script keeps a Rapier shape in step with its node and `world.contacts(a, b)` returns touching pairs with a normal and depth. There are no rigid bodies and no stepping; systems decide what a contact does.
-- **Input is read through layouts.** The game's controller layout (`tilt`, `dpad`, `kart`) turns phone messages into named axes and buttons; games read `world.input(id).axis/held/pressed`, and the editor's Play mode feeds the same layout from the keyboard.
+- **Input is generic.** The engine knows actions (named axes and buttons), sources and bindings, and owners; games read `world.action(owner, name)`. It has no players. The couch layer adapts the launcher's format: `defineCouchGame` wraps `mount`, a phone message becomes input from the `phone:<id>` source, the game's layout binds it to the player's owner actions, and the editor's Play mode feeds the same layout from the keyboard.
 
-See `packages/engine/README.md` for the API.
+See `packages/engine/docs/` (getting started, concepts, guides, API) and `packages/engine/README.md`.
 
 ## Screen flow
 

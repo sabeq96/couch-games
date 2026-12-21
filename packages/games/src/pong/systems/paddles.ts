@@ -14,7 +14,7 @@ export function fitHitboxes(world: World, effects: Match["effects"]): void {
   }
 }
 
-/** Each player's tilt sets their paddle's target; the paddle eases toward it, inside the field. */
+/** Each side's tilt sets their paddle's target; the paddle eases toward it, inside the field. */
 export const paddles: System = (world, dt) => {
   const match = world.first(Match);
   if (match.winner) {
@@ -23,10 +23,7 @@ export const paddles: System = (world, dt) => {
   const follow = 1 - Math.exp(-dt / PADDLE.smoothing);
   for (const paddle of world.all(Paddle)) {
     const side = paddle.params.side;
-    const player = world.players[side === "left" ? 0 : 1];
-    if (player) {
-      paddle.target = tiltToPaddleY(world.input(player.id).axis("tilt"));
-    }
+    paddle.target = tiltToPaddleY(world.input(side).axis("tilt"));
     const step = PADDLE.maxSpeed * dt;
     const delta = (paddle.target - paddle.y) * follow;
     const half = paddleHeight(match.effects, side) / 2;

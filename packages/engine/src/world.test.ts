@@ -2,6 +2,7 @@ import { Object3D } from "three";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Script } from "./script.ts";
 import type { ScriptRegistry } from "./script.ts";
+import type { Binding, InputOptions } from "./input.ts";
 import { sceneOf } from "./testScene.ts";
 import { createWorld } from "./world.ts";
 import type { System, World } from "./world.ts";
@@ -39,9 +40,9 @@ const scene = sceneOf(nodes);
 
 async function world(
   systems: Array<System> = [],
-  options: { maxStep?: number; layout?: "tilt" | "dpad" } = {},
+  options: { maxStep?: number; input?: InputOptions; services?: Array<object> } = {},
 ) {
-  return createWorld({ scene, scripts, systems, players: [], layout: "tilt", ...options });
+  return createWorld({ scene, scripts, systems, ...options });
 }
 
 beforeEach(() => {
@@ -108,8 +109,6 @@ describe("events", () => {
       scene: sceneOf([{ name: "W", scripts: [{ type: "Watcher" }] }]),
       scripts: { Watcher },
       systems: [emitter],
-      players: [],
-      layout: "tilt",
     });
     frame = 1;
     w.step(0.016);
@@ -136,8 +135,6 @@ describe("events", () => {
       scene: sceneOf([{ name: "E", scripts: [{ type: "Emitter" }] }]),
       scripts: { Emitter },
       systems: [watcher],
-      players: [],
-      layout: "tilt",
     });
     for (frame = 1; frame <= 3; frame++) {
       w.step(0.016);
@@ -166,22 +163,94 @@ describe("queries", () => {
   });
 });
 
+/** A binding writing `message.v` to the `move` axis of `owner`. */
+function axisBinding(source: string, owner: string): Binding {
+  return {
+    source,
+    owner,
+    read(message, input) {
+      input.setAxis("move", Number(Object.getOwnPropertyDescriptor(message, "v")?.value));
+    },
+  };
+}
+
 describe("input", () => {
-  it("returns the latest input per player", async () => {
-    const w = await world();
-    w.setInput("p1", { tilt: 0.5 });
-    expect(w.input("p1").axis("tilt")).toBe(0.5);
-    expect(w.input("p2").axis("tilt")).toBe(0);
+  it("send writes every binding of the source, in order", async () => {
+    const w = await world([], {
+      input: {
+        actions: { move: "axis" },
+        bindings: [axisBinding("pad", "p1"), axisBinding("pad", "p2"), axisBinding("kbd", "p1")],
+      },
+    });
+    w.send("pad", { v: 0.5 });
+    expect([w.input("p1").axis("move"), w.input("p2").axis("move")]).toEqual([0.5, 0.5]);
+    w.send("kbd", { v: -1 });
+    expect([w.input("p1").axis("move"), w.input("p2").axis("move")]).toEqual([-1, 0.5]);
+    w.send("unknown", { v: 1 });
+    expect([w.input("p1").axis("move"), w.input("p2").axis("move")]).toEqual([-1, 0.5]);
   });
+
+  it("lets one source drive four owners", async () => {
+    const owners = ["a", "b", "c", "d"];
+    const w = await world([], {
+      input: {
+        actions: { move: "axis" },
+        bindings: owners.map((owner) => ({
+          source: "gamepad:0",
+          owner,
+          read(message, input) {
+            input.setAxis("move", Number(Object.getOwnPropertyDescriptor(message, owner)?.value));
+          },
+        })),
+      },
+    });
+    w.send("gamepad:0", { a: 0.1, b: 0.2, c: 0.3, d: 0.4 });
+    expect(owners.map((o) => w.input(o).axis("move"))).toEqual([0.1, 0.2, 0.3, 0.4]);
+  });
+
   it("keeps pressed for one frame, seen by systems and scripts, then clears it", async () => {
     const seen: Array<boolean> = [];
     const w = await world([(world) => seen.push(world.input("p1").pressed("a"))], {
-      layout: "dpad",
+      input: {
+        actions: { a: "button" },
+        bindings: [{ source: "pad", owner: "p1", read: (_m, input) => input.tap("a") }],
+      },
     });
-    w.setInput("p1", { button: "a" });
+    w.send("pad", {});
     w.step(0.1);
     w.step(0.1);
     expect(seen).toEqual([true, false]);
+  });
+
+  it("reads 0 for an owner who sent nothing and throws for an undeclared action", async () => {
+    const w = await world([], { input: { actions: { move: "axis" }, bindings: [] } });
+    expect(w.input("nobody").axis("move")).toBe(0);
+    expect(() => w.input("p1").axis("nope")).toThrow();
+  });
+
+  it("has no actions without the input option", async () => {
+    const w = await world();
+    expect(() => w.input("p1").axis("move")).toThrow();
+  });
+});
+
+describe("service", () => {
+  class Counter {
+    n = 1;
+  }
+  class Other {}
+  class Base {}
+  class Derived extends Base {}
+
+  it("finds a service by class, including by its base class", async () => {
+    const w = await world([], { services: [new Counter(), new Derived()] });
+    expect(w.service(Counter).n).toBe(1);
+    expect(w.service(Base)).toBeInstanceOf(Derived);
+  });
+
+  it("throws for a missing service", async () => {
+    const w = await world([], { services: [new Counter()] });
+    expect(() => w.service(Other)).toThrow(/no Other service/);
   });
 });
 
@@ -191,8 +260,6 @@ describe("random", () => {
       scene,
       scripts,
       systems: [],
-      players: [],
-      layout: "tilt",
       random: () => 0.25,
     });
     expect(w.random()).toBe(0.25);
@@ -202,19 +269,6 @@ describe("random", () => {
     const spy = vi.spyOn(Math, "random").mockReturnValue(0.75);
     expect((await world()).random()).toBe(0.75);
     spy.mockRestore();
-  });
-});
-
-describe("end", () => {
-  it("forwards only the first result", async () => {
-    const end = vi.fn();
-    const w = await createWorld({ scene, scripts, systems: [], players: [], layout: "tilt", end });
-    const first = { scores: [{ playerId: "p1", score: 3 }] };
-    w.end(first);
-    w.end({ scores: [{ playerId: "p2", score: 1 }] });
-    w.end({ scores: [] });
-    expect(end).toHaveBeenCalledTimes(1);
-    expect(end).toHaveBeenCalledWith(first);
   });
 });
 
@@ -262,8 +316,6 @@ describe("spawn and remove", () => {
       scene: sceneOf([{ name: "N", scripts: [{ type: "Adds" }] }]),
       scripts: { Adds },
       systems: [],
-      players: [],
-      layout: "tilt",
     });
     const [n] = w.root.children;
     expect(n.userData.runtime).toBeUndefined();
@@ -291,11 +343,9 @@ describe("dispose", () => {
   });
 });
 
-it("keeps the players and has no container unless given one", async () => {
-  const players = [{ id: "p1", name: "One", index: 0, color: "#f00" }];
-  const w = await createWorld({ scene, scripts, systems: [], players, layout: "tilt" });
+it("has no container unless given one", async () => {
+  const w = await createWorld({ scene, scripts, systems: [] });
   expect(w.container).toBeUndefined();
-  expect(w.players).toBe(players);
   expect(w.root).toBeInstanceOf(Object3D);
 });
 
@@ -311,8 +361,6 @@ describe("review fixes", () => {
       scene: sceneOf([{ name: "R", scripts: [{ type: "Remover" }] }, ...nodes]),
       scripts: { Probe, Remover },
       systems: [],
-      players: [],
-      layout: "tilt",
     });
     log = [];
     w.step(0.016);

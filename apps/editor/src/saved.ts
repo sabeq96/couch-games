@@ -1,4 +1,5 @@
-import type { SceneGame, SceneJson } from "@couch/engine";
+import type { SceneJson } from "@couch/engine";
+import type { SceneGame } from "@couch/games";
 
 // What each game's scene file holds after this session's saves. The imported JSON is not
 // reloaded after a save (the dev server skips that hot update, which would reset the editor).

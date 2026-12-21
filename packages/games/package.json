@@ -18,10 +18,12 @@
     "prepublishOnly": "vp run build"
   },
   "dependencies": {
-    "excalibur": "^1.0.1"
+    "excalibur": "^1.0.1",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
+    "@types/three": "^0.187.0",
     "typescript": "^7.0.2",
     "vite-plus": "1.10.0"
   }

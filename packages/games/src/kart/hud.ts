@@ -6,6 +6,7 @@ import type { Rect } from "./views.ts";
 
 const BANNER_TIME = 1.2; // s a short banner (GO!, LAP 2, FELL!) stays
 const FLASH_TIME = 0.35; // s a hit flash takes to fade
+const FLASH_PEAK = 0.8; // opacity of the edge glow at the moment of a hit
 
 const ITEM_SYMBOL: Record<ItemKind, string> = {
   banana: "🍌",
@@ -22,7 +23,8 @@ const STYLE = `
 .kart-hud-view { position: absolute; box-sizing: border-box; border: 4px solid; }
 .kart-hud-flash { position: absolute; inset: 0; opacity: 0; }
 .kart-hud-name { position: absolute; top: 0.5em; left: 0.7em; font-size: 1.2em; }
-.kart-hud-standing { position: absolute; top: 0.3em; right: 0.7em; text-align: right; line-height: 1; }
+/* Starts below the launcher's Quit button (top-right, ~44 px tall), so it never hides place or lap. */
+.kart-hud-standing { position: absolute; top: calc(0.3em + 48px); right: 0.7em; text-align: right; line-height: 1; }
 .kart-hud-place { font-size: 2.8em; font-style: italic; }
 .kart-hud-lap { font-size: 1.1em; margin-top: 0.3em; }
 .kart-hud-item { position: absolute; bottom: 0.3em; left: 50%; transform: translateX(-50%);
@@ -145,7 +147,9 @@ export function createHud(container: HTMLElement, players: Array<Player>, race: 
           showShort(viewOf(e.kartId), "FELL!");
         } else if (e.type === "hit") {
           const v = viewOf(e.kartId);
-          v.flash.style.background = e.blocked ? "#3fa7ff" : "#ff2a2a";
+          // Glow at the view's edges only, so the road ahead stays visible.
+          const color = e.blocked ? "#3fa7ff" : "#ff2a2a";
+          v.flash.style.background = `radial-gradient(ellipse at center, transparent 55%, ${color})`;
           v.flashLeft = FLASH_TIME;
         }
       }
@@ -159,7 +163,7 @@ export function createHud(container: HTMLElement, players: Array<Player>, race: 
         setText(v.place, formatPlace(order.indexOf(k.id) + 1));
         setText(v.lap, `Lap ${Math.min(k.lap + 1, RACE.laps)}/${RACE.laps}`);
         setText(v.item, k.item ? ITEM_SYMBOL[k.item] : "");
-        v.flash.style.opacity = `${(0.45 * v.flashLeft) / FLASH_TIME}`;
+        v.flash.style.opacity = `${(FLASH_PEAK * v.flashLeft) / FLASH_TIME}`;
 
         let banner = "";
         if (v.finish !== null) {

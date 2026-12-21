@@ -14,7 +14,7 @@ Workspace names: `@couch/launcher`, `@couch/gamepad`, `@couch/net`, `@couch/game
 ### Dependency rule
 
 - `launcher` depends on `net` and `games`.
-- `gamepad` depends on `net`, plus type-only imports from `games` (`ControllerLayout`, `TiltInput`, `DpadInput`; erased at build).
+- `gamepad` depends on `net`, plus type-only imports from `games` (`ControllerLayout`, `TiltInput`, `DpadInput`, `KartInput`; erased at build).
 - `net` and `games` import nothing from the repo. Games never see PeerJS, the room or Vue.
 
 ## Topology

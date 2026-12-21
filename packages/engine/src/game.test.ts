@@ -2,6 +2,7 @@ import { PerspectiveCamera, Scene } from "three";
 import type { WebGLRenderer, Object3D } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { GameContext } from "./contract.ts";
+import { initPhysics } from "./collider.ts";
 import { sceneGameWith } from "./game.ts";
 import type { RenderContext, SceneGameOptions } from "./game.ts";
 import { Script } from "./script.ts";
@@ -61,6 +62,12 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+/** Lets `create` finish starting: it waits for Rapier. */
+async function begin<T>(instance: T): Promise<T> {
+  await initPhysics();
+  return instance;
+}
 
 /** Runs the pending frame at `now` ms. */
 function tick(now: number) {
@@ -173,33 +180,33 @@ describe("defineSceneGame", () => {
 });
 
 describe("create and play", () => {
-  it("create builds the game's scene", () => {
+  it("create builds the game's scene", async () => {
     const rec = recordingHook();
     const game = sceneGameWith(options({ render: rec.render }), () => fakeRenderer().asWebGL);
-    game.create(fakeContext().ctx);
+    await begin(game.create(fakeContext().ctx));
     expect(rec.world().root.children.map((n) => n.name)).toEqual(["Probe", "Camera"]);
   });
 
-  it("play builds the scene it is given, not the game's", () => {
+  it("play builds the scene it is given, not the game's", async () => {
     const rec = recordingHook();
     const game = sceneGameWith(options({ render: rec.render }), () => fakeRenderer().asWebGL);
     const other = sceneOf([{ name: "Other", scripts: [{ type: "Probe" }] }]);
-    game.play(fakeContext().ctx, other);
+    await begin(game.play(fakeContext().ctx, other));
     expect(rec.world().root.children.map((n) => n.name)).toEqual(["Other"]);
   });
 
-  it("routes input to the world", () => {
+  it("routes input to the world", async () => {
     const rec = recordingHook();
     const game = sceneGameWith(options({ render: rec.render }), () => fakeRenderer().asWebGL);
-    const instance = game.create(fakeContext().ctx);
+    const instance = await begin(game.create(fakeContext().ctx));
     instance.input("p1", { tilt: 0.5 });
     expect(rec.world().input("p1")).toEqual({ tilt: 0.5 });
   });
 
-  it("fills the container with the renderer's canvas", () => {
+  it("fills the container with the renderer's canvas", async () => {
     const fake = fakeRenderer();
     const { ctx, container } = fakeContext();
-    sceneGameWith(options(), () => fake.asWebGL).create(ctx);
+    await begin(sceneGameWith(options(), () => fake.asWebGL).create(ctx));
     expect(container.append).toHaveBeenCalledWith(fake.canvas);
     expect(fake.canvas.style).toEqual({ display: "block", width: "100%", height: "100%" });
     expect(fake.renderer.setPixelRatio).toHaveBeenCalledWith(1.5);
@@ -208,16 +215,16 @@ describe("create and play", () => {
 });
 
 describe("frame loop", () => {
-  it("steps the world with dt 0 first, then the frame time clamped to maxDt", () => {
+  it("steps the world with dt 0 first, then the frame time clamped to maxDt", async () => {
     const game = sceneGameWith(options(), () => fakeRenderer().asWebGL);
-    game.create(fakeContext().ctx);
+    await begin(game.create(fakeContext().ctx));
     tick(1000);
     tick(1100);
     tick(1110);
     expect(dts).toEqual([0, MAX_DT, expect.closeTo(0.01)]);
   });
 
-  it("forwards world.end to ctx.end once", () => {
+  it("forwards world.end to ctx.end once", async () => {
     const { ctx } = fakeContext();
     const game = sceneGameWith(
       options({
@@ -226,7 +233,7 @@ describe("frame loop", () => {
       }),
       () => fakeRenderer().asWebGL,
     );
-    game.create(ctx);
+    await begin(game.create(ctx));
     tick(0);
     tick(16);
     tick(32);
@@ -234,10 +241,10 @@ describe("frame loop", () => {
     expect(ctx.end).toHaveBeenCalledWith({ scores: [{ playerId: "p1", score: 1 }] });
   });
 
-  it("renders the world root from the first perspective camera by default", () => {
+  it("renders the world root from the first perspective camera by default", async () => {
     const fake = fakeRenderer();
     const game = sceneGameWith(options(), () => fake.asWebGL);
-    game.create(fakeContext().ctx);
+    await begin(game.create(fakeContext().ctx));
     tick(0);
     expect(fake.renderer.render).toHaveBeenCalledTimes(1);
     const [drawn, camera] = fake.renderer.render.mock.calls[0];
@@ -250,12 +257,12 @@ describe("frame loop", () => {
     expect(camera.aspect).toBe(2);
   });
 
-  it("uses the render hook instead, with dt, and resizes renderer, cameras and hook", () => {
+  it("uses the render hook instead, with dt, and resizes renderer, cameras and hook", async () => {
     const fake = fakeRenderer();
     const rec = recordingHook();
     const { ctx, container } = fakeContext();
     const game = sceneGameWith(options({ render: rec.render }), () => fake.asWebGL);
-    game.create(ctx);
+    await begin(game.create(ctx));
     tick(0);
     tick(20);
     expect(rec.hook.render.mock.calls).toEqual([[0], [expect.closeTo(0.02)]]);
@@ -271,7 +278,7 @@ describe("frame loop", () => {
 });
 
 describe("stop", () => {
-  it("cancels the frame and tears down world, hook, renderer, canvas and resize observer", () => {
+  it("cancels the frame and tears down world, hook, renderer, canvas and resize observer", async () => {
     const fake = fakeRenderer();
     const rec = recordingHook();
     const destroyed = vi.fn();
@@ -288,7 +295,7 @@ describe("stop", () => {
       }),
       () => fake.asWebGL,
     );
-    const instance = game.create(fakeContext().ctx);
+    const instance = await begin(game.create(fakeContext().ctx));
     tick(0);
     instance.stop();
     expect(frames.size).toBe(0);
@@ -297,5 +304,19 @@ describe("stop", () => {
     expect(fake.renderer.dispose).toHaveBeenCalledTimes(1);
     expect(fake.canvas.remove).toHaveBeenCalledTimes(1);
     expect(observers[0].disconnect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("before Rapier is up", () => {
+  it("stop() before init resolves runs no frame and throws nothing", async () => {
+    const fake = fakeRenderer();
+    const game = sceneGameWith(options(), () => fake.asWebGL);
+    const instance = game.create(fakeContext().ctx);
+    instance.input("p1", { tilt: 1 });
+    instance.stop();
+    await initPhysics();
+    expect(frames.size).toBe(0);
+    expect(dts).toEqual([]);
+    expect(fake.canvas.remove).not.toHaveBeenCalled();
   });
 });

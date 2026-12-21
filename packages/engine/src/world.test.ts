@@ -37,7 +37,7 @@ const nodes = [
 ];
 const scene = sceneOf(nodes);
 
-function world(systems: Array<System> = [], options: { maxStep?: number } = {}) {
+async function world(systems: Array<System> = [], options: { maxStep?: number } = {}) {
   return createWorld({ scene, scripts, systems, players: [], ...options });
 }
 
@@ -46,22 +46,22 @@ beforeEach(() => {
 });
 
 describe("createWorld", () => {
-  it("builds every node, then readies every node, in tree order", () => {
-    world();
+  it("builds every node, then readies every node, in tree order", async () => {
+    await world();
     expect(log).toEqual(["build A", "build B", "build C", "ready A", "ready B", "ready C"]);
   });
 
-  it("lets scripts read their world in ready", () => {
-    const w = world();
+  it("lets scripts read their world in ready", async () => {
+    const w = await world();
     expect(w.all(Probe).map((p) => p.seenWorld)).toEqual([w, w, w]);
   });
 });
 
 describe("step", () => {
-  it("runs systems in substeps of dt/n, then each script's update once with the full dt", () => {
+  it("runs systems in substeps of dt/n, then each script's update once with the full dt", async () => {
     const sys1: System = (_w, dt) => log.push(`sys1 ${dt}`);
     const sys2: System = (_w, dt) => log.push(`sys2 ${dt}`);
-    const w = world([sys1, sys2], { maxStep: 0.02 });
+    const w = await world([sys1, sys2], { maxStep: 0.02 });
     log = [];
     w.step(0.05);
     const sub = 0.05 / 3;
@@ -78,8 +78,8 @@ describe("step", () => {
     ]);
   });
 
-  it("runs systems once with the full dt without maxStep", () => {
-    const w = world([(_w, dt) => log.push(`sys ${dt}`)]);
+  it("runs systems once with the full dt without maxStep", async () => {
+    const w = await world([(_w, dt) => log.push(`sys ${dt}`)]);
     log = [];
     w.step(0.05);
     expect(log.filter((l) => l.startsWith("sys"))).toEqual(["sys 0.05"]);
@@ -87,7 +87,7 @@ describe("step", () => {
 });
 
 describe("events", () => {
-  it("shows a system's event to that frame's updates only", () => {
+  it("shows a system's event to that frame's updates only", async () => {
     let frame = 0;
     const seen: Array<string> = [];
     const emitter: System = (w) => {
@@ -101,7 +101,7 @@ describe("events", () => {
         seen.push(`update ${frame} ${this.world.events().length}`);
       }
     }
-    const w = createWorld({
+    const w = await createWorld({
       scene: sceneOf([{ name: "W", scripts: [{ type: "Watcher" }] }]),
       scripts: { Watcher },
       systems: [emitter],
@@ -114,7 +114,7 @@ describe("events", () => {
     expect(seen).toEqual(["sys 1 0", "update 1 1", "sys 2 0", "update 2 0"]);
   });
 
-  it("shows a script's event to the next frame's systems and updates, then drops it", () => {
+  it("shows a script's event to the next frame's systems and updates, then drops it", async () => {
     let frame = 0;
     const seen: Array<string> = [];
     const watcher: System = (w) => {
@@ -128,7 +128,7 @@ describe("events", () => {
         }
       }
     }
-    const w = createWorld({
+    const w = await createWorld({
       scene: sceneOf([{ name: "E", scripts: [{ type: "Emitter" }] }]),
       scripts: { Emitter },
       systems: [watcher],
@@ -149,21 +149,21 @@ describe("events", () => {
 });
 
 describe("queries", () => {
-  it("all returns scripts of a class in tree order", () => {
-    const w = world();
+  it("all returns scripts of a class in tree order", async () => {
+    const w = await world();
     expect(w.all(Probe).map((p) => p.node.name)).toEqual(["A", "B", "C"]);
   });
 
-  it("first returns the first script of a class and throws if there is none", () => {
-    const w = world();
+  it("first returns the first script of a class and throws if there is none", async () => {
+    const w = await world();
     expect(w.first(Probe).node.name).toBe("A");
     expect(() => w.first(Missing)).toThrow();
   });
 });
 
 describe("input", () => {
-  it("returns the latest input per player", () => {
-    const w = world();
+  it("returns the latest input per player", async () => {
+    const w = await world();
     w.setInput("p1", { tilt: 0.5 });
     expect(w.input("p1")).toEqual({ tilt: 0.5 });
     expect(w.input("p2")).toBeUndefined();
@@ -171,22 +171,22 @@ describe("input", () => {
 });
 
 describe("random", () => {
-  it("uses the random option", () => {
-    const w = createWorld({ scene, scripts, systems: [], players: [], random: () => 0.25 });
+  it("uses the random option", async () => {
+    const w = await createWorld({ scene, scripts, systems: [], players: [], random: () => 0.25 });
     expect(w.random()).toBe(0.25);
   });
 
-  it("defaults to Math.random", () => {
+  it("defaults to Math.random", async () => {
     const spy = vi.spyOn(Math, "random").mockReturnValue(0.75);
-    expect(world().random()).toBe(0.75);
+    expect((await world()).random()).toBe(0.75);
     spy.mockRestore();
   });
 });
 
 describe("end", () => {
-  it("forwards only the first result", () => {
+  it("forwards only the first result", async () => {
     const end = vi.fn();
-    const w = createWorld({ scene, scripts, systems: [], players: [], end });
+    const w = await createWorld({ scene, scripts, systems: [], players: [], end });
     const first = { scores: [{ playerId: "p1", score: 3 }] };
     w.end(first);
     w.end({ scores: [{ playerId: "p2", score: 1 }] });
@@ -197,8 +197,8 @@ describe("end", () => {
 });
 
 describe("spawn and remove", () => {
-  it("spawns a built, readied script under the root by default", () => {
-    const w = world();
+  it("spawns a built, readied script under the root by default", async () => {
+    const w = await world();
     log = [];
     const spawned = w.spawn("Probe", { n: 2 });
     expect(spawned).toBeInstanceOf(Probe);
@@ -209,34 +209,34 @@ describe("spawn and remove", () => {
     expect(w.all(Probe)).toContain(spawned);
   });
 
-  it("spawns under a given parent", () => {
-    const w = world();
+  it("spawns under a given parent", async () => {
+    const w = await world();
     const parent = w.first(Probe).node;
     const spawned = w.spawn("Probe", {}, parent);
     expect(spawned.node.parent).toBe(parent);
     expect(spawned.params).toEqual({ n: 1 });
   });
 
-  it("spawns built-in scripts", () => {
-    const w = world();
+  it("spawns built-in scripts", async () => {
+    const w = await world();
     expect(w.spawn("Collider").node.children).toHaveLength(1);
   });
 
-  it("flags a spawned node and what its scripts add as runtime", () => {
-    const w = world();
+  it("flags a spawned node and what its scripts add as runtime", async () => {
+    const w = await world();
     const { node } = w.spawn("Collider");
     expect(node.userData.runtime).toBe(true);
     expect(node.children[0].userData.runtime).toBe(true);
     expect(w.root.children[0].userData.runtime).toBeUndefined();
   });
 
-  it("flags objects added in ready() as runtime", () => {
+  it("flags objects added in ready() as runtime", async () => {
     class Adds extends Script {
       ready() {
         this.node.add(new Object3D());
       }
     }
-    const w = createWorld({
+    const w = await createWorld({
       scene: sceneOf([{ name: "N", scripts: [{ type: "Adds" }] }]),
       scripts: { Adds },
       systems: [],
@@ -247,8 +247,8 @@ describe("spawn and remove", () => {
     expect(n.children[0].userData.runtime).toBe(true);
   });
 
-  it("removes a node: destroys its and its descendants' scripts and detaches it", () => {
-    const w = world();
+  it("removes a node: destroys its and its descendants' scripts and detaches it", async () => {
+    const w = await world();
     const a = w.first(Probe).node;
     log = [];
     w.remove(a);
@@ -259,8 +259,8 @@ describe("spawn and remove", () => {
 });
 
 describe("dispose", () => {
-  it("destroys every remaining script once", () => {
-    const w = world();
+  it("destroys every remaining script once", async () => {
+    const w = await world();
     w.remove(w.all(Probe)[2].node);
     log = [];
     w.dispose();
@@ -268,23 +268,23 @@ describe("dispose", () => {
   });
 });
 
-it("keeps the players and has no container unless given one", () => {
+it("keeps the players and has no container unless given one", async () => {
   const players = [{ id: "p1", name: "One", index: 0, color: "#f00" }];
-  const w = createWorld({ scene, scripts, systems: [], players });
+  const w = await createWorld({ scene, scripts, systems: [], players });
   expect(w.container).toBeUndefined();
   expect(w.players).toBe(players);
   expect(w.root).toBeInstanceOf(Object3D);
 });
 
 describe("review fixes", () => {
-  it("does not update a script another script removed earlier in the same frame", () => {
+  it("does not update a script another script removed earlier in the same frame", async () => {
     class Remover extends Script {
       update() {
         log.push("update Remover");
         this.world.remove(this.world.all(Probe)[0].node);
       }
     }
-    const w = createWorld({
+    const w = await createWorld({
       scene: sceneOf([{ name: "R", scripts: [{ type: "Remover" }] }, ...nodes]),
       scripts: { Probe, Remover },
       systems: [],
@@ -295,15 +295,15 @@ describe("review fixes", () => {
     expect(log).toEqual(["update Remover", "destroy A", "destroy B", "update C 0.016"]);
   });
 
-  it("spawn rejects an unknown script or param by name", () => {
-    const w = world();
+  it("spawn rejects an unknown script or param by name", async () => {
+    const w = await world();
     expect(() => w.spawn("Nope")).toThrow(/Unknown script "Nope"/);
     expect(() => w.spawn("Probe", { speed: 2 })).toThrow(/Unknown param "speed"/);
     expect(() => w.spawn("Probe", { n: "two" })).toThrow(/Param "n".* must be a number/);
   });
 
-  it("dispose twice destroys each script once", () => {
-    const w = world();
+  it("dispose twice destroys each script once", async () => {
+    const w = await world();
     w.dispose();
     log = [];
     w.dispose();

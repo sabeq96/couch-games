@@ -31,7 +31,7 @@ const p1: Player = { id: "p1", name: "One", index: 0, color: "#ff0000" };
 const p2: Player = { id: "p2", name: "Two", index: 1, color: "#0000ff" };
 
 // Builds Pong headlessly. `events()` returns what systems emitted since the last call and forgets it.
-function pong(random: () => number = () => 0.5, end?: (result: GameResult) => void) {
+async function pong(random: () => number = () => 0.5, end?: (result: GameResult) => void) {
   let collected: Array<GameEvent> = [];
   // Systems' events reach scripts' update() in the same frame, so a script collects them.
   class Collector extends Script {
@@ -40,7 +40,7 @@ function pong(random: () => number = () => 0.5, end?: (result: GameResult) => vo
     }
   }
   const registry = { ...scripts, Collector };
-  const world = createWorld({
+  const world = await createWorld({
     scene: json,
     scripts: registry,
     systems,
@@ -65,7 +65,7 @@ function pong(random: () => number = () => 0.5, end?: (result: GameResult) => vo
     },
   };
 }
-type Pong = ReturnType<typeof pong>;
+type Pong = Awaited<ReturnType<typeof pong>>;
 
 type BallState = {
   x: number;
@@ -103,8 +103,8 @@ function setPowerUp(p: PowerUp, s: { kind: PowerUpKind; x: number; y: number; ag
   p.age = s.age;
 }
 
-function served(): Pong {
-  const g = pong(() => 0.5);
+async function served(): Promise<Pong> {
+  const g = await pong(() => 0.5);
   g.world.step(SERVE_DELAY + 0.001);
   return g;
 }
@@ -157,31 +157,31 @@ describe("tiltToPaddleY", () => {
 });
 
 describe("PongMatch", () => {
-  it("waits SERVE_DELAY before moving the ball", () => {
-    const g = pong(() => 0);
+  it("waits SERVE_DELAY before moving the ball", async () => {
+    const g = await pong(() => 0);
     g.world.step(SERVE_DELAY / 2);
     expect(g.ball.x).toBeCloseTo(FIELD.width / 2, 9);
     expect(g.ball.y).toBeCloseTo(FIELD.height / 2, 9);
     g.world.step(SERVE_DELAY);
     expect(g.ball.x).not.toBeCloseTo(FIELD.width / 2, 9);
   });
-  it("bounces off the top wall", () => {
-    const g = pong();
+  it("bounces off the top wall", async () => {
+    const g = await pong();
     g.world.step(SERVE_DELAY + 0.001); // substep rounding: make sure the serve happened
     setBall(g.ball, { x: 400, y: 5, vx: 0, vy: -300 });
     g.world.step(0.05);
     expect(g.ball.vy).toBeGreaterThan(0);
   });
-  it("reflects off a paddle", () => {
-    const g = pong();
+  it("reflects off a paddle", async () => {
+    const g = await pong();
     g.world.step(SERVE_DELAY);
     g.paddle("left").y = 225;
     setBall(g.ball, { x: PADDLE.inset + PADDLE.width + BALL_HALF + 1, y: 225, vx: -300, vy: 0 });
     g.world.step(0.02);
     expect(g.ball.vx).toBeGreaterThan(0);
   });
-  it("scores for right when ball leaves left edge, then re-serves from centre at base speed", () => {
-    const g = pong();
+  it("scores for right when ball leaves left edge, then re-serves from centre at base speed", async () => {
+    const g = await pong();
     g.world.step(SERVE_DELAY + 0.001); // substep rounding: make sure the serve happened
     g.paddle("left").y = 30; // out of the way
     setBall(g.ball, { x: 2, y: 400, vx: -300, vy: 0 });
@@ -192,8 +192,8 @@ describe("PongMatch", () => {
     g.world.step(SERVE_DELAY + 0.001);
     expect(speedOf(g.ball)).toBeCloseTo(BASE_SPEED, 0);
   });
-  it("ball speeds up over time during a rally", () => {
-    const g = pong();
+  it("ball speeds up over time during a rally", async () => {
+    const g = await pong();
     g.world.step(SERVE_DELAY);
     for (let i = 0; i < 50; i++) {
       g.paddle("left").y = g.ball.y;
@@ -202,8 +202,8 @@ describe("PongMatch", () => {
     } // paddles track the ball: rally never ends
     expect(speedOf(g.ball)).toBeCloseTo(ballSpeed(1), 0);
   });
-  it("does not tunnel through a paddle at a low frame rate", () => {
-    const g = pong(() => 0);
+  it("does not tunnel through a paddle at a low frame rate", async () => {
+    const g = await pong(() => 0);
     g.world.step(SERVE_DELAY);
     rallyToMaxSpeed(g);
     expect(speedOf(g.ball)).toBeCloseTo(MAX_SPEED, 0);
@@ -213,38 +213,38 @@ describe("PongMatch", () => {
     expect(g.ball.vx).toBeGreaterThan(0);
     expect(g.match.score.right).toBe(0);
   });
-  it("is first to 5", () => {
-    const g = pong();
+  it("is first to 5", async () => {
+    const g = await pong();
     expect(WIN_SCORE).toBe(5);
     g.match.score = { left: 4, right: 4 };
     expect(g.match.winner).toBeNull();
   });
-  it("declares a winner at 5 and stops updating", () => {
-    const g = pong();
+  it("declares a winner at 5 and stops updating", async () => {
+    const g = await pong();
     g.match.score = { left: 5, right: 1 };
     expect(g.match.winner).toBe("left");
     const before = stateOf(g.ball);
     g.world.step(1);
     expect(stateOf(g.ball)).toEqual(before);
   });
-  it("setTilt eases paddle toward target, limited by maxSpeed", () => {
-    const g = pong();
+  it("setTilt eases paddle toward target, limited by maxSpeed", async () => {
+    const g = await pong();
     g.world.setInput(p1.id, { tilt: 1 });
     g.world.step(0.01);
     expect(g.paddle("left").y).toBeCloseTo(FIELD.height / 2 + PADDLE.maxSpeed * 0.01);
     g.world.step(1);
     expect(g.paddle("left").y).toBeCloseTo(tiltToPaddleY(1));
   });
-  it("smooths small tilt changes instead of jumping to them", () => {
-    const g = pong();
+  it("smooths small tilt changes instead of jumping to them", async () => {
+    const g = await pong();
     g.world.setInput(p1.id, { tilt: 0.1 });
     g.world.step(1 / 60);
     const target = tiltToPaddleY(0.1);
     expect(g.paddle("left").y).toBeGreaterThan(FIELD.height / 2);
     expect(g.paddle("left").y).toBeLessThan(target - (target - FIELD.height / 2) / 2);
   });
-  it("ignores input that is not a tilt", () => {
-    const g = pong();
+  it("ignores input that is not a tilt", async () => {
+    const g = await pong();
     for (const data of [null, 5, {}, { tilt: "1" }, { dpad: "up" }]) {
       g.world.setInput(p1.id, data);
       g.world.step(0.1);
@@ -260,16 +260,16 @@ describe("PongMatch", () => {
 });
 
 describe("ball ownership and events", () => {
-  it("paddle hit sets hitter and emits hit once", () => {
-    const g = served();
+  it("paddle hit sets hitter and emits hit once", async () => {
+    const g = await served();
     g.events();
     hit(g, "left");
     expect(g.ball.hitter).toBe("left");
     expect(g.events()).toContainEqual(expect.objectContaining({ type: "hit", side: "left" }));
     expect(g.events()).toEqual([]);
   });
-  it("point emits event, resets ownership and wipes all effects", () => {
-    const g = served();
+  it("point emits event, resets ownership and wipes all effects", async () => {
+    const g = await served();
     g.match.effects.left = { big: 2 };
     g.match.effects.right = { shield: 3, speed: 1 };
     g.paddle("left").y = 30;
@@ -282,8 +282,8 @@ describe("ball ownership and events", () => {
 });
 
 describe("paddle-size and speed effects", () => {
-  it("big paddle is 1.6x and lasts 3 own hits", () => {
-    const g = served();
+  it("big paddle is 1.6x and lasts 3 own hits", async () => {
+    const g = await served();
     g.match.effects.left = { big: 3 };
     expect(paddleHeight(g.match.effects, "left")).toBeCloseTo(128);
     hit(g, "right");
@@ -295,8 +295,8 @@ describe("paddle-size and speed effects", () => {
     expect(g.match.effects.left.big).toBeUndefined();
     expect(paddleHeight(g.match.effects, "left")).toBe(PADDLE.height);
   });
-  it("small is applied to the opponent and counts their hits", () => {
-    const g = served();
+  it("small is applied to the opponent and counts their hits", async () => {
+    const g = await served();
     g.match.effects.left = { small: 3 };
     expect(paddleHeight(g.match.effects, "right")).toBeCloseTo(48);
     expect(paddleHeight(g.match.effects, "left")).toBe(PADDLE.height);
@@ -305,8 +305,8 @@ describe("paddle-size and speed effects", () => {
     hit(g, "right");
     expect(g.match.effects.left.small).toBe(2);
   });
-  it("small paddle misses a ball a normal paddle would reach", () => {
-    const g = served();
+  it("small paddle misses a ball a normal paddle would reach", async () => {
+    const g = await served();
     g.match.effects.left = { small: 3 };
     g.paddle("right").y = FIELD.height / 2;
     setBall(g.ball, {
@@ -318,8 +318,8 @@ describe("paddle-size and speed effects", () => {
     g.world.step(0.02);
     expect(g.ball.vx).toBeGreaterThan(0);
   });
-  it("speed boosts the ball the owner hits until the next hit", () => {
-    const g = served();
+  it("speed boosts the ball the owner hits until the next hit", async () => {
+    const g = await served();
     g.match.effects.left = { speed: 3 };
     hit(g, "left");
     expect(g.match.effects.left.speed).toBe(2);
@@ -329,8 +329,8 @@ describe("paddle-size and speed effects", () => {
     expect(g.ball.boosted).toBe(false);
     expect(speedOf(g.ball)).toBeCloseTo(ballSpeed(0.06), -1);
   });
-  it("boosted ball at 1.5x MAX_SPEED does not tunnel at 30 fps", () => {
-    const g = pong(() => 0);
+  it("boosted ball at 1.5x MAX_SPEED does not tunnel at 30 fps", async () => {
+    const g = await pong(() => 0);
     g.world.step(SERVE_DELAY);
     rallyToMaxSpeed(g);
     setBall(g.ball, { x: 45, y: FIELD.height / 2, vx: -MAX_SPEED, vy: 0, boosted: true });
@@ -339,8 +339,8 @@ describe("paddle-size and speed effects", () => {
     expect(g.ball.vx).toBeGreaterThan(0);
     expect(g.match.score.right).toBe(0);
   });
-  it("big paddle stays inside the field", () => {
-    const g = pong();
+  it("big paddle stays inside the field", async () => {
+    const g = await pong();
     g.match.effects.left = { big: 3 };
     g.world.setInput(p1.id, { tilt: -1 });
     g.world.step(1);
@@ -354,8 +354,8 @@ function shuttle(g: Pong): void {
 }
 
 describe("power-ups on the court", () => {
-  it("first power-up spawns 5 s after the serve, inside the middle band", () => {
-    const g = pong(() => 0.5);
+  it("first power-up spawns 5 s after the serve, inside the middle band", async () => {
+    const g = await pong(() => 0.5);
     g.world.step(SERVE_DELAY + 0.001);
     shuttle(g);
     let t = 0;
@@ -369,8 +369,8 @@ describe("power-ups on the court", () => {
     expect(g.powerUp.y).toBeGreaterThanOrEqual(60);
     expect(g.powerUp.y).toBeLessThanOrEqual(FIELD.height - 60);
   });
-  it("uncollected power-up disappears after 8 s", () => {
-    const g = served();
+  it("uncollected power-up disappears after 8 s", async () => {
+    const g = await served();
     shuttle(g);
     setPowerUp(g.powerUp, { kind: "big", x: 300, y: 100, age: POWERUP.lifetime - 0.1 });
     g.world.step(0.05);
@@ -378,8 +378,8 @@ describe("power-ups on the court", () => {
     g.world.step(0.1);
     expect(g.powerUp.active).toBe(false);
   });
-  it("ball with a hitter collects it for the hitter and emits pickup", () => {
-    const g = served();
+  it("ball with a hitter collects it for the hitter and emits pickup", async () => {
+    const g = await served();
     g.events();
     setBall(g.ball, { x: 400, y: 200, vx: -300, vy: 0, hitter: "right" });
     setPowerUp(g.powerUp, { kind: "big", x: 380, y: 200, age: 0 });
@@ -388,8 +388,8 @@ describe("power-ups on the court", () => {
     expect(g.events()).toContainEqual({ type: "pickup", side: "right", kind: "big" });
     expect(g.powerUp.active).toBe(false);
   });
-  it("freshly served ball passes through", () => {
-    const g = served();
+  it("freshly served ball passes through", async () => {
+    const g = await served();
     setBall(g.ball, { x: 400, y: 200, vx: -300, vy: 0 });
     setPowerUp(g.powerUp, { kind: "big", x: 380, y: 200, age: 0 });
     g.world.step(0.1);
@@ -397,16 +397,16 @@ describe("power-ups on the court", () => {
     expect(g.match.effects.left).toEqual({});
     expect(g.match.effects.right).toEqual({});
   });
-  it("picking up an active kind refreshes it to 3", () => {
-    const g = served();
+  it("picking up an active kind refreshes it to 3", async () => {
+    const g = await served();
     g.match.effects.right = { shield: 1 };
     setBall(g.ball, { x: 400, y: 200, vx: -300, vy: 0, hitter: "right" });
     setPowerUp(g.powerUp, { kind: "shield", x: 380, y: 200, age: 0 });
     g.world.step(0.1);
     expect(g.match.effects.right.shield).toBe(3);
   });
-  it("point clears the court power-up", () => {
-    const g = served();
+  it("point clears the court power-up", async () => {
+    const g = await served();
     g.paddle("left").y = 30;
     setBall(g.ball, { x: 2, y: 400, vx: -300, vy: 0 });
     setPowerUp(g.powerUp, { kind: "big", x: 400, y: 100, age: 0 });
@@ -417,8 +417,8 @@ describe("power-ups on the court", () => {
 });
 
 describe("multiball", () => {
-  it("pickup spawns a slower bonus ball toward the opponent", () => {
-    const g = served();
+  it("pickup spawns a slower bonus ball toward the opponent", async () => {
+    const g = await served();
     setBall(g.ball, { x: 400, y: 200, vx: -300, vy: 0, hitter: "right" });
     setPowerUp(g.powerUp, { kind: "multiball", x: 380, y: 200, age: 0 });
     g.world.step(0.1);
@@ -428,8 +428,8 @@ describe("multiball", () => {
     expect(speedOf(g.bonus)).toBeCloseTo(speedOf(g.ball) * POWERUP.bonusFactor, 0);
     expect(g.match.effects.right).toEqual({});
   });
-  it("bonus past the opponent scores for the owner and resets everything", () => {
-    const g = served();
+  it("bonus past the opponent scores for the owner and resets everything", async () => {
+    const g = await served();
     g.events();
     shuttle(g);
     g.paddle("left").y = 30;
@@ -442,8 +442,8 @@ describe("multiball", () => {
     expect(g.ball).toMatchObject({ vx: 0, vy: 0 });
     expect(g.events()).toContainEqual({ type: "point", side: "right" });
   });
-  it("bonus past the owner disappears with no point", () => {
-    const g = served();
+  it("bonus past the owner disappears with no point", async () => {
+    const g = await served();
     shuttle(g);
     g.paddle("right").y = 30;
     setBonus(g.bonus, { x: FIELD.width - 2, y: 400, vx: 200, vy: 0, owner: "right" });
@@ -452,8 +452,8 @@ describe("multiball", () => {
     expect(g.bonus.active).toBe(false);
     expect(g.ball.vy).not.toBe(0); // rally goes on
   });
-  it("bonus disappears after 3 paddle hits and those hits count for effects", () => {
-    const g = served();
+  it("bonus disappears after 3 paddle hits and those hits count for effects", async () => {
+    const g = await served();
     shuttle(g);
     g.match.effects.left = { big: 3 };
     g.paddle("left").y = FIELD.height / 2;
@@ -469,8 +469,8 @@ describe("multiball", () => {
     expect(g.bonus.active).toBe(false);
     expect(g.match.effects.left.big).toBe(2);
   });
-  it("multiball is not offered while a bonus ball is in play", () => {
-    const g = pong(() => 0.7); // 0.7 picks multiball from all five kinds
+  it("multiball is not offered while a bonus ball is in play", async () => {
+    const g = await pong(() => 0.7); // 0.7 picks multiball from all five kinds
     g.world.step(SERVE_DELAY + 0.001);
     shuttle(g);
     setBonus(g.bonus, {
@@ -486,8 +486,8 @@ describe("multiball", () => {
     expect(g.powerUp.active).toBe(true);
     expect(g.powerUp.kind).not.toBe("multiball");
   });
-  it("both balls leaving in one step score once", () => {
-    const g = served();
+  it("both balls leaving in one step score once", async () => {
+    const g = await served();
     g.paddle("left").y = 30;
     g.paddle("right").y = 30;
     setBall(g.ball, { x: 2, y: 400, vx: -300, vy: 0 });
@@ -495,8 +495,8 @@ describe("multiball", () => {
     g.world.step(0.05);
     expect(g.match.score.left + g.match.score.right).toBe(1);
   });
-  it("a bonus-ball point can win the match", () => {
-    const g = served();
+  it("a bonus-ball point can win the match", async () => {
+    const g = await served();
     shuttle(g);
     g.match.score.left = 4;
     g.paddle("right").y = 30;
@@ -510,8 +510,8 @@ describe("multiball", () => {
 });
 
 describe("shield", () => {
-  it("bounces a ball heading out and then breaks", () => {
-    const g = served();
+  it("bounces a ball heading out and then breaks", async () => {
+    const g = await served();
     g.events();
     g.match.effects.left = { shield: 3 };
     g.paddle("left").y = 30;
@@ -525,8 +525,8 @@ describe("shield", () => {
       expect.objectContaining({ type: "shieldSave", side: "left" }),
     );
   });
-  it("covers a quarter of the court height, centred", () => {
-    const g = served();
+  it("covers a quarter of the court height, centred", async () => {
+    const g = await served();
     g.match.effects.left = { shield: 3 };
     g.paddle("left").y = FIELD.height - 40;
     setBall(g.ball, {
@@ -538,8 +538,8 @@ describe("shield", () => {
     g.world.step(0.2);
     expect(g.match.score.right).toBe(1);
   });
-  it("also saves the bonus ball", () => {
-    const g = served();
+  it("also saves the bonus ball", async () => {
+    const g = await served();
     shuttle(g);
     g.match.effects.right = { shield: 3 };
     g.paddle("right").y = 30;
@@ -548,16 +548,16 @@ describe("shield", () => {
     expect(g.bonus.vx).toBeLessThan(0);
     expect(g.match.effects.right.shield).toBeUndefined();
   });
-  it("expires after 3 owner hits", () => {
-    const g = served();
+  it("expires after 3 owner hits", async () => {
+    const g = await served();
     g.match.effects.left = { shield: 3 };
     hit(g, "left");
     hit(g, "left");
     hit(g, "left");
     expect(g.match.effects.left.shield).toBeUndefined();
   });
-  it("boosted ball at 1.5x MAX_SPEED does not pass through the shield at 30 fps", () => {
-    const g = pong(() => 0);
+  it("boosted ball at 1.5x MAX_SPEED does not pass through the shield at 30 fps", async () => {
+    const g = await pong(() => 0);
     g.world.step(SERVE_DELAY);
     rallyToMaxSpeed(g);
     g.match.effects.left = { shield: 3 };
@@ -570,9 +570,9 @@ describe("shield", () => {
 });
 
 describe("ending", () => {
-  it("ends the game once, 1 s after the winning point, winner first", () => {
+  it("ends the game once, 1 s after the winning point, winner first", async () => {
     const end = vi.fn<(result: GameResult) => void>();
-    const g = pong(() => 0.5, end);
+    const g = await pong(() => 0.5, end);
     g.world.step(SERVE_DELAY + 0.001);
     g.match.score = { left: 2, right: 4 };
     setBall(g.ball, { x: -BALL_HALF - 1, y: 400, vx: -300, vy: 0 }); // already out: the point is in the first substep

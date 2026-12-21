@@ -5,8 +5,9 @@ import type { ControllerLayout, GameContext, GameDefinition, GameInstance } from
 import { checkScripts, readScene } from "./scene.ts";
 import type { SceneJson } from "./scene.ts";
 import type { ScriptRegistry } from "./script.ts";
-import { createWorld } from "./world.ts";
-import type { System, World } from "./world.ts";
+import { initPhysics } from "./collider.ts";
+import { World } from "./world.ts";
+import type { System } from "./world.ts";
 
 export interface SceneGameOptions {
   id: string;
@@ -94,14 +95,40 @@ function perspectiveCameras(root: Object3D): Array<PerspectiveCamera> {
   return out;
 }
 
+/** Starts the game once Rapier is ready; `stop()` before then means it never starts. */
 function play(
   opts: SceneGameOptions,
   createRenderer: () => WebGLRenderer,
   ctx: GameContext,
   sceneJson: SceneJson,
 ): GameInstance {
+  let running: GameInstance | undefined;
+  let stopped = false;
+  void initPhysics().then(() => {
+    if (!stopped) {
+      running = start(opts, createRenderer, ctx, sceneJson);
+    }
+  });
+  return {
+    input(playerId, data) {
+      running?.input(playerId, data);
+    },
+    stop() {
+      stopped = true;
+      running?.stop();
+    },
+  };
+}
+
+function start(
+  opts: SceneGameOptions,
+  createRenderer: () => WebGLRenderer,
+  ctx: GameContext,
+  sceneJson: SceneJson,
+): GameInstance {
   const { container } = ctx;
-  const world = createWorld({
+  // Rapier is up, so the world can be built at once.
+  const world = new World({
     scene: sceneJson,
     scripts: opts.scripts,
     systems: opts.systems,

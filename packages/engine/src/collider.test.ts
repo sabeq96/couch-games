@@ -1,13 +1,12 @@
+import { BufferGeometry, Float32BufferAttribute, Mesh } from "three";
 import { describe, expect, it } from "vite-plus/test";
 import { Collider } from "./collider.ts";
 import { Script } from "./script.ts";
 import { sceneOf } from "./testScene.ts";
 import type { NodeSpec } from "./testScene.ts";
 import { createWorld } from "./world.ts";
-import type { System } from "./world.ts";
 
 class Ball extends Script {}
-class Paddle extends Script {}
 
 type Vec3 = [number, number, number];
 
@@ -15,170 +14,169 @@ function collider(
   name: string,
   position: Vec3,
   params: Record<string, number | string> = {},
+  more: Partial<NodeSpec> = {},
 ): NodeSpec {
-  return { name, scripts: [{ type: "Collider", params }], position };
+  return { name, scripts: [{ type: "Collider", params }], position, ...more };
 }
 
-function box(name: string, x: number, z = 0, size = 2, group = "default"): NodeSpec {
-  return collider(name, [x, 0, z], { width: size, depth: size, group });
+function cube(name: string, x: number, group = "default"): NodeSpec {
+  return collider(name, [x, 0, 0], { group });
 }
 
-function circle(name: string, x: number, z = 0, radius = 1, group = "default"): NodeSpec {
-  return collider(name, [x, 0, z], { shape: "circle", radius, group });
+function ball(name: string, x: number, group = "default"): NodeSpec {
+  return collider(name, [x, 0, 0], { shape: "ball", group });
 }
 
-function world(nodes: Array<NodeSpec>, systems: Array<System> = [], maxStep?: number) {
-  return createWorld({
+async function world(nodes: Array<NodeSpec>) {
+  const w = await createWorld({
     scene: sceneOf(nodes),
-    scripts: { Ball, Paddle },
-    systems,
+    scripts: { Ball },
+    systems: [],
     players: [],
-    maxStep,
   });
+  w.root.updateMatrixWorld(true);
+  return w;
 }
 
-function hits(nodes: Array<NodeSpec>) {
-  return world(nodes).overlaps("default", "default");
+async function hits(nodes: Array<NodeSpec>) {
+  return (await world(nodes)).contacts("default", "default");
 }
 
-describe("box and box", () => {
-  it("overlap: the normal pushes a out of b, depth is the least overlap", () => {
-    const [hit] = hits([box("A", 0), box("B", 1.5)]);
+describe("cuboids", () => {
+  it("overlap: one contact, depth is the overlap, the normal pushes a out of b", async () => {
+    const [hit, ...rest] = await hits([cube("A", 0), cube("B", 0.9)]);
+    expect(rest).toEqual([]);
     expect(hit.a.node.name).toBe("A");
     expect(hit.b.node.name).toBe("B");
-    expect(hit.normal).toEqual({ x: -1, z: 0 });
-    expect(hit.depth).toBeCloseTo(0.5);
+    expect(hit.depth).toBeCloseTo(0.1);
+    expect(hit.normal.x).toBeCloseTo(-1);
+    expect(hit.normal.y).toBeCloseTo(0);
+    expect(hit.normal.z).toBeCloseTo(0);
   });
 
-  it("count touching as an overlap of depth 0", () => {
-    const list = hits([box("A", 0), box("B", 2)]);
-    expect(list).toHaveLength(1);
-    expect(list[0].depth).toBe(0);
+  it("when a is the right one the normal points +x", async () => {
+    const [hit] = await hits([cube("A", 0.9), cube("B", 0)]);
+    expect(hit.normal.x).toBeCloseTo(1);
   });
 
-  it("miss when apart", () => {
-    expect(hits([box("A", 0), box("B", 2.01)])).toEqual([]);
-  });
-
-  it("push out along z when z overlaps least", () => {
-    const [hit] = hits([box("A", 0, 1.8), box("B", 0.5, 0)]);
-    expect(hit.normal).toEqual({ x: 0, z: 1 });
-    expect(hit.depth).toBeCloseTo(0.2);
+  it("count touching as a contact of depth 0, and miss when apart", async () => {
+    const touching = await hits([cube("A", 0), cube("B", 1)]);
+    expect(touching).toHaveLength(1);
+    expect(touching[0].depth).toBeCloseTo(0);
+    expect(await hits([cube("A", 0), cube("B", 1.1)])).toEqual([]);
   });
 });
 
-describe("circle and circle", () => {
-  it("overlap by centre distance", () => {
-    const [hit] = hits([circle("A", 0), circle("B", 1.5)]);
-    expect(hit.normal).toEqual({ x: -1, z: 0 });
-    expect(hit.depth).toBeCloseTo(0.5);
+describe("other shapes", () => {
+  it("a ball against a cuboid", async () => {
+    expect(await hits([ball("A", 0), cube("B", 0.9)])).toHaveLength(1);
+    expect(await hits([ball("A", 0), cube("B", 1.1)])).toHaveLength(0);
   });
 
-  it("miss when apart", () => {
-    expect(hits([circle("A", 0), circle("B", 2.01)])).toEqual([]);
+  it("a capsule against a cuboid", async () => {
+    const capsule = collider("A", [0, 0, 0], { shape: "capsule", radius: 0.25, halfHeight: 1 });
+    expect(await hits([capsule, cube("B", 0.7)])).toHaveLength(1);
+  });
+
+  it("a cylinder and a cone against a cuboid", async () => {
+    for (const shape of ["cylinder", "cone"]) {
+      expect(await hits([collider("A", [0, 0, 0], { shape }), cube("B", 0.9)])).toHaveLength(1);
+    }
+  });
+
+  it("a convex hull and a trimesh take the node's own geometry", async () => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new Float32BufferAttribute([-1, -1, -1, 1, -1, -1, 0, 1, -1, 0, 0, 1], 3),
+    );
+    geometry.setIndex([0, 1, 2, 0, 1, 3, 1, 2, 3, 0, 2, 3]);
+    for (const shape of ["convexHull", "trimesh"]) {
+      const mesh = new Mesh(geometry);
+      const w = await world([
+        collider("A", [0, 0, 0], { shape }, { object: mesh }),
+        cube("B", 0.4),
+      ]);
+      expect(w.contacts("default", "default")).toHaveLength(1);
+      w.root.getObjectByName("B")!.position.x = 3;
+      w.root.updateMatrixWorld();
+      expect(w.contacts("default", "default")).toHaveLength(0);
+    }
   });
 });
 
-describe("box and circle", () => {
-  it("miss in the corner gap", () => {
-    expect(hits([box("A", 0), circle("B", 1.4, 1.4, 0.5)])).toEqual([]);
+describe("groups", () => {
+  it("the same group lists each pair once", async () => {
+    const list = await hits([ball("A", 0), ball("B", 0.5), ball("C", 1)]);
+    expect(list).toHaveLength(3);
   });
 
-  it("overlap at the side, normal pushing a out of b", () => {
-    const [hit] = hits([box("A", 0), circle("B", 1.2, 0, 0.5)]);
-    expect(hit.normal).toEqual({ x: -1, z: 0 });
-    expect(hit.depth).toBeCloseTo(0.3);
-  });
-
-  it("push a circle out of a box when the circle comes first", () => {
-    const [hit] = hits([circle("A", 1.2, 0, 0.5), box("B", 0)]);
-    expect(hit.normal).toEqual({ x: 1, z: 0 });
-    expect(hit.depth).toBeCloseTo(0.3);
-  });
-
-  it("push a centre inside the box out along the nearest side", () => {
-    const [hit] = hits([circle("A", 0, 0.8, 0.5), box("B", 0)]);
-    expect(hit.normal).toEqual({ x: 0, z: 1 });
-    expect(hit.depth).toBeCloseTo(0.7);
+  it("different groups pair a from groupA with b from groupB", async () => {
+    const w = await world([cube("A", 0, "x"), cube("B", 0.9, "y"), cube("C", 0.5, "y")]);
+    expect(w.contacts("x", "y").map((c) => c.b.node.name)).toEqual(["B", "C"]);
+    expect(w.contacts("y", "x").map((c) => c.b.node.name)).toEqual(["A", "A"]);
+    expect(w.contacts("x", "x")).toEqual([]);
   });
 });
 
-it("multiplies sizes by the node's world scale", () => {
-  const scaled: NodeSpec = {
-    name: "Small",
-    scale: [0.01, 0.01, 0.01],
-    children: [collider("A", [0, 0, 0], { width: 100, depth: 100 })],
-  };
-  expect(hits([scaled, box("B", 0.99, 0, 1)])).toHaveLength(1);
-  expect(hits([scaled, box("B", 1.01, 0, 1)])).toEqual([]);
-});
-
-it("treats a mirrored node's negative scale as its size", () => {
-  const mirrored: NodeSpec = { name: "Mirrored", scale: [-1, 1, 1], children: [box("A", 0)] };
-  expect(hits([mirrored, box("B", 1.5)])).toHaveLength(1);
-});
-
-describe("overlaps", () => {
-  it("returns pairs with a from the first group and b from the second", () => {
-    const w = world([box("B", 0, 0, 2, "b"), box("A", 1, 0, 2, "a"), box("C", 0.5, 0, 2, "c")]);
-    const list = w.overlaps("a", "b");
-    expect(list).toHaveLength(1);
-    expect(list[0].a.params.group).toBe("a");
-    expect(list[0].b.params.group).toBe("b");
+describe("keeping in step with the node", () => {
+  it("moving a node changes the next result", async () => {
+    const w = await world([cube("A", 0), cube("B", 0.9)]);
+    expect(w.contacts("default", "default")).toHaveLength(1);
+    const b = w.root.getObjectByName("B")!;
+    b.position.x = 5;
+    w.root.updateMatrixWorld();
+    expect(w.contacts("default", "default")).toHaveLength(0);
+    b.position.x = 0.9;
+    w.root.updateMatrixWorld();
+    expect(w.contacts("default", "default")).toHaveLength(1);
   });
 
-  it("lists each pair within one group once and never a collider with itself", () => {
-    const w = world([
-      box("K1", 0, 0, 2, "kart"),
-      box("K2", 1, 0, 2, "kart"),
-      box("K3", 1.5, 0, 2, "kart"),
-    ]);
-    const pairs = w.overlaps("kart", "kart").map((h) => `${h.a.node.name}-${h.b.node.name}`);
-    expect(pairs).toEqual(["K1-K2", "K1-K3", "K2-K3"]);
+  it("changing a param changes the next result (a paddle grows)", async () => {
+    const w = await world([cube("A", 0), collider("B", [0, 0, 1.4], { hz: 0.5 })]);
+    expect(w.contacts("default", "default")).toHaveLength(0);
+    const [, b] = w.all(Collider);
+    b.params.hz = 1;
+    expect(w.contacts("default", "default")).toHaveLength(1);
   });
 
-  it("sees positions a system moved in the previous substep", () => {
-    const seen: Array<number> = [];
-    const mover: System = (w) => {
-      seen.push(w.overlaps("default", "default").length);
-      w.first(Collider).node.position.x += 1;
-    };
-    const w = world([box("A", -3), box("B", 0)], [mover], 0.01);
-    w.step(0.03);
-    expect(seen).toEqual([0, 1, 1]);
+  it("a node scaled to 2 doubles its sizes", async () => {
+    const w = await world([cube("A", 0), cube("B", 1.4)]);
+    expect(w.contacts("default", "default")).toHaveLength(0);
+    w.root.getObjectByName("B")!.scale.set(2, 2, 2);
+    w.root.updateMatrixWorld();
+    expect(w.contacts("default", "default")).toHaveLength(1);
+  });
+
+  it("a ball takes the largest absolute scale", async () => {
+    const a = collider("A", [0, 0, 0], { shape: "ball" }, { scale: [1, 3, 1] });
+    expect(await hits([a, cube("B", 1.9)])).toHaveLength(1);
   });
 });
 
 describe("owner", () => {
-  it("returns the nearest ancestor's script of the class", () => {
-    const w = world([
+  it("looks on its own node, then up the ancestors", async () => {
+    const w = await world([
       {
         name: "Ball",
         scripts: [{ type: "Ball" }],
-        children: [{ name: "Body", children: [box("Hit", 0)] }],
+        children: [collider("Hit", [0, 0, 0])],
       },
-      { name: "Paddle", scripts: [{ type: "Paddle" }], children: [box("Hit", 1)] },
+      { name: "Own", scripts: [{ type: "Ball" }, { type: "Collider" }] },
     ]);
-    const [hit] = w.overlaps("default", "default");
-    expect(hit.a.owner(Ball)).toBe(w.first(Ball));
-    expect(hit.b.owner(Paddle)).toBe(w.first(Paddle));
-    expect(() => hit.b.owner(Ball)).toThrow(/Ball/);
+    const [child, own] = w.all(Collider);
+    expect(child.owner(Ball)).toBe(w.all(Ball)[0]);
+    expect(own.owner(Ball)).toBe(w.all(Ball)[1]);
+    expect(own.owner(class Other extends Script {})).toBeUndefined();
   });
 });
 
-describe("outline", () => {
-  it("builds a child flagged editorOnly that play hides", () => {
-    const w = world([box("A", 0), circle("B", 5)]);
-    for (const c of w.all(Collider)) {
-      const [outline] = c.node.children;
-      expect(outline.userData.editorOnly).toBe(true);
-      expect(outline.visible).toBe(false);
-    }
-  });
-
-  it("hides the outline of a spawned collider too", () => {
-    const w = world([]);
-    const spawned = w.spawn("Collider");
-    expect(spawned.node.children[0].visible).toBe(false);
+describe("wireframe", () => {
+  it("is a runtime child, hidden once play starts", async () => {
+    const w = await world([cube("A", 0)]);
+    const node = w.root.getObjectByName("A")!;
+    expect(node.children).toHaveLength(1);
+    expect(node.children[0].userData.runtime).toBe(true);
+    expect(node.children[0].visible).toBe(false);
   });
 });

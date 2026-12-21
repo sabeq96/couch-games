@@ -23,11 +23,13 @@ export const bounces: System = (world) => {
     if (!ball.active) {
       continue;
     }
-    for (const { a, b } of world.overlaps("ball", "paddle")) {
-      if (a.owner(Ball) !== ball) {
+    world.root.updateMatrixWorld();
+    for (const { a, b } of world.contacts("ball", "paddle")) {
+      const paddle = b.owner(Paddle);
+      if (a.owner(Ball) !== ball || paddle === undefined) {
         continue;
       }
-      if (bounceOffPaddle(world, match, ball, b.owner(Paddle)) && ball.params.bonus) {
+      if (bounceOffPaddle(world, match, ball, paddle) && ball.params.bonus) {
         ball.hits++;
         if (ball.hits >= POWERUP.hits) {
           ball.active = false;
@@ -37,9 +39,11 @@ export const bounces: System = (world) => {
     if (!ball.active) {
       continue;
     }
-    for (const { a, b } of world.overlaps("ball", "shield")) {
-      if (a.owner(Ball) === ball) {
-        bounceOffShield(world, match, ball, b.owner(Shield).params.side);
+    world.root.updateMatrixWorld();
+    for (const { a, b } of world.contacts("ball", "shield")) {
+      const shield = b.owner(Shield);
+      if (a.owner(Ball) === ball && shield !== undefined) {
+        bounceOffShield(world, match, ball, shield.params.side);
       }
     }
   }

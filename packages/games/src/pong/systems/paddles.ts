@@ -1,19 +1,18 @@
 import { Collider } from "@couch/engine";
 import type { System, World } from "@couch/engine";
-import type { Side } from "../rules.ts";
-import { FIELD, PADDLE, paddleHeight, tiltToPaddleY } from "../rules.ts";
+import { FIELD, PADDLE, S, paddleHeight, tiltToPaddleY } from "../rules.ts";
 import { Match } from "../scripts/Match.ts";
 import { Paddle } from "../scripts/Paddle.ts";
 
 const isTilt = (data: unknown): data is { tilt: number } =>
   typeof data === "object" && data !== null && "tilt" in data && typeof data.tilt === "number";
 
-/** Fits each paddle's hitbox to its height under the current effects. */
+/** Fits each paddle's collider to its height under the current effects. */
 export function fitHitboxes(world: World, effects: Match["effects"]): void {
   for (const hitbox of world.all(Collider)) {
-    if (hitbox.params.group === "paddle") {
-      const side: Side = hitbox.owner(Paddle).params.side;
-      hitbox.node.scale.z = paddleHeight(effects, side) / PADDLE.height;
+    const paddle = hitbox.get(Paddle);
+    if (hitbox.params.group === "paddle" && paddle !== undefined) {
+      hitbox.params.hz = (paddleHeight(effects, paddle.params.side) * S) / 2;
     }
   }
 }

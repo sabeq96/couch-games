@@ -9,9 +9,9 @@ A small node / script / system engine on Three.js. A game is a scene file (a Thr
 - **System**: a plain function `(world, dt) => void` for a rule that spans nodes (movement, bounces, scoring).
 - **Scene**: Three.js JSON (`SceneJson`, what `Object3D.toJSON()` returns). `readScene` makes the tree, `writeScene` serialises it again without runtime objects, `formatScene` gives the file text.
 - **Runtime objects**: whatever scripts add (in `build()`, `ready()`, or by `spawn`) gets `userData.runtime = true` and is never saved.
-- **World**: a scene in play. Systems and scripts use it to query scripts, read input and players, emit events, spawn and remove nodes, check overlaps and end the game.
+- **World**: a scene in play. Systems and scripts use it to query scripts, read input and players, emit events, spawn and remove nodes, query contacts and end the game.
 - **Events**: plain objects `{ type, ... }` emitted by systems, read by scripts that make effects (sparks, shake, HUD).
-- **Colliders**: the built-in `Collider` script marks a flat box or circle in a named group; `world.overlaps(a, b)` lists touching pairs.
+- **Colliders**: the built-in `Collider` script gives a node a Rapier shape (cuboid, ball, capsule, cylinder, cone, convex hull or trimesh) in a named group; `world.contacts(a, b)` lists touching pairs. Rapier only detects: there are no bodies and no stepping.
 - **Game shell**: `defineSceneGame` owns the canvas, renderer, resize, frame loop (with a capped `dt`), input routing and teardown.
 
 The only built-in script is `Collider`. Its name is reserved: a game script with that name throws. Meshes, lights and cameras are plain Three.js objects in the scene.
@@ -85,14 +85,18 @@ export const movePuck: System = (world, dt) => {
 };
 ```
 
-### React to an overlap
+### React to a contact
 
-Give each thing a child node carrying a `Collider` (a paddle's hitbox is a child of the paddle). Then, in a system:
+Add a `Collider` to the node (or a child node) of each thing. `createWorld` is async: it starts Rapier first. In a system:
 
 ```ts
 export const bounces: System = (world) => {
-  for (const { a, normal, depth } of world.overlaps("puck", "stick")) {
-    const puck = a.owner(Puck); // the nearest ancestor's Puck script
+  world.root.updateMatrixWorld(); // contacts read matrixWorld
+  for (const { a, normal, depth } of world.contacts("puck", "stick")) {
+    const puck = a.owner(Puck); // the Puck script on this node or the nearest ancestor
+    if (puck === undefined) {
+      continue;
+    }
     puck.node.position.x += normal.x * depth;
     puck.node.position.z += normal.z * depth;
     const along = puck.velocity.x * normal.x + puck.velocity.z * normal.z;
@@ -104,7 +108,7 @@ export const bounces: System = (world) => {
 };
 ```
 
-`normal` points from `b` to `a`; `depth` is how far to move `a` out. Colliders lie flat on x/z at the node's world position and scale. **They ignore rotation**: the editor's outline turns with the node, detection does not.
+`normal` is a unit vector from `b` to `a`; `depth` is how far to move `a` out (0 when just touching). A collider follows its node's world position, rotation and scale, and is rebuilt when its params change (a paddle that grows changes `hz`). Its wireframe is a runtime child, hidden in play.
 
 ### Emit and read events
 
@@ -143,7 +147,13 @@ world.remove(bonus.node); // destroy() on it and its children, then detached
 No canvas or WebGL is needed: build the world and step it.
 
 ```ts
-const world = createWorld({ scene, scripts: { Puck, Stick }, systems, players, random: () => 0.5 });
+const world = await createWorld({
+  scene,
+  scripts: { Puck, Stick },
+  systems,
+  players,
+  random: () => 0.5,
+});
 world.setInput("p1", { tilt: 1 });
 world.step(1 / 60);
 expect(world.first(Puck).node.position.x).toBeGreaterThan(0);
@@ -173,20 +183,13 @@ Pong lives in `packages/games/src/pong/`: `scene.json`, `scripts/`, `systems/`, 
 
 ```
 Pong                 Match        score, effects, serve and power-up timers
-├─ Left paddle       Paddle       side: left
-│  └─ Hitbox         Collider     group: paddle
-├─ Right paddle      Paddle       side: right
-│  └─ Hitbox         Collider     group: paddle
-├─ Ball              Ball
-│  └─ Hitbox         Collider     group: ball
-├─ Bonus ball        Ball         bonus: true (multiball; waits inactive)
-│  └─ Hitbox         Collider     group: ball
-├─ Power-up          PowerUp
-│  └─ Hitbox         Collider     circle, group: powerup
-├─ Left shield       Shield       side: left
-│  └─ Hitbox         Collider     group: shield
-├─ Right shield      Shield       side: right
-│  └─ Hitbox         Collider     group: shield
+├─ Left paddle       Paddle       side: left; Collider group: paddle
+├─ Right paddle      Paddle       side: right; Collider group: paddle
+├─ Ball              Ball         Collider group: ball
+├─ Bonus ball        Ball         bonus: true (multiball; waits inactive); Collider group: ball
+├─ Power-up          PowerUp      Collider ball, group: powerup
+├─ Left shield       Shield       side: left; Collider group: shield
+├─ Right shield      Shield       side: right; Collider group: shield
 ├─ Arena             Arena        floor, grids, lines, walls, goal lines
 ├─ Ambient light     AmbientLight
 ├─ Key light         DirectionalLight

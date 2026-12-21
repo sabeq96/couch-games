@@ -24,7 +24,9 @@ function make(spec: NodeSpec): Object3D {
   node.position.fromArray(spec.position ?? [0, 0, 0]);
   node.rotation.set(...(spec.rotation ?? [0, 0, 0]));
   node.scale.fromArray(spec.scale ?? [1, 1, 1]);
-  node.add(...(spec.children ?? []).map(make));
+  for (const child of spec.children ?? []) {
+    node.add(make(child));
+  }
   return node;
 }
 

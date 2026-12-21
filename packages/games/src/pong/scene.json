@@ -98,6 +98,15 @@
               "scripts": [
                 {
                   "type": "Paddle"
+                },
+                {
+                  "type": "Collider",
+                  "params": {
+                    "hx": 0.06,
+                    "hy": 0.05,
+                    "hz": 0.4,
+                    "group": "paddle"
+                  }
                 }
               ]
             },
@@ -124,56 +133,6 @@
               0,
               1,
               0
-            ],
-            "children": [
-              {
-                "uuid": "3969e64f-5688-4c0a-8f62-8c22e7acbf5b",
-                "type": "Object3D",
-                "name": "Hitbox",
-                "castShadow": false,
-                "receiveShadow": false,
-                "visible": true,
-                "frustumCulled": true,
-                "renderOrder": 0,
-                "static": false,
-                "matrixAutoUpdate": true,
-                "userData": {
-                  "scripts": [
-                    {
-                      "type": "Collider",
-                      "params": {
-                        "width": 0.12,
-                        "depth": 0.8,
-                        "group": "paddle"
-                      }
-                    }
-                  ]
-                },
-                "layers": 1,
-                "matrix": [
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1
-                ],
-                "up": [
-                  0,
-                  1,
-                  0
-                ]
-              }
             ]
           },
           {
@@ -193,6 +152,15 @@
                   "type": "Paddle",
                   "params": {
                     "side": "right"
+                  }
+                },
+                {
+                  "type": "Collider",
+                  "params": {
+                    "hx": 0.06,
+                    "hy": 0.05,
+                    "hz": 0.4,
+                    "group": "paddle"
                   }
                 }
               ]
@@ -220,56 +188,6 @@
               0,
               1,
               0
-            ],
-            "children": [
-              {
-                "uuid": "b4319810-61e6-43fb-9b48-b0e5ea065e6b",
-                "type": "Object3D",
-                "name": "Hitbox",
-                "castShadow": false,
-                "receiveShadow": false,
-                "visible": true,
-                "frustumCulled": true,
-                "renderOrder": 0,
-                "static": false,
-                "matrixAutoUpdate": true,
-                "userData": {
-                  "scripts": [
-                    {
-                      "type": "Collider",
-                      "params": {
-                        "width": 0.12,
-                        "depth": 0.8,
-                        "group": "paddle"
-                      }
-                    }
-                  ]
-                },
-                "layers": 1,
-                "matrix": [
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1
-                ],
-                "up": [
-                  0,
-                  1,
-                  0
-                ]
-              }
             ]
           },
           {
@@ -287,101 +205,14 @@
               "scripts": [
                 {
                   "type": "Ball"
-                }
-              ]
-            },
-            "layers": 1,
-            "matrix": [
-              1,
-              0,
-              0,
-              0,
-              0,
-              1,
-              0,
-              0,
-              0,
-              0,
-              1,
-              0,
-              0,
-              0,
-              0,
-              1
-            ],
-            "up": [
-              0,
-              1,
-              0
-            ],
-            "children": [
-              {
-                "uuid": "ab8e6cb2-84ef-4a34-87f6-9085583d921d",
-                "type": "Object3D",
-                "name": "Hitbox",
-                "castShadow": false,
-                "receiveShadow": false,
-                "visible": true,
-                "frustumCulled": true,
-                "renderOrder": 0,
-                "static": false,
-                "matrixAutoUpdate": true,
-                "userData": {
-                  "scripts": [
-                    {
-                      "type": "Collider",
-                      "params": {
-                        "width": 0.12,
-                        "depth": 0.12,
-                        "group": "ball"
-                      }
-                    }
-                  ]
                 },
-                "layers": 1,
-                "matrix": [
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1
-                ],
-                "up": [
-                  0,
-                  1,
-                  0
-                ]
-              }
-            ]
-          },
-          {
-            "uuid": "587ed505-20ec-4238-9c95-38d35b7c44c5",
-            "type": "Object3D",
-            "name": "Bonus ball",
-            "castShadow": false,
-            "receiveShadow": false,
-            "visible": true,
-            "frustumCulled": true,
-            "renderOrder": 0,
-            "static": false,
-            "matrixAutoUpdate": true,
-            "userData": {
-              "scripts": [
                 {
-                  "type": "Ball",
+                  "type": "Collider",
                   "params": {
-                    "bonus": true
+                    "hx": 0.06,
+                    "hy": 0.05,
+                    "hz": 0.06,
+                    "group": "ball"
                   }
                 }
               ]
@@ -409,62 +240,12 @@
               0,
               1,
               0
-            ],
-            "children": [
-              {
-                "uuid": "84ae2033-0290-434f-8f98-4a5b419d93b5",
-                "type": "Object3D",
-                "name": "Hitbox",
-                "castShadow": false,
-                "receiveShadow": false,
-                "visible": true,
-                "frustumCulled": true,
-                "renderOrder": 0,
-                "static": false,
-                "matrixAutoUpdate": true,
-                "userData": {
-                  "scripts": [
-                    {
-                      "type": "Collider",
-                      "params": {
-                        "width": 0.12,
-                        "depth": 0.12,
-                        "group": "ball"
-                      }
-                    }
-                  ]
-                },
-                "layers": 1,
-                "matrix": [
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1
-                ],
-                "up": [
-                  0,
-                  1,
-                  0
-                ]
-              }
             ]
           },
           {
-            "uuid": "cc766e7a-604d-4902-a22a-6d69a0f25b3b",
+            "uuid": "587ed505-20ec-4238-9c95-38d35b7c44c5",
             "type": "Object3D",
-            "name": "Power-up",
+            "name": "Bonus ball",
             "castShadow": false,
             "receiveShadow": false,
             "visible": true,
@@ -475,7 +256,19 @@
             "userData": {
               "scripts": [
                 {
-                  "type": "PowerUp"
+                  "type": "Ball",
+                  "params": {
+                    "bonus": true
+                  }
+                },
+                {
+                  "type": "Collider",
+                  "params": {
+                    "hx": 0.06,
+                    "hy": 0.05,
+                    "hz": 0.06,
+                    "group": "ball"
+                  }
                 }
               ]
             },
@@ -502,56 +295,57 @@
               0,
               1,
               0
-            ],
-            "children": [
-              {
-                "uuid": "1be0d68b-df8b-42f8-8806-10170b6247ea",
-                "type": "Object3D",
-                "name": "Hitbox",
-                "castShadow": false,
-                "receiveShadow": false,
-                "visible": true,
-                "frustumCulled": true,
-                "renderOrder": 0,
-                "static": false,
-                "matrixAutoUpdate": true,
-                "userData": {
-                  "scripts": [
-                    {
-                      "type": "Collider",
-                      "params": {
-                        "shape": "circle",
-                        "radius": 0.28,
-                        "group": "powerup"
-                      }
-                    }
-                  ]
+            ]
+          },
+          {
+            "uuid": "cc766e7a-604d-4902-a22a-6d69a0f25b3b",
+            "type": "Object3D",
+            "name": "Power-up",
+            "castShadow": false,
+            "receiveShadow": false,
+            "visible": true,
+            "frustumCulled": true,
+            "renderOrder": 0,
+            "static": false,
+            "matrixAutoUpdate": true,
+            "userData": {
+              "scripts": [
+                {
+                  "type": "PowerUp"
                 },
-                "layers": 1,
-                "matrix": [
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1
-                ],
-                "up": [
-                  0,
-                  1,
-                  0
-                ]
-              }
+                {
+                  "type": "Collider",
+                  "params": {
+                    "shape": "ball",
+                    "radius": 0.28,
+                    "group": "powerup"
+                  }
+                }
+              ]
+            },
+            "layers": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "up": [
+              0,
+              1,
+              0
             ]
           },
           {
@@ -569,6 +363,15 @@
               "scripts": [
                 {
                   "type": "Shield"
+                },
+                {
+                  "type": "Collider",
+                  "params": {
+                    "hx": 0.03,
+                    "hy": 0.05,
+                    "hz": 0.5625,
+                    "group": "shield"
+                  }
                 }
               ]
             },
@@ -595,56 +398,6 @@
               0,
               1,
               0
-            ],
-            "children": [
-              {
-                "uuid": "68c7d05e-da88-4f0d-b4cd-b8898ba47bc1",
-                "type": "Object3D",
-                "name": "Hitbox",
-                "castShadow": false,
-                "receiveShadow": false,
-                "visible": true,
-                "frustumCulled": true,
-                "renderOrder": 0,
-                "static": false,
-                "matrixAutoUpdate": true,
-                "userData": {
-                  "scripts": [
-                    {
-                      "type": "Collider",
-                      "params": {
-                        "width": 0.06,
-                        "depth": 1.125,
-                        "group": "shield"
-                      }
-                    }
-                  ]
-                },
-                "layers": 1,
-                "matrix": [
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1
-                ],
-                "up": [
-                  0,
-                  1,
-                  0
-                ]
-              }
             ]
           },
           {
@@ -664,6 +417,15 @@
                   "type": "Shield",
                   "params": {
                     "side": "right"
+                  }
+                },
+                {
+                  "type": "Collider",
+                  "params": {
+                    "hx": 0.03,
+                    "hy": 0.05,
+                    "hz": 0.5625,
+                    "group": "shield"
                   }
                 }
               ]
@@ -691,56 +453,6 @@
               0,
               1,
               0
-            ],
-            "children": [
-              {
-                "uuid": "5437beb8-5059-46f3-9a91-c8e67ee591aa",
-                "type": "Object3D",
-                "name": "Hitbox",
-                "castShadow": false,
-                "receiveShadow": false,
-                "visible": true,
-                "frustumCulled": true,
-                "renderOrder": 0,
-                "static": false,
-                "matrixAutoUpdate": true,
-                "userData": {
-                  "scripts": [
-                    {
-                      "type": "Collider",
-                      "params": {
-                        "width": 0.06,
-                        "depth": 1.125,
-                        "group": "shield"
-                      }
-                    }
-                  ]
-                },
-                "layers": 1,
-                "matrix": [
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1,
-                  0,
-                  0,
-                  0,
-                  0,
-                  1
-                ],
-                "up": [
-                  0,
-                  1,
-                  0
-                ]
-              }
             ]
           },
           {

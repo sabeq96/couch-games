@@ -3,8 +3,8 @@ import type { GameResult, Player } from "./contract.ts";
 import type { ParamValue, ScriptRegistry } from "./script.ts";
 import { buildScene, createScripts, markRuntime } from "./build.ts";
 import { withBuiltins } from "./builtins.ts";
-import { Collider, overlap } from "./collider.ts";
-import type { Overlap } from "./collider.ts";
+import { Collider, initPhysics } from "./collider.ts";
+import type { Contact } from "./collider.ts";
 import { checkScripts } from "./scene.ts";
 import { Script, scriptsOn } from "./script.ts";
 
@@ -61,7 +61,6 @@ export class World {
     this.#end = opts.end;
     this.root = buildScene(opts.scene, opts.scripts);
     this.root.traverse((node) => this.#known.add(node));
-    hideEditorOnly(this.root);
     this.#start(this.root);
   }
 
@@ -143,7 +142,6 @@ export class World {
     for (const s of made) {
       s.build();
     }
-    hideEditorOnly(node);
     this.#start(node);
     return made[0];
   }
@@ -179,18 +177,19 @@ export class World {
 
   /**
    * Every touching pair of colliders with `a` in `groupA` and `b` in `groupB`, in tree order.
-   * Within one group each pair appears once and a collider never pairs with itself.
+   * `normal` is a unit vector from `b` to `a`. Within one group each pair appears once and a
+   * collider never pairs with itself. Call `root.updateMatrixWorld()` first: positions come from `matrixWorld`.
    */
-  overlaps(groupA: string, groupB: string): Array<Overlap> {
+  contacts(groupA: string, groupB: string): Array<Contact> {
     const colliders = this.all(Collider);
-    const out: Array<Overlap> = [];
+    const out: Array<Contact> = [];
     colliders.forEach((a, i) => {
       if (a.params.group !== groupA) {
         return;
       }
       const others = groupA === groupB ? colliders.slice(i + 1) : colliders;
       for (const b of others) {
-        const hit = b.params.group === groupB ? overlap(a, b) : undefined;
+        const hit = b.params.group === groupB ? a.contact(b) : undefined;
         if (hit !== undefined) {
           out.push(hit);
         }
@@ -238,16 +237,8 @@ export class World {
   }
 }
 
-/** Play never shows what is flagged `userData.editorOnly` (e.g. collider outlines). */
-function hideEditorOnly(node: Object3D) {
-  node.traverse((n) => {
-    if (n.userData.editorOnly === true) {
-      n.visible = false;
-    }
-  });
-}
-
-/** Builds the scene and starts play: every script's `build()`, then every `ready()`, in tree order. */
-export function createWorld(opts: WorldOptions): World {
+/** Starts Rapier, then builds the scene and starts play: every script's `build()`, then every `ready()`, in tree order. */
+export async function createWorld(opts: WorldOptions): Promise<World> {
+  await initPhysics();
   return new World(opts);
 }

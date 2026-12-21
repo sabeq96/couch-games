@@ -28,7 +28,8 @@ export const powerups: System = (world, dt) => {
   p.age += dt;
   const ball = mainBall(world);
   const side = ball.hitter;
-  if (side && world.overlaps("ball", "powerup").some(({ a }) => a.owner(Ball) === ball)) {
+  world.root.updateMatrixWorld();
+  if (side && world.contacts("ball", "powerup").some(({ a }) => a.owner(Ball) === ball)) {
     const pickup: MatchEvent = { type: "pickup", side, kind: p.kind };
     world.emit(pickup);
     apply(world, match, side, p.kind);

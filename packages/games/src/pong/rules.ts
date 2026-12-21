@@ -76,6 +76,20 @@ export function tiltToPaddleY(tilt: number): number {
   return min + ((t + 1) / 2) * (max - min);
 }
 
+// A paddle's height with its own big and the opponent's small effect.
+export function paddleHeight(effects: Record<Side, Effects>, side: Side): number {
+  const big = effects[side].big !== undefined ? POWERUP.bigFactor : 1;
+  const small = effects[other(side)].small !== undefined ? POWERUP.smallFactor : 1;
+  return PADDLE.height * big * small;
+}
+
+// World units per field unit; the field's centre is the world origin, field y runs along world z.
+export const S = 0.01;
+export const toWorldX = (x: number) => (x - FIELD.width / 2) * S;
+export const toWorldZ = (y: number) => (y - FIELD.height / 2) * S;
+export const fromWorldX = (x: number) => x / S + FIELD.width / 2;
+export const fromWorldZ = (z: number) => z / S + FIELD.height / 2;
+
 export class PongMatch {
   score: Record<Side, number> = { left: 0, right: 0 };
   ball: Ball = centreBall();

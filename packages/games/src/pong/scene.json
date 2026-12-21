@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "name": "Pong",
+      "script": "Match",
+      "children": [
+        {
+          "name": "Left paddle",
+          "script": "Paddle",
+          "position": [-3.7, 0, 0],
+          "children": [
+            {
+              "name": "Hitbox",
+              "script": "Collider",
+              "params": {
+                "width": 0.12,
+                "depth": 0.8,
+                "group": "paddle"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Right paddle",
+          "script": "Paddle",
+          "params": {
+            "side": "right"
+          },
+          "position": [3.7, 0, 0],
+          "children": [
+            {
+              "name": "Hitbox",
+              "script": "Collider",
+              "params": {
+                "width": 0.12,
+                "depth": 0.8,
+                "group": "paddle"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ball",
+          "script": "Ball",
+          "children": [
+            {
+              "name": "Hitbox",
+              "script": "Collider",
+              "params": {
+                "width": 0.12,
+                "depth": 0.12,
+                "group": "ball"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bonus ball",
+          "script": "Ball",
+          "params": {
+            "bonus": true
+          },
+          "children": [
+            {
+              "name": "Hitbox",
+              "script": "Collider",
+              "params": {
+                "width": 0.12,
+                "depth": 0.12,
+                "group": "ball"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Power-up",
+          "script": "PowerUp",
+          "children": [
+            {
+              "name": "Hitbox",
+              "script": "Collider",
+              "params": {
+                "shape": "circle",
+                "radius": 0.28,
+                "group": "powerup"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Left shield",
+          "script": "Shield",
+          "position": [-3.94, 0, 0],
+          "children": [
+            {
+              "name": "Hitbox",
+              "script": "Collider",
+              "params": {
+                "width": 0.06,
+                "depth": 1.125,
+                "group": "shield"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Right shield",
+          "script": "Shield",
+          "params": {
+            "side": "right"
+          },
+          "position": [3.94, 0, 0],
+          "children": [
+            {
+              "name": "Hitbox",
+              "script": "Collider",
+              "params": {
+                "width": 0.06,
+                "depth": 1.125,
+                "group": "shield"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -133,6 +133,7 @@ function start(
     scripts: opts.scripts,
     systems: opts.systems,
     players: ctx.players,
+    layout: opts.controller,
     container,
     maxStep: opts.maxStep,
     end: (result) => ctx.end(result),

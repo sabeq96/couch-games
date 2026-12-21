@@ -1,10 +1,12 @@
 import { Object3D } from "three";
-import type { GameResult, Player } from "./contract.ts";
+import type { ControllerLayout, GameResult, Player } from "./contract.ts";
 import type { ParamValue, ScriptRegistry } from "./script.ts";
 import { buildScene, createScripts, markRuntime } from "./build.ts";
 import { withBuiltins } from "./builtins.ts";
 import { Collider, initPhysics } from "./collider.ts";
 import type { Contact } from "./collider.ts";
+import { InputState, LAYOUTS } from "./input.ts";
+import type { Input } from "./input.ts";
 import { checkScripts } from "./scene.ts";
 import { Script, scriptsOn } from "./script.ts";
 
@@ -21,6 +23,8 @@ export interface WorldOptions {
   scripts: ScriptRegistry;
   systems: Array<System>;
   players: Array<Player>;
+  /** How device messages turn into `Input`. */
+  layout: ControllerLayout;
   container?: HTMLElement;
   random?: () => number;
   /** Longest system substep; a frame's `dt` is split into equal substeps no longer than this. */
@@ -40,7 +44,8 @@ export class World {
   readonly #random: () => number;
   readonly #maxStep: number | undefined;
   readonly #end: ((result: GameResult) => void) | undefined;
-  readonly #inputs = new Map<string, unknown>();
+  readonly #layout: ControllerLayout;
+  readonly #inputs = new Map<string, InputState>();
   /** Every object in the tree that is not runtime-flagged yet; new ones get flagged. */
   readonly #known = new WeakSet<Object3D>();
   #ended = false;
@@ -54,6 +59,7 @@ export class World {
   constructor(opts: WorldOptions) {
     this.players = opts.players;
     this.container = opts.container;
+    this.#layout = opts.layout;
     this.#registry = withBuiltins(opts.scripts);
     this.#systems = opts.systems;
     this.#random = opts.random ?? Math.random;
@@ -88,15 +94,14 @@ export class World {
     return script;
   }
 
-  /** The player's latest input, as the controller sent it. */
-  input<T>(playerId: string): T | undefined {
-    // Input is whatever the game's controller sends; the game names its shape.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    return this.#inputs.get(playerId) as T | undefined;
+  /** The player's input; a player who sent nothing reads as `0`/`false`. */
+  input(playerId: string): Input {
+    return this.#state(playerId);
   }
 
+  /** Feeds a device message through the layout. `pressed` lasts until the end of the next `step`. */
   setInput(playerId: string, data: unknown): void {
-    this.#inputs.set(playerId, data);
+    LAYOUTS[this.#layout].feed(this.#state(playerId), data);
   }
 
   /** A system's event reaches this frame's scripts; a script's event reaches the next frame. */
@@ -173,6 +178,9 @@ export class World {
       }
     }
     this.#visible = [];
+    for (const state of this.#inputs.values()) {
+      state.endFrame();
+    }
   }
 
   /**
@@ -218,6 +226,15 @@ export class World {
       script.ready();
     }
     markRuntime(top, this.#known);
+  }
+
+  #state(playerId: string): InputState {
+    let state = this.#inputs.get(playerId);
+    if (state === undefined) {
+      state = new InputState();
+      this.#inputs.set(playerId, state);
+    }
+    return state;
   }
 
   #destroyAll(node: Object3D) {

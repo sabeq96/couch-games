@@ -33,6 +33,7 @@ async function world(nodes: Array<NodeSpec>) {
     scripts: { Ball },
     systems: [],
     players: [],
+    layout: "tilt",
   });
   w.root.updateMatrixWorld(true);
   return w;

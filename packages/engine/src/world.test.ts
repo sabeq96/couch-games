@@ -37,8 +37,11 @@ const nodes = [
 ];
 const scene = sceneOf(nodes);
 
-async function world(systems: Array<System> = [], options: { maxStep?: number } = {}) {
-  return createWorld({ scene, scripts, systems, players: [], ...options });
+async function world(
+  systems: Array<System> = [],
+  options: { maxStep?: number; layout?: "tilt" | "dpad" } = {},
+) {
+  return createWorld({ scene, scripts, systems, players: [], layout: "tilt", ...options });
 }
 
 beforeEach(() => {
@@ -106,6 +109,7 @@ describe("events", () => {
       scripts: { Watcher },
       systems: [emitter],
       players: [],
+      layout: "tilt",
     });
     frame = 1;
     w.step(0.016);
@@ -133,6 +137,7 @@ describe("events", () => {
       scripts: { Emitter },
       systems: [watcher],
       players: [],
+      layout: "tilt",
     });
     for (frame = 1; frame <= 3; frame++) {
       w.step(0.016);
@@ -165,14 +170,31 @@ describe("input", () => {
   it("returns the latest input per player", async () => {
     const w = await world();
     w.setInput("p1", { tilt: 0.5 });
-    expect(w.input("p1")).toEqual({ tilt: 0.5 });
-    expect(w.input("p2")).toBeUndefined();
+    expect(w.input("p1").axis("tilt")).toBe(0.5);
+    expect(w.input("p2").axis("tilt")).toBe(0);
+  });
+  it("keeps pressed for one frame, seen by systems and scripts, then clears it", async () => {
+    const seen: Array<boolean> = [];
+    const w = await world([(world) => seen.push(world.input("p1").pressed("a"))], {
+      layout: "dpad",
+    });
+    w.setInput("p1", { button: "a" });
+    w.step(0.1);
+    w.step(0.1);
+    expect(seen).toEqual([true, false]);
   });
 });
 
 describe("random", () => {
   it("uses the random option", async () => {
-    const w = await createWorld({ scene, scripts, systems: [], players: [], random: () => 0.25 });
+    const w = await createWorld({
+      scene,
+      scripts,
+      systems: [],
+      players: [],
+      layout: "tilt",
+      random: () => 0.25,
+    });
     expect(w.random()).toBe(0.25);
   });
 
@@ -186,7 +208,7 @@ describe("random", () => {
 describe("end", () => {
   it("forwards only the first result", async () => {
     const end = vi.fn();
-    const w = await createWorld({ scene, scripts, systems: [], players: [], end });
+    const w = await createWorld({ scene, scripts, systems: [], players: [], layout: "tilt", end });
     const first = { scores: [{ playerId: "p1", score: 3 }] };
     w.end(first);
     w.end({ scores: [{ playerId: "p2", score: 1 }] });
@@ -241,6 +263,7 @@ describe("spawn and remove", () => {
       scripts: { Adds },
       systems: [],
       players: [],
+      layout: "tilt",
     });
     const [n] = w.root.children;
     expect(n.userData.runtime).toBeUndefined();
@@ -270,7 +293,7 @@ describe("dispose", () => {
 
 it("keeps the players and has no container unless given one", async () => {
   const players = [{ id: "p1", name: "One", index: 0, color: "#f00" }];
-  const w = await createWorld({ scene, scripts, systems: [], players });
+  const w = await createWorld({ scene, scripts, systems: [], players, layout: "tilt" });
   expect(w.container).toBeUndefined();
   expect(w.players).toBe(players);
   expect(w.root).toBeInstanceOf(Object3D);
@@ -289,6 +312,7 @@ describe("review fixes", () => {
       scripts: { Probe, Remover },
       systems: [],
       players: [],
+      layout: "tilt",
     });
     log = [];
     w.step(0.016);

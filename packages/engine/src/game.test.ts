@@ -200,7 +200,7 @@ describe("create and play", () => {
     const game = sceneGameWith(options({ render: rec.render }), () => fakeRenderer().asWebGL);
     const instance = await begin(game.create(fakeContext().ctx));
     instance.input("p1", { tilt: 0.5 });
-    expect(rec.world().input("p1")).toEqual({ tilt: 0.5 });
+    expect(rec.world().input("p1").axis("tilt")).toBe(0.5);
   });
 
   it("fills the container with the renderer's canvas", async () => {

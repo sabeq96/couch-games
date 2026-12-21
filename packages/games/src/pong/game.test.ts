@@ -45,6 +45,7 @@ async function pong(random: () => number = () => 0.5, end?: (result: GameResult)
     scripts: registry,
     systems,
     players: [p1, p2],
+    layout: "tilt",
     random,
     maxStep: 1 / 120,
     end,

@@ -7,7 +7,6 @@ import type { Session } from "../session.ts";
 
 const props = defineProps<{ session: Session; code: string }>();
 
-const dev = import.meta.env.DEV;
 const focused = computed(() => games[props.session.state.focus]);
 </script>
 
@@ -39,7 +38,6 @@ const focused = computed(() => games[props.session.state.focus]);
           </div>
         </button>
       </div>
-      <a v-if="dev" href="?kart-preview" class="link text-xl opacity-70">Kart free view (dev)</a>
     </section>
     <aside class="flex min-h-0 w-96 flex-col rounded-box bg-base-100 p-6">
       <JoinInfo

@@ -33,6 +33,5 @@ More tracks, setting selection, weather or slope physics, sound.
 ## Added during the build (user's request)
 
 - **Catch-up speed:** the leader keeps today's top speed; each place further back gets 4 % more on the road (my number), so 4th gets 12 %. Grass and the speed item keep their own limits.
-- **Free view:** a development-only page (`?kart-preview`) flies a camera around the track without players.
 - **Surfaces:** road, ground, ramp and cliffs are drawn by shaders patched into three's standard material (`surface.ts`), so lights, shadows and fog keep working. No image files.
 - **One spectacular jump** replaces the two small ones: a 3.5 m curved ramp and a 24 m gorge on the back straight. Clearing it still needs about 70 % of top speed; at top speed the flight is about 2 s and 48 m.

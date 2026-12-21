@@ -8,7 +8,7 @@ See `GLOSSARY.md`, `ARCHITECTURE.md`, `FEATURES.md`.
 
 ```bash
 npm install
-npm run dev          # launcher at https://localhost:5173/couch-games/ (kart track free view: ?kart-preview)
+npm run dev          # launcher at https://localhost:5173/couch-games/
 npx vp run -r build  # build everything
 npx vp check         # format, lint, types
 npx vp run -r test   # unit tests

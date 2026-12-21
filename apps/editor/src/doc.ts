@@ -54,15 +54,20 @@ function isObject3D(value: unknown): value is Object3D {
   return typeof value === "object" && value !== null && "isObject3D" in value;
 }
 
+/** An error's message, or its text when it is not an `Error`. */
+export function messageOf(error: unknown): string {
+  return typeof error === "object" && error !== null && "message" in error
+    ? String(error.message)
+    : String(error);
+}
+
 /** Why a document can't be shown (the red banner's text), or `null` when it can. */
 export function loadError(doc: SceneJson, scripts: ScriptRegistry): string | null {
   try {
     checkScripts(readScene(doc), withBuiltins(scripts));
     return null;
   } catch (error) {
-    return typeof error === "object" && error !== null && "message" in error
-      ? String(error.message)
-      : String(error);
+    return messageOf(error);
   }
 }
 

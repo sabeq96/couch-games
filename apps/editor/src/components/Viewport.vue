@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import { initPhysics } from "@couch/engine";
 import type { SceneJson, ScriptRegistry } from "@couch/engine";
-import { loadError } from "../doc.ts";
+import { loadError, messageOf } from "../doc.ts";
 import type { NodePath } from "../doc.ts";
 import { Viewport } from "../viewport.ts";
 import type { Transform, TransformMode } from "../viewport.ts";
@@ -30,8 +30,13 @@ function rebuild() {
     error.value = message;
     return;
   }
-  view?.show(props.doc, props.scripts, props.selected);
-  error.value = null;
+  try {
+    view?.show(props.doc, props.scripts, props.selected);
+    error.value = null;
+  } catch (error_) {
+    // A script's build() threw.
+    error.value = messageOf(error_);
+  }
 }
 
 onMounted(async () => {

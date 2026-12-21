@@ -10,7 +10,8 @@ export interface BuiltScene {
   scripts: Array<Script>;
 }
 
-function buildNode(
+/** Makes one node (and its children) under `parent`, running `build()`; pushes the scripts to `out`. `registry` already includes the built-ins. */
+export function buildNode(
   spec: SceneNode,
   parent: Object3D,
   registry: ScriptRegistry,

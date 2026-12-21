@@ -3,3 +3,4 @@ export * from "./script.ts";
 export * from "./scene.ts";
 export * from "./build.ts";
 export * from "./builtins.ts";
+export * from "./world.ts";

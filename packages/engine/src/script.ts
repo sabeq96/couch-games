@@ -1,13 +1,9 @@
 import type { Object3D } from "three";
+import type { World } from "./world.ts";
 
 export type ParamValue = number | string | boolean;
 /** A param's default. Its type sets the param's type; a string starting `#` is a colour. */
 export type ParamDefault = ParamValue | { choice: ReadonlyArray<string>; value: string };
-
-/** Stand-in for the play-mode world; the world module replaces it. */
-export interface World {
-  readonly root: Object3D;
-}
 
 /** Behaviour attached to one node. Every lifecycle method is a no-op unless overridden. */
 export abstract class Script<P = Record<string, ParamValue>> {

@@ -9,7 +9,7 @@
 - **Keyboard control.** As a developer I want arrows / Enter / Esc to mirror D-pad / A / B so that I can test without a phone.
 - **Start game.** As the leader I want to press A on a highlighted game once enough players have joined so that it begins on every playing phone.
 - **See who plays.** As a player I want players beyond the highlighted game's `maxPlayers` greyed out on Home so that I know who will sit out.
-- **Tilt to move paddle.** As a player I want to tilt my phone left/right so that my Pong paddle moves.
+- **Tilt to move paddle.** As a player I want to tilt my phone left/right so that my Pong paddle moves left/right in my view.
 - **Quit game.** As the leader I want a Quit button with confirmation during any game so that I can stop a game and return to Home.
 - **Summary.** As a player I want a summary with the winner and scores, and Play again (A) / Back to games (B), so that we can continue or pick another game.
 - **Rejoin by name.** As a player who dropped during a game I want to rejoin with the same name so that I get my slot (and paddle) back.
@@ -21,8 +21,10 @@
 - **Motion permission.** As an iPhone player I want to be asked for motion access when a tilt game starts, and see a toast if I deny it, so that I know why tilt isn't working.
 - **Leaving frees the slot.** As a player who leaves between games I want my slot freed (and leadership passed on if I was the leader) so that others can join or play.
 - **Player colours.** As a player I want my own colour in the lobby and in every game so that I can spot myself at a glance; I keep it all evening and get it back if I rejoin.
-- **Pong power-ups.** As a player I want power-ups (speed, big paddle, small paddle for my opponent, multiball, shield) to appear on the court and go to whoever hit the ball last, with clear on-screen indicators, so that rallies swing and stay exciting.
-- **Pong neon look.** As a player I want a 3D neon arena seen from above the near side, with bloom-lit glowing paddles in my colour, a ball and trail in the last hitter's colour, sparks on hits, walls that flash on bounces, a flash and camera shake in the scorer's colour and both names beside the score, so that the game is fun to watch.
+- **Pong split view.** As a player I want my own half of the screen, looking from behind my paddle, so that steering is obvious.
+- **Pong spin.** As a player I want a paddle that is moving when it hits to curve the ball that way, so that I can fool my opponent.
+- **Pong smash.** As a player I want to tap Smash just before the ball arrives to send it back faster (silver), and even faster if I time it perfectly (gold), with a pause before I can tap again, so that timing pays off.
+- **Pong neon look.** As a player I want a 3D neon arena with glowing paddles in my colour, a ball and trail in the last hitter's colour, sparks on hits, walls that flash on bounces, a flash and camera shake in the scorer's colour and both names beside the score, so that the game is fun to watch.
 - **Version tag.** As a player or host I want a small version number in the bottom-right corner of the launcher and the gamepad so that I can check every screen runs the latest deploy and nothing is cached.
 - **Kart race.** As a player I want a 2–4 player kart race on one track in split screen (side by side for 2, quarters for 3–4, with an overview of the track in the spare quarter for 3), with a 3-2-1-GO countdown, 3 laps, my name, place, lap and held item in my view with a border in my colour, and banners for laps, falls, wrong way and my finish, so that I always know how I'm doing; when everyone has finished, or 30 s after the first finisher, the finishing order is the result.
 - **Kart controller.** As a player I want to steer my kart by tilting my phone like a steering wheel (it turns the kart relative to itself, gentler at top speed), hold big Gas and Brake buttons (Brake at a stop reverses) and press Item, so that I can drive without looking at my phone.

@@ -23,9 +23,13 @@ export interface Kart {
   boost: number;
   /** Seconds of shield left. */
   shield: number;
+  /** Places behind the leader; each one raises top speed on the road (kept by Race). */
+  behind: number;
   item: ItemKind | null;
   /** Seconds left airborne after a ramp; no steering or speed change while > 0. */
   air: number;
+  /** Seconds left of being thrown by a bomb; controls ignored while > 0. Still on the ground for the rules. */
+  hop: number;
   /** Seconds left of a fall into a hole; > 0 while falling. */
   fall: number;
   /** Track position after the last race step (kept by Race). */
@@ -39,6 +43,8 @@ export interface Kart {
 export const KART = {
   radius: 1,
   maxSpeed: 24,
+  /** Extra top speed per place behind the leader, as a fraction of maxSpeed. */
+  catchUp: 0.04,
   accel: 18,
   brake: 30,
   reverseMax: 6,
@@ -53,7 +59,10 @@ export const KART = {
 };
 
 /** Flight seconds per m/s at launch, fall duration, respawn distance after a hole (m). */
-export const JUMP = { airPerSpeed: 0.039, fallTime: 1, respawnAhead: 4 };
+export const JUMP = { airPerSpeed: 0.083, fallTime: 1, respawnAhead: 4 };
+
+/** A bomb hit: push (m/s, travels push / pushDecay metres), speed kept, seconds and height of the hop. */
+export const BLAST = { push: 30, keep: 0.25, hopTime: 0.7, hopHeight: 2.2 };
 
 /**
  * On the road: neither airborne nor falling. Ramps, holes, traps and kart bumps act only on
@@ -75,8 +84,10 @@ export function newKart(id: string, pos: Vec2, heading: number): Kart {
     spin: 0,
     boost: 0,
     shield: 0,
+    behind: 0,
     item: null,
     air: 0,
+    hop: 0,
     fall: 0,
     along: 0,
     lateral: 0,
@@ -96,6 +107,9 @@ function nextSpeed(k: Kart, dt: number): number {
   if (k.spin > 0) {
     return toward(k.speed, 0, KART.spinDrag * dt);
   }
+  if (k.hop > 0) {
+    return k.speed;
+  }
   if (gas) {
     if (k.speed < 0) {
       return toward(k.speed, 0, KART.brake * dt);
@@ -114,12 +128,13 @@ export function driveKart(k: Kart, dt: number, offRoad: boolean): void {
     // Airborne: the kart keeps its speed and heading.
     k.air = Math.max(0, k.air - dt);
   } else {
-    const cap = k.boost > 0 ? KART.boostMax : offRoad ? KART.offRoadMax : KART.maxSpeed;
+    const top = KART.maxSpeed * (1 + KART.catchUp * k.behind);
+    const cap = k.boost > 0 ? KART.boostMax : offRoad ? KART.offRoadMax : top;
     const speed = nextSpeed(k, dt);
     // Above the cap the kart slows toward it at least at brake rate.
     k.speed = speed > cap ? Math.max(cap, Math.min(speed, k.speed - KART.brake * dt)) : speed;
 
-    if (k.spin <= 0) {
+    if (k.spin <= 0 && k.hop <= 0) {
       const tilt = Math.abs(k.controls.tilt) < KART.deadZone ? 0 : k.controls.tilt;
       const s = Math.abs(k.speed);
       const rate = KART.turnLow + (KART.turnHigh - KART.turnLow) * Math.min(1, s / KART.maxSpeed);
@@ -134,6 +149,7 @@ export function driveKart(k: Kart, dt: number, offRoad: boolean): void {
   k.push.y *= decay;
 
   k.spin = Math.max(0, k.spin - dt);
+  k.hop = Math.max(0, k.hop - dt);
   k.boost = Math.max(0, k.boost - dt);
   k.shield = Math.max(0, k.shield - dt);
 }

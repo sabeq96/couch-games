@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { RACE, Race } from "./race.ts";
 import type { ItemKind, Kart } from "./kart.ts";
-import { JUMP, KART } from "./kart.ts";
+import { BLAST, JUMP, KART } from "./kart.ts";
 import { ITEM } from "./items.ts";
 import {
   CHECKPOINTS,
@@ -37,14 +37,40 @@ function teleport(race: Race, k: Kart, along: number): void {
   race.update(0.01);
 }
 
-/** Teleports into each checkpoint in order (30 % in, clear of the jump holes), starting after the start line. */
+/** Teleports into each checkpoint in order (half way in, clear of the jump hole), starting after the start line. */
 function visit(race: Race, k: Kart, checkpoints: Array<number>): void {
   for (const c of checkpoints) {
-    teleport(race, k, (c + 0.3) * SEG);
+    teleport(race, k, (c + 0.5) * SEG);
   }
 }
 
 const LAP = [1, 2, 3, 4, 5, 6, 7, 0];
+
+describe("Race catch-up", () => {
+  it("raises top speed by 4 % per place back, and only on the road", () => {
+    const race = started(["a", "b", "c", "d"]);
+    const speeds = ["a", "b", "c", "d"].map((id, i) => {
+      place(kart(race, id), 40 - i * 8, 40);
+      race.input(id, { button: "gas", down: true });
+      return id;
+    });
+    race.update(0.01);
+    expect(race.standings()).toEqual(speeds);
+    for (const k of race.karts) {
+      k.speed = 30;
+    }
+    race.update(0.6);
+    race.karts.forEach((k, i) => {
+      expect(k.speed).toBeCloseTo(KART.maxSpeed * (1 + 0.04 * i));
+    });
+    const last = kart(race, "d");
+    last.pos = offset(20, TRACK.width / 2 + 1.5).pos;
+    last.speed = KART.offRoadMax;
+    race.update(0.1);
+    expect(last.behind).toBe(3);
+    expect(last.speed).toBeCloseTo(KART.offRoadMax);
+  });
+});
 
 describe("Race countdown", () => {
   it("holds karts until GO, emits go once, then they move", () => {
@@ -272,6 +298,18 @@ function use(race: Race, k: Kart, item: ItemKind): void {
   race.input(k.id, { button: "item", down: true });
 }
 
+/** Puts a bomb `ahead` m in front of kart b, standing at `along` with `speed`, and returns b. */
+function bombed(race: Race, along: number, ahead: number, speed: number): Kart {
+  const b = kart(race, "b");
+  place(kart(race, "a"), 300);
+  place(b, along, speed);
+  const { pos } = pointAt(along + ahead);
+  race.traps.push({ id: 99, kind: "bomb", pos, owner: "a", age: 5 });
+  race.takeEvents();
+  race.update(RACE.step);
+  return b;
+}
+
 /** Puts `k` 4 m before box 0, heading at it at 10 m/s. */
 function approachBox(race: Race, k: Kart): void {
   const box = race.boxes[0].pos;
@@ -366,6 +404,45 @@ describe("Race items", () => {
     const away = (b.pos.x - bomb.x) * b.push.x + (b.pos.y - bomb.y) * b.push.y;
     expect(away).toBeGreaterThan(0);
     expect(b.spin).toBe(0);
+  });
+
+  it("bomb throws the kart about 5 m, keeps a quarter of its speed and ignores its controls", () => {
+    const race = started();
+    const b = bombed(race, 30, 1, 12);
+    expect(b.speed).toBeCloseTo(12 * BLAST.keep, 0);
+    expect(b.hop).toBeGreaterThan(0);
+    b.speed = 0;
+    race.input("b", { button: "gas", down: true });
+    const from = { ...b.pos };
+    race.update(BLAST.hopTime - 0.05);
+    const thrown = Math.hypot(b.pos.x - from.x, b.pos.y - from.y);
+    expect(thrown).toBeGreaterThan(4);
+    expect(thrown).toBeLessThan(6);
+    expect(b.speed).toBe(0);
+    race.update(0.3);
+    expect(b.hop).toBe(0);
+    expect(b.speed).toBeGreaterThan(0);
+  });
+
+  it("a shield leaves a bombed kart where it is", () => {
+    const race = started();
+    kart(race, "b").shield = 5;
+    const b = bombed(race, 30, 1, 0);
+    expect(b.shield).toBe(0);
+    expect(b.push).toEqual({ x: 0, y: 0 });
+    expect(b.hop).toBe(0);
+  });
+
+  it("a bomb can throw a kart back into a hole", () => {
+    const race = started();
+    const edge = JUMPS[0].along + JUMPS[0].gap;
+    const b = bombed(race, edge + 2, 1, 0);
+    race.update(0.5);
+    expect(race.takeEvents()).toContainEqual({ type: "fall", kartId: "b" });
+    expect(b.hop).toBe(0);
+    race.update(JUMP.fallTime);
+    expect(b.fall).toBe(0);
+    expect(b.along).toBeGreaterThan(edge);
   });
 
   it("shield blocks one banana and is then gone", () => {
@@ -473,10 +550,20 @@ describe("Race items", () => {
   });
 });
 
+/** Whether a kart reaching the lip at `share` of top speed gets over the hole. */
+function clears(share: number): boolean {
+  const race = started();
+  const a = kart(race, "a");
+  place(a, JUMPS[0].along - 0.1, KART.maxSpeed * share);
+  Object.assign(a, locate(a.pos));
+  race.update(3);
+  return !race.takeEvents().some((e) => e.type === "fall");
+}
+
 const respawnAt = (j: (typeof JUMPS)[number]) => pointAt(j.along + j.gap + JUMP.respawnAhead);
 
 describe("Race jumps", () => {
-  const [first, second] = JUMPS;
+  const [first] = JUMPS;
 
   it("a kart at top speed clears the hole and lands past it", () => {
     const race = started();
@@ -484,7 +571,7 @@ describe("Race jumps", () => {
     place(a, first.along - 10, KART.maxSpeed);
     race.input("a", { button: "gas", down: true });
     let flew = false;
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 150; i++) {
       race.update(0.02);
       flew ||= a.air > 0;
       expect(a.fall).toBe(0);
@@ -496,12 +583,17 @@ describe("Race jumps", () => {
     expect(locate(a.pos).along).toBeGreaterThan(first.along + first.gap);
   });
 
+  it("needs about 70 % of top speed to clear the hole", () => {
+    expect(clears(0.65)).toBe(false);
+    expect(clears(0.75)).toBe(true);
+  });
+
   it("a slow kart falls, then respawns after the hole at speed 0 with its item", () => {
     const race = started();
     const a = kart(race, "a");
     a.item = "banana";
     place(a, first.along - 4, 10);
-    race.update(1);
+    race.update(1.7);
     expect(race.takeEvents().map((e) => e.type)).toEqual(["jump", "fall"]);
     expect(a.fall).toBeGreaterThan(0);
     race.update(1);
@@ -525,7 +617,7 @@ describe("Race jumps", () => {
     race.input("a", { button: "gas", down: true });
     let bumpedInAir = false;
     let launch: number | null = null;
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 250; i++) {
       race.update(0.01);
       const bumped = race.takeEvents();
       expect(bumped.map((e) => e.type)).not.toContain("fall");
@@ -613,17 +705,14 @@ describe("Race jumps", () => {
     const race = started();
     const a = kart(race, "a");
     visit(race, a, [1, 2, 3, 4]);
-    place(a, second.along - 4, 10);
-    race.update(2);
+    place(a, first.along - 4, 10);
+    race.update(3);
     expect(race.takeEvents().map((e) => e.type)).toEqual(["jump", "fall", "respawn"]);
     expect(a.nextCheckpoint).toBe(6);
-    visit(race, a, [6, 7]);
-    place(a, first.along - 4, 10);
-    race.update(2);
-    expect(race.takeEvents().map((e) => e.type)).toEqual(["lap", "jump", "fall", "respawn"]);
+    visit(race, a, [6, 7, 0]);
     expect([a.lap, a.nextCheckpoint]).toEqual([1, 1]);
     visit(race, a, LAP);
     expect(a.lap).toBe(2);
-    expect(race.takeEvents().filter((e) => e.type === "lap")).toHaveLength(1);
+    expect(race.takeEvents().filter((e) => e.type === "lap")).toHaveLength(2);
   });
 });

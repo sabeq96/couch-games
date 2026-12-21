@@ -25,8 +25,9 @@ describe("kartPose", () => {
   it("rides up the ramp surface, nose up", () => {
     const k = newKart("a", { x: 0, y: 0 }, 0);
     const half = kartPose(k, JUMP0.along - RAMP.length / 2);
-    expect(half.lift).toBeCloseTo(RAMP.height / 2);
+    expect(half.lift).toBeCloseTo(RAMP.height / 4);
     expect(half.pitch).toBeGreaterThan(0);
+    expect(kartPose(k, JUMP0.along).pitch).toBeGreaterThan(half.pitch);
     expect(kartPose(k, JUMP0.along).lift).toBeCloseTo(RAMP.height);
   });
 
@@ -34,7 +35,7 @@ describe("kartPose", () => {
     expect(kartPose(flying(KART.maxSpeed, 0), JUMP0.along).lift).toBeCloseTo(RAMP.height);
     const mid = kartPose(flying(KART.maxSpeed, 0.5), JUMP0.along + 10);
     expect(mid.lift).toBeGreaterThan(RAMP.height + 1);
-    expect(mid.lift).toBeLessThanOrEqual(4 + RAMP.height);
+    expect(mid.lift).toBeLessThanOrEqual(8 + RAMP.height);
     expect(kartPose(flying(KART.maxSpeed, 1 - 1e-9), JUMP0.along + 20).lift).toBeCloseTo(0);
   });
 

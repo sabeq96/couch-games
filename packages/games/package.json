@@ -8,6 +8,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./kart-preview": "./src/kart/preview.ts",
     "./package.json": "./package.json"
   },
   "scripts": {

@@ -16,10 +16,13 @@ import { NO_COLOR } from "../colors.ts";
 import { JUMP, KART, grounded } from "./kart.ts";
 import { buildKartModel } from "./kartModel.ts";
 import type { KartPose } from "./pose.ts";
-import { kartPose } from "./pose.ts";
+import { deckHeight, hopProgress, kartPose } from "./pose.ts";
 import type { Race } from "./race.ts";
 import { ease } from "./views.ts";
-import type { TimeOfDay } from "./world.ts";
+import type { TimeOfDay } from "./conditions.ts";
+import { groundHeight, roadHeight, roadSlope } from "./terrain.ts";
+import type { Vec2 } from "./track.ts";
+import { locate, pointAt } from "./track.ts";
 import { canvasTexture } from "./world.ts";
 
 export interface Actors {
@@ -49,6 +52,11 @@ function questionTexture(): Texture {
     g.textBaseline = "middle";
     g.fillText("?", 32, 35);
   });
+}
+
+/** Height of whatever a trap or rocket at `p` is on or over: ground, ramp or gorge. */
+function surfaceAt(p: Vec2): number {
+  return groundHeight(p.x, p.y) + deckHeight(locate(p).along);
 }
 
 function mesh(g: BufferGeometry, m: Material, shadow = true): Mesh {
@@ -133,7 +141,8 @@ export function createActors(
   }
 
   const karts = race.karts.map((_, i) => {
-    const group = new Group(); // on the ground at the rule position, turned to the heading
+    const group = new Group(); // on the road at the rule position, turned to the heading and slope
+    group.rotation.order = "YZX"; // heading first, then the slope along and across it
     const pose = new Group(); // lifted and pitched over ramps, jumps and pits
     const visual = new Group(); // spins during a spin-out
     const chassis = new Group(); // rolls into turns and pitches on gas and brake
@@ -213,6 +222,8 @@ export function createActors(
     return m;
   });
 
+  const boxGround = race.boxes.map((b) => groundHeight(b.pos.x, b.pos.y));
+
   // Traps and rockets, keyed by id.
   const bananaGeo = geo(new TorusGeometry(0.35, 0.13, 6, 10, Math.PI));
   const bananaMat = mat({ color: "#f5d533", flatShading: true });
@@ -287,17 +298,24 @@ export function createActors(
         const kv = karts[i];
         const { group, pose, visual, chassis, shield, light } = kv;
         const shape = kartPose(k, k.along);
-        // The ground is flat inside the fence.
-        group.position.set(k.pos.x, 0, k.pos.y);
-        group.rotation.y = -k.heading;
+        group.position.set(k.pos.x, roadHeight(k.along), k.pos.y);
+        const slope = roadSlope(k.along);
+        const off = k.heading - pointAt(k.along).heading;
+        group.rotation.set(
+          Math.atan(slope * Math.sin(off)),
+          -k.heading,
+          Math.atan(slope * Math.cos(off)),
+        );
         pose.position.set(shape.ahead, shape.lift, 0);
         // Ease the pitch so ramp, flight and landing blend instead of snapping.
         pose.rotation.z += (shape.pitch - pose.rotation.z) * ease(dt, 0.06);
+        // Thrown by a bomb: one sideways roll over the hop.
+        visual.rotation.x = hopProgress(k) * 2 * Math.PI;
         visual.rotation.y = k.spin * SPIN_TURNS * 2 * Math.PI;
         shield.visible = k.shield > 0;
-        const onRoad = grounded(k);
+        const onRoad = grounded(k) && k.hop === 0;
         if (light) {
-          light.visible = onRoad;
+          light.visible = onRoad && shape.lift < 0.1; // it lies on the road, under the ramp
         }
 
         // Wheels roll with distance; front wheels steer with tilt; the body leans and squats.
@@ -339,20 +357,20 @@ export function createActors(
       race.boxes.forEach((b, i) => {
         const m = boxes[i];
         m.visible = b.respawn === 0;
-        m.position.set(b.pos.x, 1 + 0.2 * Math.sin(clock * 2.5 + i), b.pos.y);
+        m.position.set(b.pos.x, boxGround[i] + 1 + 0.2 * Math.sin(clock * 2.5 + i), b.pos.y);
         m.rotation.set(0.4, clock * 1.5 + i, 0.3);
       });
 
       reconcile(traps, race.traps, (t) => makeTrap(t.kind));
       for (const t of race.traps) {
-        traps.get(t.id)!.position.set(t.pos.x, 0, t.pos.y);
+        traps.get(t.id)!.position.set(t.pos.x, surfaceAt(t.pos), t.pos.y);
       }
       bombMat.emissiveIntensity = Math.sin(clock * 10) > 0 ? 2 : 0;
 
       reconcile(rockets, race.rockets, makeRocket);
       for (const r of race.rockets) {
         const obj = rockets.get(r.id)!;
-        obj.position.set(r.pos.x, 0.9, r.pos.y);
+        obj.position.set(r.pos.x, surfaceAt(r.pos) + 0.9, r.pos.y);
         obj.rotation.y = -r.heading;
       }
       return poses;

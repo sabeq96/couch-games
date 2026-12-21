@@ -17,22 +17,8 @@ export const ITEM = {
 };
 
 const KINDS: ReadonlyArray<ItemKind> = ["banana", "bomb", "shield", "speed", "rocket"];
-const FRONT = [35, 35, 20, 10, 0];
-const BACK = [5, 5, 15, 40, 35];
 
-/** Rolls a box item; rank 0 = first of `count` karts. Back markers get better items. */
-export function rollItem(rank: number, count: number, random: () => number): ItemKind {
-  const f = count > 1 ? rank / (count - 1) : 0;
-  const weights = FRONT.map((w, i) => w + (BACK[i] - w) * f);
-  let x = random() * weights.reduce((a, b) => a + b, 0);
-  let last = 0;
-  for (let i = 0; i < KINDS.length; i++) {
-    if (x < weights[i]) {
-      return KINDS[i];
-    }
-    x -= weights[i];
-    last = weights[i] > 0 ? i : last;
-  }
-  // Rounding left x just past the total: take the last kind that could be rolled.
-  return KINDS[last];
+/** Rolls a box item: every kind is equally likely. */
+export function rollItem(random: () => number): ItemKind {
+  return KINDS[Math.floor(random() * KINDS.length)];
 }

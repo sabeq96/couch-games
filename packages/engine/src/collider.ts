@@ -79,8 +79,8 @@ function flat(c: Collider): Flat {
   return {
     x: position.x,
     z: position.z,
-    hw: circle ? radius * scale.x : (width * scale.x) / 2,
-    hd: circle ? radius * scale.x : (depth * scale.z) / 2,
+    hw: circle ? radius * Math.abs(scale.x) : (width * Math.abs(scale.x)) / 2,
+    hd: circle ? radius * Math.abs(scale.x) : (depth * Math.abs(scale.z)) / 2,
     circle,
   };
 }

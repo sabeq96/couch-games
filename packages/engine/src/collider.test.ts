@@ -101,6 +101,11 @@ it("multiplies sizes by the node's world scale", () => {
   expect(hits([scaled, box("B", 1.01, 0, 1)])).toEqual([]);
 });
 
+it("treats a mirrored node's negative scale as its size", () => {
+  const mirrored: SceneNode = { name: "Mirrored", scale: [-1, 1, 1], children: [box("A", 0)] };
+  expect(hits([mirrored, box("B", 1.5)])).toHaveLength(1);
+});
+
 describe("overlaps", () => {
   it("returns pairs with a from the first group and b from the second", () => {
     const w = world([box("B", 0, 0, 2, "b"), box("A", 1, 0, 2, "a"), box("C", 0.5, 0, 2, "c")]);

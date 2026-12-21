@@ -1,0 +1,154 @@
+import { Scene, WebGLRenderer } from "three";
+import type { PerspectiveCamera } from "three";
+import { Camera } from "./builtins.ts";
+import type { ControllerLayout, GameContext, GameDefinition, GameInstance } from "./contract.ts";
+import { parseScene } from "./scene.ts";
+import type { SceneFile } from "./scene.ts";
+import type { ScriptRegistry } from "./script.ts";
+import { createWorld } from "./world.ts";
+import type { System, World } from "./world.ts";
+
+export interface SceneGameOptions {
+  id: string;
+  name: string;
+  minPlayers: number;
+  maxPlayers: number;
+  controller: ControllerLayout;
+  scene: SceneFile;
+  scripts: ScriptRegistry;
+  systems: Array<System>;
+  /** Longest frame `dt` in seconds; a stalled tab resumes without a huge step. */
+  maxDt: number;
+  /** Longest system substep in seconds (see `WorldOptions.maxStep`). */
+  maxStep?: number;
+  /** Replaces the default `renderer.render(scene, camera)`, e.g. for post-processing. */
+  render?: (ctx: RenderContext) => RenderHook;
+}
+
+export interface RenderContext {
+  renderer: WebGLRenderer;
+  /** Holds `world.root`. */
+  scene: Scene;
+  world: World;
+  /** The first `Camera` script's camera. Throws if there is none. */
+  camera: () => PerspectiveCamera;
+}
+
+export interface RenderHook {
+  resize(width: number, height: number): void;
+  render(dt: number): void;
+  dispose(): void;
+}
+
+/** A game made of a scene, its scripts and systems, run by the engine's shell. */
+export interface SceneGame extends GameDefinition {
+  scene: SceneFile;
+  scripts: ScriptRegistry;
+  systems: Array<System>;
+  /** Runs `scene` instead of the game's own; `create(ctx)` is `play(ctx, this.scene)`. */
+  play(ctx: GameContext, scene: SceneFile): GameInstance;
+}
+
+/**
+ * Wraps a scene, scripts and systems into a `GameDefinition`. The shell owns the canvas,
+ * renderer, resize, frame loop, input routing and teardown. Throws `SceneError` for a bad scene.
+ */
+export function defineSceneGame(opts: SceneGameOptions): SceneGame {
+  return sceneGameWith(opts, () => new WebGLRenderer({ antialias: true }));
+}
+
+/** Engine-internal (not exported by the package): `defineSceneGame` with the renderer swappable for tests. */
+export function sceneGameWith(
+  opts: SceneGameOptions,
+  createRenderer: () => WebGLRenderer,
+): SceneGame {
+  const { id, name, minPlayers, maxPlayers, controller, scripts, systems } = opts;
+  const game: SceneGame = {
+    id,
+    name,
+    minPlayers,
+    maxPlayers,
+    controller,
+    scene: parseScene(opts.scene, scripts),
+    scripts,
+    systems,
+    create: (ctx) => game.play(ctx, game.scene),
+    play: (ctx, scene) => play(opts, createRenderer, ctx, scene),
+  };
+  return game;
+}
+
+function play(
+  opts: SceneGameOptions,
+  createRenderer: () => WebGLRenderer,
+  ctx: GameContext,
+  sceneFile: SceneFile,
+): GameInstance {
+  const { container } = ctx;
+  const world = createWorld({
+    scene: sceneFile,
+    scripts: opts.scripts,
+    systems: opts.systems,
+    players: ctx.players,
+    container,
+    maxStep: opts.maxStep,
+    end: (result) => ctx.end(result),
+  });
+
+  const renderer = createRenderer();
+  const canvas = renderer.domElement;
+  canvas.style.display = "block";
+  canvas.style.width = "100%";
+  canvas.style.height = "100%";
+  container.append(canvas);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+
+  const scene = new Scene();
+  scene.add(world.root);
+  const camera = () => world.first(Camera).camera;
+  const hook = opts.render?.({ renderer, scene, world, camera });
+
+  const resize = () => {
+    const width = Math.max(1, container.clientWidth);
+    const height = Math.max(1, container.clientHeight);
+    renderer.setSize(width, height, false);
+    for (const { camera } of world.all(Camera)) {
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    }
+    hook?.resize(width, height);
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(container);
+  resize();
+
+  let frame = 0;
+  let last: number | null = null;
+  const loop = (now: number) => {
+    frame = requestAnimationFrame(loop);
+    const dt = last === null ? 0 : Math.min((now - last) / 1000, opts.maxDt);
+    last = now;
+    world.step(dt);
+    if (hook) {
+      hook.render(dt);
+    } else {
+      renderer.render(scene, camera());
+    }
+  };
+  frame = requestAnimationFrame(loop);
+
+  return {
+    input(playerId, data) {
+      world.setInput(playerId, data);
+    },
+    stop() {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      world.dispose();
+      hook?.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+    },
+  };
+}

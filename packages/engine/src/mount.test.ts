@@ -1,10 +1,9 @@
 import { PerspectiveCamera, Scene } from "three";
 import type { WebGLRenderer, Object3D } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { GameContext } from "./contract.ts";
 import { initPhysics } from "./collider.ts";
-import { sceneGameWith } from "./game.ts";
-import type { RenderContext, SceneGameOptions } from "./game.ts";
+import { mountWith } from "./mount.ts";
+import type { MountOptions, RenderContext } from "./mount.ts";
 import { Script } from "./script.ts";
 import { sceneOf } from "./testScene.ts";
 import type { World } from "./world.ts";
@@ -16,12 +15,6 @@ const dts: Array<number> = [];
 class Probe extends Script {
   update(dt: number) {
     dts.push(dt);
-  }
-}
-
-class Ender extends Script {
-  update() {
-    this.world.end({ scores: [{ playerId: "p1", score: 1 }] });
   }
 }
 
@@ -63,12 +56,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Lets `create` finish starting: it waits for Rapier. */
-async function begin<T>(instance: T): Promise<T> {
-  await initPhysics();
-  return instance;
-}
-
 /** Runs the pending frame at `now` ms. */
 function tick(now: number) {
   const pending = [...frames.values()];
@@ -93,31 +80,15 @@ function fakeRenderer() {
   return { renderer, canvas, asWebGL: renderer as unknown as WebGLRenderer };
 }
 
-function fakeContext() {
+function fakeContainer() {
   const container = { clientWidth: 800, clientHeight: 400, append: vi.fn() };
-  const ctx = {
-    // A stand-in for the DOM, which Node lacks: the game only reads the size and appends its canvas.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions
-    container: container as unknown as HTMLElement,
-    players: [{ id: "p1", name: "One", index: 0, color: "#ff0000" }],
-    end: vi.fn(),
-  } satisfies GameContext;
-  return { ctx, container };
+  // A stand-in for the DOM, which Node lacks: the shell only reads the size and appends its canvas.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions
+  return { el: container as unknown as HTMLElement, container };
 }
 
-function options(extra: Partial<SceneGameOptions> = {}): SceneGameOptions {
-  return {
-    id: "probe",
-    name: "Probe",
-    minPlayers: 1,
-    maxPlayers: 2,
-    controller: "tilt",
-    scene,
-    scripts: { Probe, Ender },
-    systems: [],
-    maxDt: MAX_DT,
-    ...extra,
-  };
+function options(extra: Partial<MountOptions> = {}): MountOptions {
+  return { scene, scripts: { Probe }, systems: [], ...extra };
 }
 
 /** A render hook that only records what it was given and called with. */
@@ -143,76 +114,36 @@ function recordingHook() {
   };
 }
 
-describe("defineSceneGame", () => {
-  it("returns a GameDefinition with the game's fields, scene, scripts and systems", () => {
-    const systems = [() => {}];
-    const game = sceneGameWith(options({ systems }), () => fakeRenderer().asWebGL);
-    expect(game).toMatchObject({
-      id: "probe",
-      name: "Probe",
-      minPlayers: 1,
-      maxPlayers: 2,
-      controller: "tilt",
-      scripts: { Probe, Ender },
-      systems,
-    });
-    expect(game.scene).toEqual(scene);
-  });
+/** Mounts `opts` on a fake container and lets Rapier finish starting. */
+async function mounted(opts: MountOptions, fake = fakeRenderer()) {
+  const { el, container } = fakeContainer();
+  const instance = mountWith(el, opts, () => fake.asWebGL);
+  await initPhysics();
+  return { instance, fake, container };
+}
 
-  it("takes a scene as typed by a JSON import", () => {
-    const json: unknown = structuredClone(scene);
-    const game = sceneGameWith(options({ scene: json }), () => fakeRenderer().asWebGL);
-    expect(game.scene).toEqual(scene);
-  });
-
+describe("mount", () => {
   it("throws for JSON that is not a Three.js scene", () => {
-    expect(() => sceneGameWith(options({ scene: {} }), () => fakeRenderer().asWebGL)).toThrow(
-      "Not a Three.js scene",
-    );
+    expect(() =>
+      mountWith(fakeContainer().el, options({ scene: {} }), () => fakeRenderer().asWebGL),
+    ).toThrow("Not a Three.js scene");
   });
 
-  it("does not throw at definition for a scene naming an unknown script; play and create do", () => {
+  it("throws at once for a scene naming an unknown script, naming the node", () => {
     const broken = sceneOf([{ name: "X", scripts: [{ type: "Nope" }] }]);
-    const game = sceneGameWith(options({ scene: broken }), () => fakeRenderer().asWebGL);
-    expect(() => game.play(fakeContext().ctx, broken)).toThrow('Unknown script "Nope" on node "X"');
-    expect(() => game.create(fakeContext().ctx)).toThrow('Unknown script "Nope" on node "X"');
+    expect(() =>
+      mountWith(fakeContainer().el, options({ scene: broken }), () => fakeRenderer().asWebGL),
+    ).toThrow('Unknown script "Nope" on node "X"');
   });
-});
 
-describe("create and play", () => {
-  it("create builds the game's scene", async () => {
+  it("builds the scene", async () => {
     const rec = recordingHook();
-    const game = sceneGameWith(options({ render: rec.render }), () => fakeRenderer().asWebGL);
-    await begin(game.create(fakeContext().ctx));
+    await mounted(options({ render: rec.render }));
     expect(rec.world().root.children.map((n) => n.name)).toEqual(["Probe", "Camera"]);
   });
 
-  it("play builds the scene it is given, not the game's", async () => {
-    const rec = recordingHook();
-    const game = sceneGameWith(options({ render: rec.render }), () => fakeRenderer().asWebGL);
-    const other = sceneOf([{ name: "Other", scripts: [{ type: "Probe" }] }]);
-    await begin(game.play(fakeContext().ctx, other));
-    expect(rec.world().root.children.map((n) => n.name)).toEqual(["Other"]);
-  });
-
-  it("play throws at once for a scene naming an unknown script", () => {
-    const game = sceneGameWith(options(), () => fakeRenderer().asWebGL);
-    const broken = sceneOf([{ name: "X", scripts: [{ type: "Nope" }] }]);
-    expect(() => game.play(fakeContext().ctx, broken)).toThrow('Unknown script "Nope" on node "X"');
-  });
-
-  it("routes input to the world", async () => {
-    const rec = recordingHook();
-    const game = sceneGameWith(options({ render: rec.render }), () => fakeRenderer().asWebGL);
-    const instance = await begin(game.create(fakeContext().ctx));
-    instance.input("p1", { tilt: 0.5 });
-    expect(rec.world().input("p1").axis("tilt")).toBe(0.5);
-  });
-
   it("fills the container with the renderer's canvas", async () => {
-    const fake = fakeRenderer();
-    const { ctx, container } = fakeContext();
-    await begin(sceneGameWith(options(), () => fake.asWebGL).create(ctx));
+    const { fake, container } = await mounted(options());
     expect(container.append).toHaveBeenCalledWith(fake.canvas);
     expect(fake.canvas.style).toEqual({ display: "block", width: "100%", height: "100%" });
     expect(fake.renderer.setPixelRatio).toHaveBeenCalledWith(1.5);
@@ -220,37 +151,64 @@ describe("create and play", () => {
   });
 });
 
+describe("send", () => {
+  const seen = vi.fn();
+  const bindings = [
+    {
+      source: "src",
+      owner: "p1",
+      read(message: unknown, input: { tap(name: string): void }) {
+        seen(message);
+        input.tap("go");
+      },
+    },
+  ];
+  const input = { actions: { go: "button" as const }, bindings };
+
+  it("drops a message before Rapier is ready and delivers it after start", async () => {
+    seen.mockClear();
+    const rec = recordingHook();
+    const { el } = fakeContainer();
+    const instance = mountWith(
+      el,
+      options({ input, render: rec.render }),
+      () => fakeRenderer().asWebGL,
+    );
+    instance.send("src", "early");
+    expect(seen).not.toHaveBeenCalled();
+    await initPhysics();
+    instance.send("src", "late");
+    expect(seen.mock.calls).toEqual([["late"]]);
+    expect(rec.world().input("p1").pressed("go")).toBe(true);
+  });
+
+  it("drops a message after stop", async () => {
+    seen.mockClear();
+    const { instance } = await mounted(options({ input }));
+    instance.stop();
+    instance.send("src", "late");
+    expect(seen).not.toHaveBeenCalled();
+  });
+});
+
 describe("frame loop", () => {
   it("steps the world with dt 0 first, then the frame time clamped to maxDt", async () => {
-    const game = sceneGameWith(options(), () => fakeRenderer().asWebGL);
-    await begin(game.create(fakeContext().ctx));
+    await mounted(options());
     tick(1000);
     tick(1100);
     tick(1110);
     expect(dts).toEqual([0, MAX_DT, expect.closeTo(0.01)]);
   });
 
-  it("forwards world.end to ctx.end once", async () => {
-    const { ctx } = fakeContext();
-    const game = sceneGameWith(
-      options({
-        scene: sceneOf([{ name: "E", scripts: [{ type: "Ender" }] }]),
-        render: recordingHook().render,
-      }),
-      () => fakeRenderer().asWebGL,
-    );
-    await begin(game.create(ctx));
+  it("caps dt at the given maxDt", async () => {
+    await mounted(options({ maxDt: 0.5 }));
     tick(0);
-    tick(16);
-    tick(32);
-    expect(ctx.end).toHaveBeenCalledTimes(1);
-    expect(ctx.end).toHaveBeenCalledWith({ scores: [{ playerId: "p1", score: 1 }] });
+    tick(10_000);
+    expect(dts).toEqual([0, 0.5]);
   });
 
   it("renders the world root from the first perspective camera by default", async () => {
-    const fake = fakeRenderer();
-    const game = sceneGameWith(options(), () => fake.asWebGL);
-    await begin(game.create(fakeContext().ctx));
+    const { fake } = await mounted(options());
     tick(0);
     expect(fake.renderer.render).toHaveBeenCalledTimes(1);
     const [drawn, camera] = fake.renderer.render.mock.calls[0];
@@ -264,11 +222,8 @@ describe("frame loop", () => {
   });
 
   it("uses the render hook instead, with dt, and resizes renderer, cameras and hook", async () => {
-    const fake = fakeRenderer();
     const rec = recordingHook();
-    const { ctx, container } = fakeContext();
-    const game = sceneGameWith(options({ render: rec.render }), () => fake.asWebGL);
-    await begin(game.create(ctx));
+    const { fake, container } = await mounted(options({ render: rec.render }));
     tick(0);
     tick(20);
     expect(rec.hook.render.mock.calls).toEqual([[0], [expect.closeTo(0.02)]]);
@@ -285,7 +240,6 @@ describe("frame loop", () => {
 
 describe("stop", () => {
   it("cancels the frame and tears down world, hook, renderer, canvas and resize observer", async () => {
-    const fake = fakeRenderer();
     const rec = recordingHook();
     const destroyed = vi.fn();
     class Torn extends Script {
@@ -293,15 +247,13 @@ describe("stop", () => {
         destroyed();
       }
     }
-    const game = sceneGameWith(
+    const { instance, fake } = await mounted(
       options({
         scene: sceneOf([{ name: "T", scripts: [{ type: "Torn" }] }]),
         scripts: { Torn },
         render: rec.render,
       }),
-      () => fake.asWebGL,
     );
-    const instance = await begin(game.create(fakeContext().ctx));
     tick(0);
     instance.stop();
     expect(frames.size).toBe(0);
@@ -311,18 +263,34 @@ describe("stop", () => {
     expect(fake.canvas.remove).toHaveBeenCalledTimes(1);
     expect(observers[0].disconnect).toHaveBeenCalledTimes(1);
   });
-});
 
-describe("before Rapier is up", () => {
-  it("stop() before init resolves runs no frame and throws nothing", async () => {
+  it("before Rapier is up runs no frame and throws nothing", async () => {
     const fake = fakeRenderer();
-    const game = sceneGameWith(options(), () => fake.asWebGL);
-    const instance = game.create(fakeContext().ctx);
-    instance.input("p1", { tilt: 1 });
+    const instance = mountWith(fakeContainer().el, options(), () => fake.asWebGL);
     instance.stop();
     await initPhysics();
     expect(frames.size).toBe(0);
     expect(dts).toEqual([]);
     expect(fake.canvas.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe("keyboard", () => {
+  it("listens on window only when asked, sends key messages, and stops with the mount", async () => {
+    const target = new EventTarget();
+    vi.stubGlobal("window", target);
+    const seen = vi.fn();
+    const input = {
+      actions: { go: "button" as const },
+      bindings: [{ source: "keyboard", owner: "p1", takes: (k: string) => k === "g", read: seen }],
+    };
+    const { instance } = await mounted(options({ input, keyboard: true }));
+    const down = Object.assign(new Event("keydown", { cancelable: true }), { key: "G" });
+    target.dispatchEvent(down);
+    expect(seen.mock.calls[0][0]).toEqual({ key: "G", down: true });
+    expect(down.defaultPrevented).toBe(true);
+    instance.stop();
+    target.dispatchEvent(Object.assign(new Event("keydown"), { key: "G" }));
+    expect(seen).toHaveBeenCalledTimes(1);
   });
 });

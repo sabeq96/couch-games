@@ -1,4 +1,3 @@
-export * from "./contract.ts";
 export * from "./script.ts";
 export * from "./scene.ts";
 export * from "./build.ts";
@@ -16,8 +15,7 @@ export type {
   KeyMap,
   KeyMessage,
 } from "./input.ts";
-export { createKeyboard, LAYOUTS } from "./legacyLayouts.ts";
-export type { Layout } from "./legacyLayouts.ts";
+export { listenKeyboard } from "./keyboard.ts";
 export * from "./world.ts";
-export { defineSceneGame } from "./game.ts";
-export type { RenderContext, RenderHook, SceneGame, SceneGameOptions } from "./game.ts";
+export { mount } from "./mount.ts";
+export type { MountOptions, Mounted, RenderContext, RenderHook } from "./mount.ts";

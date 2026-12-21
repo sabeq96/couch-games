@@ -1,13 +1,11 @@
 import { Object3D } from "three";
-import type { ControllerLayout, GameResult, Player } from "./contract.ts";
 import type { ParamValue, ScriptRegistry } from "./script.ts";
 import { buildScene, createScripts, markRuntime } from "./build.ts";
 import { withBuiltins } from "./builtins.ts";
 import { Collider, initPhysics } from "./collider.ts";
 import type { Contact } from "./collider.ts";
 import { InputState } from "./input.ts";
-import type { Input } from "./input.ts";
-import { actionsOf, LAYOUTS } from "./legacyLayouts.ts";
+import type { Actions, Binding, Input, InputOptions } from "./input.ts";
 import { checkScripts } from "./scene.ts";
 import { Script, scriptsOn } from "./script.ts";
 
@@ -23,33 +21,31 @@ export interface WorldOptions {
   scene: unknown;
   scripts: ScriptRegistry;
   systems: Array<System>;
-  players: Array<Player>;
-  /** How device messages turn into `Input`. */
-  layout: ControllerLayout;
+  /** The actions owners have and the bindings that write them; none by default. */
+  input?: InputOptions;
+  /** Game-wide objects scripts and systems look up with `service`. */
+  services?: ReadonlyArray<object>;
   container?: HTMLElement;
   random?: () => number;
   /** Longest system substep; a frame's `dt` is split into equal substeps no longer than this. */
   maxStep?: number;
-  end?: (result: GameResult) => void;
 }
 
-/** A scene in play: its node tree, systems, input, events and end. */
+/** A scene in play: its node tree, systems, input, services and events. */
 export class World {
   readonly root: Object3D;
-  readonly players: Array<Player>;
   readonly container: HTMLElement | undefined;
-  /** The game's own scripts, as given. */
   /** The game's scripts plus the built-ins. */
   readonly #registry: ScriptRegistry;
   readonly #systems: Array<System>;
   readonly #random: () => number;
   readonly #maxStep: number | undefined;
-  readonly #end: ((result: GameResult) => void) | undefined;
-  readonly #layout: ControllerLayout;
+  readonly #actions: Actions;
+  readonly #bindings: Array<Binding>;
+  readonly #services: ReadonlyArray<object>;
   readonly #inputs = new Map<string, InputState>();
   /** Every object in the tree that is not runtime-flagged yet; new ones get flagged. */
   readonly #known = new WeakSet<Object3D>();
-  #ended = false;
   #disposed = false;
   /** Events emitted since the last swap. */
   #current: Array<GameEvent> = [];
@@ -58,14 +54,14 @@ export class World {
 
   /** Builds the scene, then runs every script's `ready()` in tree order. */
   constructor(opts: WorldOptions) {
-    this.players = opts.players;
     this.container = opts.container;
-    this.#layout = opts.layout;
+    this.#actions = opts.input?.actions ?? {};
+    this.#bindings = opts.input?.bindings ?? [];
+    this.#services = opts.services ?? [];
     this.#registry = withBuiltins(opts.scripts);
     this.#systems = opts.systems;
     this.#random = opts.random ?? Math.random;
     this.#maxStep = opts.maxStep;
-    this.#end = opts.end;
     this.root = buildScene(opts.scene, opts.scripts);
     this.root.traverse((node) => this.#known.add(node));
     this.#start(this.root);
@@ -95,14 +91,30 @@ export class World {
     return script;
   }
 
-  /** The player's input; a player who sent nothing reads as `0`/`false`. */
-  input(playerId: string): Input {
-    return this.#state(playerId);
+  /** The owner's input; an owner who sent nothing reads as `0`/`false`. */
+  input(owner: string): Input {
+    return this.#state(owner);
   }
 
-  /** Feeds a device message through the layout. `pressed` lasts until the end of the next `step`. */
-  setInput(playerId: string, data: unknown): void {
-    LAYOUTS[this.#layout].feed(this.#state(playerId), data);
+  /** Feeds a source's message to each binding of that source, in list order. `pressed` lasts until the end of the next `step`. */
+  send(source: string, message: unknown): void {
+    for (const binding of this.#bindings) {
+      if (binding.source === source) {
+        binding.read(message, this.#state(binding.owner));
+      }
+    }
+  }
+
+  /** The first service that is an instance of `cls`. Throws if there is none. */
+  service<T extends object>(cls: abstract new (...args: never) => T): T {
+    for (const service of this.#services) {
+      // Looking a service up by class is a subclass test.
+      // oxlint-disable-next-line @nkzw/no-instanceof
+      if (service instanceof cls) {
+        return service;
+      }
+    }
+    throw new Error(`no ${cls.name} service`);
   }
 
   /** A system's event reaches this frame's scripts; a script's event reaches the next frame. */
@@ -116,15 +128,6 @@ export class World {
 
   random(): number {
     return this.#random();
-  }
-
-  /** Ends the game. Only the first call is forwarded. */
-  end(result: GameResult): void {
-    if (this.#ended) {
-      return;
-    }
-    this.#ended = true;
-    this.#end?.(result);
   }
 
   /**
@@ -229,11 +232,11 @@ export class World {
     markRuntime(top, this.#known);
   }
 
-  #state(playerId: string): InputState {
-    let state = this.#inputs.get(playerId);
+  #state(owner: string): InputState {
+    let state = this.#inputs.get(owner);
     if (state === undefined) {
-      state = new InputState(actionsOf(LAYOUTS[this.#layout]));
-      this.#inputs.set(playerId, state);
+      state = new InputState(this.#actions);
+      this.#inputs.set(owner, state);
     }
     return state;
   }

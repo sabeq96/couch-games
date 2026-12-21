@@ -47,10 +47,10 @@ describe("layouts", () => {
   });
 });
 
-describe("keyboard", () => {
-  const tiltOf = (out: Array<{ playerId: string; data: unknown }>, id: string) =>
-    out.find((m) => m.playerId === id)?.data;
+const tiltOf = (out: Array<{ playerId: string; data: unknown }>, id: string) =>
+  out.find((m) => m.playerId === id)?.data;
 
+describe("keyboard", () => {
   it("moves an axis toward its key at 4 per second, clamped", () => {
     const kb = createKeyboard("tilt", ["p1", "p2"]);
     kb.keydown("w");

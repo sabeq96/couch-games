@@ -68,9 +68,16 @@ export interface Layout {
   keys: ReadonlyArray<KeyMap>;
 }
 
-function field(data: unknown, key: string): unknown {
-  return typeof data === "object" && data !== null && key in data
-    ? Object.getOwnPropertyDescriptor(data, key)?.value
+type Field = string | number | boolean;
+
+/** The primitive `key` holds on a device message; anything else reads as absent. */
+function field(data: unknown, key: string): Field | undefined {
+  if (typeof data !== "object" || data === null || !(key in data)) {
+    return undefined;
+  }
+  const value: unknown = Object.getOwnPropertyDescriptor(data, key)?.value;
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+    ? value
     : undefined;
 }
 
@@ -140,8 +147,15 @@ export const LAYOUTS: Record<ControllerLayout, Layout> = {
 
 const KEY_AXIS_RATE = 4; // per second
 
+/** A device message the keyboard sends in place of a phone. */
+export type KeyboardMessage =
+  | { tilt: number }
+  | { dpad: string }
+  | { button: string }
+  | { button: string; down: boolean };
+
 /** The device message a phone would send for a button of `layout`. */
-function buttonMessage(layout: ControllerLayout, button: string, down: boolean): unknown {
+function buttonMessage(layout: ControllerLayout, button: string, down: boolean): KeyboardMessage {
   if (layout === "kart") {
     return { button, down };
   }
@@ -156,7 +170,7 @@ function buttonMessage(layout: ControllerLayout, button: string, down: boolean):
 export function createKeyboard(layout: ControllerLayout, playerIds: ReadonlyArray<string>) {
   const { keys } = LAYOUTS[layout];
   const down = new Set<string>();
-  const presses: Array<{ playerId: string; data: unknown }> = [];
+  const presses: Array<{ playerId: string; data: KeyboardMessage }> = [];
   const axes = playerIds.map(() => ({ value: 0, sent: 0 }));
 
   const entry = (key: string) => {
@@ -186,7 +200,7 @@ export function createKeyboard(layout: ControllerLayout, playerIds: ReadonlyArra
     keyup(key: string): void {
       down.delete(key);
     },
-    tick(dt: number): Array<{ playerId: string; data: unknown }> {
+    tick(dt: number): Array<{ playerId: string; data: KeyboardMessage }> {
       const out = presses.splice(0);
       for (const [i, axis] of axes.entries()) {
         let dir = 0;

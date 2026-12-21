@@ -52,7 +52,7 @@ export class Shape extends Script<ShapeParams> {
 
 type LightParams = { kind: "ambient" | "directional" | "point"; color: string; intensity: number };
 
-/** A light. A directional light shines from the node toward the world origin. */
+/** A light at the node's position. A directional light shines from there toward the world origin. */
 export class Light extends Script<LightParams> {
   static params = {
     kind: { choice: ["ambient", "directional", "point"], value: "ambient" },
@@ -64,7 +64,9 @@ export class Light extends Script<LightParams> {
     const { kind, color, intensity } = this.params;
     const Kind =
       kind === "point" ? PointLight : kind === "directional" ? DirectionalLight : AmbientLight;
-    this.node.add(new Kind(color, intensity));
+    const light = new Kind(color, intensity);
+    light.position.set(0, 0, 0); // a directional light starts one unit up; the node places it
+    this.node.add(light);
   }
 }
 

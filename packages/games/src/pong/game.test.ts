@@ -168,20 +168,9 @@ describe("PongMatch", () => {
   it("bounces off the top wall", () => {
     const g = pong();
     g.world.step(SERVE_DELAY + 0.001); // substep rounding: make sure the serve happened
-    g.events();
     setBall(g.ball, { x: 400, y: 5, vx: 0, vy: -300 });
     g.world.step(0.05);
     expect(g.ball.vy).toBeGreaterThan(0);
-    expect(g.events()).toContainEqual({ type: "wall", wall: "top" });
-  });
-  it("a bonus ball off a wall emits no wall event", () => {
-    const g = served();
-    setBall(g.ball, { x: 400, y: 225, vx: 300, vy: 0 });
-    setBonus(g.bonus, { x: 400, y: 5, vx: 0, vy: -300, owner: "left" });
-    g.events();
-    g.world.step(0.05);
-    expect(g.bonus.vy).toBeGreaterThan(0);
-    expect(g.events()).not.toContainEqual(expect.objectContaining({ type: "wall" }));
   });
   it("reflects off a paddle", () => {
     const g = pong();

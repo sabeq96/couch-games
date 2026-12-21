@@ -1,4 +1,11 @@
-import { BoxGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, PointLight } from "three";
+import {
+  BoxGeometry,
+  Mesh,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  PointLight,
+  Vector3,
+} from "three";
 import type { Object3D } from "three";
 import { describe, expect, it } from "vite-plus/test";
 import { buildScene } from "./build.ts";
@@ -123,6 +130,21 @@ describe("built-in scripts", () => {
     const light = only(node);
     expect(light).toBeInstanceOf(PointLight);
     expect(light).toMatchObject({ intensity: 3 });
+  });
+
+  it("a directional Light sits at its node's position", () => {
+    const { root } = buildScene(
+      {
+        version: 1,
+        nodes: [
+          { name: "Key", script: "Light", params: { kind: "directional" }, position: [0, 10, 6] },
+        ],
+      },
+      {},
+    );
+    root.updateMatrixWorld();
+    const light = only(only(root));
+    expect(light.getWorldPosition(new Vector3()).toArray()).toEqual([0, 10, 6]);
   });
 
   it("Camera exposes a perspective camera with its fov", () => {

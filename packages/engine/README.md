@@ -200,7 +200,7 @@ Pong                 Match        score, effects, serve and power-up timers
 
 - `Match`: the match state (score, effects, timers, winner). No visuals.
 - `Paddle`, `Ball`, `PowerUp`, `Shield`: their state (positions in field units over the node's x/z) and their look. Meshes and lights in `build()` in a neutral grey; player colours in `ready()`; per-frame glow, pulse and visibility in `update()`.
-- `Arena`: the court. Walls flash on `wall` events and take the scorer's colour on `point`; it exposes `pointGlow`, which the bloom follows.
+- `Arena`: the court. A wall flashes when the main ball's vertical direction flips on its half; walls take the scorer's colour on `point`; it exposes `pointGlow`, which the bloom follows.
 - `CourtCamera`: Pong's own camera (not the built-in `Camera`). `fit(width, height)` keeps the court in view at any aspect ratio; it shakes on `hit`, `shieldSave` and `point`.
 - `Trail`, `Sparks`: effects driven by the balls and by events.
 - `Hud`: the HTML overlay (names, score, power-up badges, banners), created in `ready()` under `world.container`, removed in `destroy()`.
@@ -209,7 +209,7 @@ Effects use `Math.random`, not `world.random()`, so they never change the match'
 
 ### Systems, in order
 
-`paddles` (tilt to paddle), `serve`, `ballMotion` (speed, walls; emits `wall`), `bounces` (paddles and shields; emits `hit`, `shieldSave`), `powerups` (spawn, pickup; emits `pickup`), `scoring` (emits `point`), `ending` (calls `world.end` a second after the winning point).
+`paddles` (tilt to paddle), `serve`, `ballMotion` (speed, walls), `bounces` (paddles and shields; emits `hit`, `shieldSave`), `powerups` (spawn, pickup; emits `pickup`), `scoring` (emits `point`), `ending` (calls `world.end` a second after the winning point).
 
 ### One system
 

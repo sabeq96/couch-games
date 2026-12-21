@@ -8,10 +8,9 @@ export type MatchEvent =
   | { type: "hit"; side: Side; x: number; y: number }
   | { type: "point"; side: Side }
   | { type: "pickup"; side: Side; kind: PowerUpKind }
-  | { type: "shieldSave"; side: Side; x: number; y: number }
-  | { type: "wall"; wall: "top" | "bottom" }; // the main ball bounced off a wall
+  | { type: "shieldSave"; side: Side; x: number; y: number };
 
-const MATCH_EVENTS = new Set(["hit", "point", "pickup", "shieldSave", "wall"]);
+const MATCH_EVENTS = new Set(["hit", "point", "pickup", "shieldSave"]);
 export const isMatchEvent = (e: GameEvent): e is MatchEvent => MATCH_EVENTS.has(e.type);
 
 export const FIELD = { width: 800, height: 450 };

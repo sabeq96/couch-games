@@ -8,6 +8,8 @@ import {
   CHECKPOINTS,
   FENCE,
   JUMPS,
+  PAD,
+  PADS,
   SEGMENT,
   TRACK,
   alongDelta,
@@ -21,6 +23,8 @@ import {
 } from "./track.ts";
 
 export const RACE = {
+  /** Karts on the grid: bots take the places players leave empty. */
+  karts: 8,
   laps: 3,
   countdown: 3,
   finishTimeout: 30,
@@ -90,7 +94,7 @@ function near(k: Kart, p: Vec2, radius: number): boolean {
 }
 
 /** Distance raced: whole laps and checkpoints passed, plus the way into the current segment. */
-function progress(k: Kart): number {
+export function progress(k: Kart): number {
   const passed = (k.nextCheckpoint - 1 + CHECKPOINTS) % CHECKPOINTS;
   return (k.lap * CHECKPOINTS + passed) * SEGMENT + alongDelta(passed * SEGMENT, k.along);
 }
@@ -99,7 +103,9 @@ export class Race {
   phase: "countdown" | "racing" | "done" = "countdown";
   countdown: number = RACE.countdown;
   time = 0;
+  /** Players first, in join order, then bots. */
   karts: Array<Kart>;
+  readonly players: ReadonlyArray<Kart>;
   boxes: Array<Box> = BOX_ROWS.map((p) => ({ pos: { x: p.x, y: p.y }, respawn: 0 }));
   traps: Array<Trap> = [];
   rockets: Array<Rocket> = [];
@@ -113,15 +119,23 @@ export class Race {
   private firstFinish: number | null = null;
   private nextId = 1;
 
-  constructor(ids: Array<string>, random: () => number = Math.random) {
+  constructor(
+    ids: Array<string>,
+    random: () => number = Math.random,
+    bots: ReadonlyArray<string> = [],
+  ) {
     this.random = random;
-    const slots = gridSlots(ids.length);
-    this.karts = ids.map((id, i) => {
-      const k = newKart(id, slots[i].pos, slots[i].heading);
+    const all = [...ids, ...bots];
+    const slots = gridSlots(all.length);
+    this.karts = all.map((id, i) => {
+      // Bots start in front, so players have karts to chase from the first metre.
+      const slot = slots[(i + bots.length) % all.length];
+      const k = newKart(id, slot.pos, slot.heading);
       Object.assign(k, locate(k.pos));
       this.wrongTime.set(id, 0);
       return k;
     });
+    this.players = this.karts.slice(0, ids.length);
   }
 
   input(id: string, data: unknown): void {
@@ -209,15 +223,17 @@ export class Race {
       k.lateral = this.fence(k, along, lateral);
       this.track(k, along, dt);
       this.jumps(k, before, along);
+      this.pads(k);
     }
     this.collideKarts();
     this.updateBoxes(dt);
     this.updateTraps(dt);
     this.updateRockets(dt);
-    const finished = this.karts.filter((k) => k.finishedAt !== null).length;
+    // Only players decide the end: nobody waits for a bot or is timed out by one.
+    const finished = this.players.every((k) => k.finishedAt !== null);
     const timedOut =
       this.firstFinish !== null && this.time - this.firstFinish >= RACE.finishTimeout - 1e-9;
-    if (finished === this.karts.length || timedOut) {
+    if (finished || timedOut) {
       this.phase = "done";
       this.events.push({ type: "end" });
     }
@@ -245,7 +261,9 @@ export class Race {
     this.events.push({ type: "lap", kartId: k.id, lap: k.lap });
     if (k.lap === RACE.laps) {
       k.finishedAt = this.time;
-      this.firstFinish ??= this.time;
+      if (this.players.includes(k)) {
+        this.firstFinish ??= this.time;
+      }
       const place = this.karts.filter((x) => x.finishedAt !== null).length;
       this.events.push({ type: "finish", kartId: k.id, place });
     }
@@ -263,6 +281,18 @@ export class Race {
       k.fall = JUMP.fallTime;
       k.hop = 0;
       this.events.push({ type: "fall", kartId: k.id });
+    }
+  }
+
+  /** Boosts a grounded kart on a boost pad; a longer boost it already has is kept. */
+  private pads(k: Kart): void {
+    const on = PADS.some(
+      (p) =>
+        Math.abs(alongDelta(p.along, k.along)) < PAD.length / 2 &&
+        Math.abs(k.lateral - p.lateral) < PAD.width / 2 + KART.radius,
+    );
+    if (on && grounded(k)) {
+      k.boost = Math.max(k.boost, PAD.boost);
     }
   }
 

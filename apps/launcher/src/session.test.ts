@@ -167,6 +167,15 @@ describe("session", () => {
     expect(session.state.resultNames[b.id]).toBe("B");
   });
 
+  test("names bots in the result as the game does", () => {
+    const { session, join, toGame } = setup();
+    join("c1", "A");
+    join("c2", "B");
+    toGame();
+    session.finish({ scores: [{ playerId: "bot-1", name: "Bolt", score: 1 }] });
+    expect(session.state.resultNames["bot-1"]).toBe("Bolt");
+  });
+
   test("finish after quit is no-op", () => {
     const { session, join, toGame } = setup();
     join("c1", "A");

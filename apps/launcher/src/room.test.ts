@@ -93,15 +93,15 @@ describe("Room", () => {
     expect(room.players.map((p) => p.slot)).toEqual([0, 1, 2]);
   });
 
-  test("7th player is grey", () => {
+  test("11th player is grey", () => {
     const room = new Room();
-    joined(room, "A", "B", "C", "D", "E", "F", "G");
-    expect(room.players[6]?.slot).toBeNull();
+    joined(room, "A", "B", "C", "D", "E", "F", "W", "X", "Y", "Z", "G");
+    expect(room.players[10]?.slot).toBeNull();
   });
 
   test("leaving between games frees the slot and the earliest grey player takes it", () => {
     const room = new Room();
-    joined(room, "A", "B", "C", "D", "E", "F", "G", "H");
+    joined(room, "A", "B", "C", "D", "E", "F", "W", "X", "Y", "Z", "G", "H");
     room.disconnect("cB");
     room.disconnect("cD");
     expect(room.players.find((p) => p.name === "G")?.slot).toBe(1);
@@ -137,7 +137,7 @@ describe("Room", () => {
 
   test("endGame frees slots of dropped players for grey players", () => {
     const room = new Room();
-    joined(room, "A", "B", "C", "D", "E", "F", "G");
+    joined(room, "A", "B", "C", "D", "E", "F", "W", "X", "Y", "Z", "G");
     room.startGame();
     room.disconnect("cA");
     room.endGame();

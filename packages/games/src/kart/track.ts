@@ -235,11 +235,9 @@ export function offset(along: number, lateral: number): Pose {
 
 /** Starting positions: 2 abreast, rows 4 m apart, first row 4 m behind the line, facing it. */
 export function gridSlots(count: number): Array<Pose> {
-  const heading = pointAt(0).heading;
   return Array.from({ length: count }, (_, i) => {
     const row = Math.floor(i / 2);
-    const { pos } = offset(-4 - row * 4, i % 2 === 0 ? -3.5 : 3.5);
-    return { pos, heading };
+    return offset(-4 - row * 4, i % 2 === 0 ? -3.5 : 3.5);
   });
 }
 
@@ -247,6 +245,21 @@ export function gridSlots(count: number): Array<Pose> {
 export const BOX_ROWS: ReadonlyArray<Vec2> = [0.2, 0.5, 0.8].flatMap((f) =>
   [1, 2, 3, 4].map((k) => offset(f * TRACK_LENGTH, TRACK.width * (k / 5 - 0.5)).pos),
 );
+
+/** Size of a boost pad (m), and the seconds of boost it gives. */
+export const PAD = { length: 6, width: 3, boost: 1 };
+
+/**
+ * Boost pads, by their middle, all on straights: one hugging the outside edge after the start, one
+ * after the sweeper, a pair before the jump, one on the run home.
+ */
+export const PADS: ReadonlyArray<TrackPosition> = [
+  { along: 60, lateral: -5 },
+  { along: 370, lateral: 4 },
+  { along: 712, lateral: -4 },
+  { along: 712, lateral: 4 },
+  { along: 1065, lateral: -5 },
+];
 
 /** Lateral distance of the barrier on each side of the centre line. */
 export const FENCE = { offset: TRACK.width / 2 + 3 };

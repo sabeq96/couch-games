@@ -13,22 +13,25 @@ export interface Rect {
 }
 
 export interface ViewLayout {
-  /** One view per kart, in player order. */
+  /** One view per player's kart, in player order. */
   karts: Array<Rect>;
   /** The spare quadrant with 3 players, else null. */
   overview: Rect | null;
 }
 
-/** Split-screen layout: 2 players side by side, 3–4 players in quadrants (TL, TR, BL, BR). */
+/** Split-screen layout: 1 player full screen, 2 players side by side, 3–4 players in quadrants (TL, TR, BL, BR). */
 export function viewRects(players: number, width: number, height: number): ViewLayout {
   const left = Math.floor(width / 2);
   const top = Math.floor(height / 2);
-  if (players <= 2) {
+  if (players === 1) {
+    return { karts: [{ x: 0, y: 0, w: width, h: height }], overview: null };
+  }
+  if (players === 2) {
     return {
       karts: [
         { x: 0, y: 0, w: left, h: height },
         { x: left, y: 0, w: width - left, h: height },
-      ].slice(0, players),
+      ],
       overview: null,
     };
   }

@@ -16,11 +16,12 @@ const scores = computed(() =>
 <template>
   <div class="flex h-screen flex-col items-center justify-center gap-10 p-10">
     <h1 class="text-8xl font-bold">{{ scores[0]?.name }} wins!</h1>
-    <ol class="w-full max-w-xl space-y-3">
+    <ol class="w-full max-w-xl" :class="scores.length > 4 ? 'space-y-2' : 'space-y-3'">
       <li
         v-for="score in scores"
         :key="score.playerId"
-        class="flex justify-between rounded-box bg-base-100 px-6 py-3 text-4xl"
+        class="flex justify-between rounded-box bg-base-100 px-6"
+        :class="scores.length > 4 ? 'py-2 text-3xl' : 'py-3 text-4xl'"
       >
         <span>{{ score.name }}</span>
         <span class="font-mono">{{ score.score }}</span>

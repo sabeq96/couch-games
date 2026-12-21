@@ -99,7 +99,7 @@ export class MysteryBox extends Script<{ respawn: number; spin: number }> {
   static params = { respawn: 3, spin: 1 };   // defaults; the inspector shows these as fields
   build() { /* make meshes from this.params; runs in the editor and the game */ }
   ready() { /* play only: once, after every node in the scene is built */ }
-  update(dt: number) { this.node.rotation.y += this.params.spin * dt; }  // play only
+  update(dt: number) { this.node.rotation.y += this.params.spin * dt; }  // play only, once per frame, after systems
   destroy() { /* play only: free what ready() made */ }
 }
 ```
@@ -150,7 +150,8 @@ What a running scene gives scripts and systems:
 - `all` / `first` queries.
 - `players`: the `Player` list the launcher passed in.
 - `input(playerId)`: that player's latest input data (tilt, D-pad, buttons as plain data); scripts and systems read it, nothing is pushed.
-- `emit(event)` / `events()`: plain events, read by scripts that make effects (sparks, shake, HUD banners). Events emitted during a frame (by systems, in any substep) are what `events()` returns to scripts during the next frame; then they are dropped. Scripts run before systems, so effects are one frame (~16 ms) behind the rule that caused them.
+- `emit(event)` / `events()`: plain events, read by scripts that make effects (sparks, shake, HUD banners).
+- **Frame order:** each frame, systems run (in substeps, see `maxStep`), then every script's `update(dt)` runs once with the whole frame's `dt`. Scripts' `update` sees the events systems emitted this frame; then they are dropped. An event a script emits is seen by scripts in the next frame. So effects fire in the same frame as their cause, once each, and visuals always show the latest positions. *(Revised while planning: simpler than "scripts first, events next frame", and it removes the one-frame lag.)*
 - `overlaps(groupA, groupB)`: collider pairs that overlap right now (see Colliders).
 - `random()`: the game's random source, injectable for tests.
 - `end(result)`: report the result to the launcher (with the game's own delay, as today).
@@ -159,7 +160,7 @@ What a running scene gives scripts and systems:
 
 ### Game shell
 
-`defineSceneGame({ id, name, minPlayers, maxPlayers, controller, scene, scripts, systems, maxDt, maxStep?, render? })` returns the existing `GameDefinition`, so the launcher is unchanged. The shell owns what every game repeats today: canvas and `WebGLRenderer`, resize, the frame loop with a capped `dt`, input routing, teardown on `stop()`. `maxStep` splits a frame into equal substeps of at most that length, running scripts' `update` and then all systems once per substep (Pong needs 1/120 s today so a fast ball can't skip a paddle). `render` is an optional hook for a game that draws differently (Pong's bloom composer; kart's split screen later).
+`defineSceneGame({ id, name, minPlayers, maxPlayers, controller, scene, scripts, systems, maxDt, maxStep?, render? })` returns the existing `GameDefinition`, so the launcher is unchanged. The shell owns what every game repeats today: canvas and `WebGLRenderer`, resize, the frame loop with a capped `dt`, input routing, teardown on `stop()`. `maxStep` splits a frame into equal substeps of at most that length, running all systems once per substep (scripts' `update` still runs once per frame) (Pong needs 1/120 s today so a fast ball can't skip a paddle). `render` is an optional hook for a game that draws differently (Pong's bloom composer; kart's split screen later).
 
 ### Running without a screen
 

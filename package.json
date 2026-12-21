@@ -1,6 +1,6 @@
 {
   "name": "couch-games",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "workspaces": [
     "packages/*",
@@ -9,7 +9,7 @@
   "type": "module",
   "scripts": {
     "ready": "vp check && vp run -r test && vp run -r build",
-    "dev": "vp run --filter ./apps/launcher --filter ./apps/gamepad --filter ./apps/editor dev",
+    "dev": "vp run --filter ./apps/launcher --filter ./apps/gamepad dev",
     "build:pages": "vp run -r build && rm -rf apps/launcher/dist/gamepad && cp -r apps/gamepad/dist apps/launcher/dist/gamepad"
   },
   "devDependencies": {

@@ -20,6 +20,7 @@ import {
   addNode,
   duplicateNode,
   getNode,
+  loadError,
   moveNode,
   removeNode,
   updateNode,
@@ -123,6 +124,11 @@ async function save() {
   // A focused field commits its edit on blur, before the document is written.
   document.querySelector<HTMLElement>(":focus")?.blur();
   const { game, doc } = state;
+  const invalid = loadError(doc, game.scripts);
+  if (invalid !== null) {
+    notify(`Not saved: ${invalid}`, true);
+    return;
+  }
   const text = formatScene(doc);
   const res = await fetch("/__editor/save", {
     method: "POST",

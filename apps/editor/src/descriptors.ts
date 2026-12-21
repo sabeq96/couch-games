@@ -317,8 +317,11 @@ export function sharedCount(root: Object3D, material: Material): number {
   return count;
 }
 
-/** One field per param of a script, typed by the param's default; a `#…` string is a colour. */
-export function paramFields(cls: ScriptClass): Array<Field> {
+/** One field per param of a script, typed by the param's default; a `#…` string is a colour. An unknown script (no class) has none. */
+export function paramFields(cls: ScriptClass | undefined): Array<Field> {
+  if (cls === undefined) {
+    return [];
+  }
   return Object.entries(cls.params).map(([key, def]): Field => {
     if (typeof def === "object") {
       return { key, label: key, kind: "choice", options: [...def.choice] };

@@ -178,4 +178,8 @@ describe("paramFields", () => {
       { key: "mode", label: "mode", kind: "choice", options: ["a", "b"] },
     ]);
   });
+
+  it("has no fields for an unknown script", () => {
+    expect(paramFields(undefined)).toEqual([]);
+  });
 });

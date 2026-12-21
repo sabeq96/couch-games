@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { resolveParams, scriptEntry } from "@couch/engine";
-import type { ParamValue, ScriptEntry, ScriptRegistry } from "@couch/engine";
+import type { ParamValue, ScriptClass, ScriptEntry, ScriptRegistry } from "@couch/engine";
 import { paramFields } from "../descriptors.ts";
 import type { FieldValue } from "../descriptors.ts";
 import FieldInput from "./FieldInput.vue";
@@ -15,11 +15,13 @@ const emit = defineEmits<{ change: [entries: Array<ScriptEntry>] }>();
 
 const rows = computed(() =>
   props.entries.map((entry) => {
-    const cls = props.registry[entry.type];
+    // An entry whose type isn't registered stays listed so it can be moved or removed.
+    const cls: ScriptClass | undefined = props.registry[entry.type];
     return {
       entry,
+      unknown: cls === undefined,
       fields: paramFields(cls),
-      values: resolveParams(cls, entry.params),
+      values: cls === undefined ? {} : resolveParams(cls, entry.params),
     };
   }),
 );
@@ -75,6 +77,7 @@ function setParam(index: number, key: string, value: FieldValue) {
     >
       <div class="mb-1 flex items-center gap-1">
         <span class="flex-1 font-semibold">{{ row.entry.type }}</span>
+        <span v-if="row.unknown" class="badge badge-error badge-sm">unknown</span>
         <button
           class="btn btn-ghost btn-xs"
           :disabled="i === 0"

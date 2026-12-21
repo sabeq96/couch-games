@@ -22,6 +22,7 @@ const container = useTemplateRef<HTMLElement>("container");
 /** Why the scene can't be shown. */
 const error = ref<string | null>(null);
 let view: Viewport | undefined;
+let unmounted = false;
 
 /** Builds the scene, so one that doesn't fit its scripts shows the banner, not a crash. */
 function rebuild() {
@@ -41,8 +42,13 @@ function rebuild() {
 
 onMounted(async () => {
   // Colliders need Rapier's WebAssembly started before the first build.
-  await initPhysics();
-  if (container.value === null) {
+  try {
+    await initPhysics();
+  } catch (error_) {
+    error.value = messageOf(error_);
+    return;
+  }
+  if (unmounted || container.value === null) {
     return;
   }
   view = new Viewport(container.value, {
@@ -52,7 +58,10 @@ onMounted(async () => {
   view.setMode(props.mode);
   rebuild();
 });
-onUnmounted(() => view?.dispose());
+onUnmounted(() => {
+  unmounted = true;
+  view?.dispose();
+});
 
 watch(() => [props.doc, props.scripts], rebuild);
 watch(

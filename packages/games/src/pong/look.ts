@@ -2,6 +2,7 @@ import { Color } from "three";
 import type { Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D } from "three";
 import type { World } from "@couch/engine";
 import { NO_COLOR } from "../colors.ts";
+import { couch } from "../couch/index.ts";
 import type { PowerUpKind } from "./powerups.ts";
 import type { Side } from "./rules.ts";
 import { BALL, FIELD, S } from "./rules.ts";
@@ -29,7 +30,7 @@ export function glow(color: string, intensity: number): Color {
 
 /** The colour of the player on `side` (first player left, second right). */
 export function sideColor(world: World, side: Side): string {
-  return world.players[side === "left" ? 0 : 1]?.color ?? NO_COLOR;
+  return couch(world).players[side === "left" ? 0 : 1]?.color ?? NO_COLOR;
 }
 
 const isBasic = (m: Material | Array<Material>): m is MeshBasicMaterial =>

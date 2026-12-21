@@ -1,4 +1,5 @@
 import type { System } from "@couch/engine";
+import { couch } from "../../couch/index.ts";
 import type { Side } from "../rules.ts";
 import { Match } from "../scripts/Match.ts";
 
@@ -19,9 +20,9 @@ export const ending: System = (world, dt) => {
   if (match.endIn > 0) {
     return;
   }
-  const [left, right] = world.players;
+  const [left, right] = couch(world).players;
   const order: Array<Side> = winner === "left" ? ["left", "right"] : ["right", "left"];
-  world.end({
+  couch(world).end({
     scores: order.flatMap((side) => {
       const player = side === "left" ? left : right;
       return player ? [{ playerId: player.id, score: match.score[side] }] : [];

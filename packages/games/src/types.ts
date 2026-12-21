@@ -9,4 +9,4 @@ export type {
   GameContext,
   GameInstance,
   GameDefinition,
-} from "@couch/engine";
+} from "./couch/contract.ts";

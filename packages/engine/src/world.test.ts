@@ -235,7 +235,7 @@ describe("input", () => {
 });
 
 describe("service", () => {
-  class Score {
+  class Counter {
     n = 1;
   }
   class Other {}
@@ -243,13 +243,13 @@ describe("service", () => {
   class Derived extends Base {}
 
   it("finds a service by class, including by its base class", async () => {
-    const w = await world([], { services: [new Score(), new Derived()] });
-    expect(w.service(Score).n).toBe(1);
+    const w = await world([], { services: [new Counter(), new Derived()] });
+    expect(w.service(Counter).n).toBe(1);
     expect(w.service(Base)).toBeInstanceOf(Derived);
   });
 
   it("throws for a missing service", async () => {
-    const w = await world([], { services: [new Score()] });
+    const w = await world([], { services: [new Counter()] });
     expect(() => w.service(Other)).toThrow(/no Other service/);
   });
 });

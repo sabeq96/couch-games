@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SceneGame } from "@couch/engine";
+import type { SceneGame } from "@couch/games";
 
 defineProps<{
   games: Array<SceneGame>;

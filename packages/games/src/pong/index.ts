@@ -1,15 +1,22 @@
-import { defineSceneGame } from "@couch/engine";
+import { defineCouchGame } from "../couch/index.ts";
+import type { Player } from "../couch/index.ts";
 import { bloom } from "./bloom.ts";
 import scene from "./scene.json";
 import { scripts } from "./scripts/index.ts";
 import { systems } from "./systems/index.ts";
 
-export const pong = defineSceneGame({
+/** The first player is the left paddle, the second the right. */
+export function pongOwner(_player: Player, position: number): string {
+  return position === 0 ? "left" : "right";
+}
+
+export const pong = defineCouchGame({
   id: "pong",
   name: "Pong",
   minPlayers: 2,
   maxPlayers: 2,
   controller: "tilt",
+  owner: pongOwner,
   scene,
   scripts,
   systems,

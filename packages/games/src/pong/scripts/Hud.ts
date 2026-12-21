@@ -1,4 +1,5 @@
 import { Script } from "@couch/engine";
+import { couch } from "../../couch/index.ts";
 import { KIND_STYLE, sideColor } from "../look.ts";
 import { KINDS, POWERUP } from "../powerups.ts";
 import { isMatchEvent } from "../rules.ts";
@@ -149,7 +150,7 @@ export class Hud extends Script {
   }
 
   #player(side: Side) {
-    const player = this.world.players[side === "left" ? 0 : 1];
+    const player = couch(this.world).players[side === "left" ? 0 : 1];
     return { name: player?.name ?? "", color: sideColor(this.world, side) };
   }
 

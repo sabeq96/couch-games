@@ -1,15 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowReactive, useTemplateRef } from "vue";
-import {
-  LAYOUTS,
-  createKeyboard,
-  formatScene,
-  normalizeKey,
-  readScene,
-  withBuiltins,
-} from "@couch/engine";
-import type { GameInstance, GameResult, ScriptEntry, SceneGame, SceneJson } from "@couch/engine";
-import { PLAYER_COLORS, sceneGames } from "@couch/games";
+import { formatScene, normalizeKey, readScene, withBuiltins } from "@couch/engine";
+import type { ScriptEntry, SceneJson } from "@couch/engine";
+import { LAYOUTS, PLAYER_COLORS, createKeyboard, sceneGames } from "@couch/games";
+import type { GameInstance, GameResult, SceneGame } from "@couch/games";
 import type { Object3D } from "three";
 import Inspector from "./components/Inspector.vue";
 import SceneTree from "./components/SceneTree.vue";

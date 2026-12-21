@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { writeScene } from "@couch/engine";
-import type { SceneGame } from "@couch/engine";
+import type { SceneGame } from "@couch/games";
 import { Group, Scene } from "three";
 import { markSaved, savedScene } from "./saved.ts";
 

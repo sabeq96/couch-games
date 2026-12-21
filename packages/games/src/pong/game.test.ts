@@ -1,6 +1,9 @@
 import { buildScene, createWorld, Script, writeScene } from "@couch/engine";
-import type { GameEvent, GameResult, Player } from "@couch/engine";
+import type { GameEvent } from "@couch/engine";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { Couch, couchInput, phoneSource } from "../couch/index.ts";
+import type { GameResult, Player } from "../couch/index.ts";
+import { pongOwner } from "./index.ts";
 import { POWERUP } from "./powerups.ts";
 import type { PowerUpKind } from "./powerups.ts";
 import {
@@ -44,11 +47,10 @@ async function pong(random: () => number = () => 0.5, end?: (result: GameResult)
     scene: json,
     scripts: registry,
     systems,
-    players: [p1, p2],
-    layout: "tilt",
+    input: couchInput("tilt", [p1, p2], pongOwner),
+    services: [new Couch([p1, p2], end ?? (() => {}))],
     random,
     maxStep: 1 / 120,
-    end,
   });
   world.spawn("Collector");
   const paddles = world.all(Paddle);
@@ -240,7 +242,7 @@ describe("PongMatch", () => {
   });
   it("setTilt eases paddle toward target, limited by maxSpeed", async () => {
     const g = await pong();
-    g.world.setInput(p1.id, { tilt: 1 });
+    g.world.send(phoneSource(p1.id), { tilt: 1 });
     g.world.step(0.01);
     expect(g.paddle("left").y).toBeCloseTo(FIELD.height / 2 + PADDLE.maxSpeed * 0.01);
     g.world.step(1);
@@ -248,7 +250,7 @@ describe("PongMatch", () => {
   });
   it("smooths small tilt changes instead of jumping to them", async () => {
     const g = await pong();
-    g.world.setInput(p1.id, { tilt: 0.1 });
+    g.world.send(phoneSource(p1.id), { tilt: 0.1 });
     g.world.step(1 / 60);
     const target = tiltToPaddleY(0.1);
     expect(g.paddle("left").y).toBeGreaterThan(FIELD.height / 2);
@@ -257,13 +259,13 @@ describe("PongMatch", () => {
   it("ignores input that is not a tilt", async () => {
     const g = await pong();
     for (const data of [null, 5, {}, { tilt: "1" }, { dpad: "up" }]) {
-      g.world.setInput(p1.id, data);
+      g.world.send(phoneSource(p1.id), data);
       g.world.step(0.1);
       expect(g.paddle("left").y).toBeCloseTo(FIELD.height / 2, 9);
     }
-    g.world.setInput(p2.id, { tilt: 1 });
+    g.world.send(phoneSource(p2.id), { tilt: 1 });
     g.world.step(0.01);
-    g.world.setInput(p2.id, { tilt: null });
+    g.world.send(phoneSource(p2.id), { tilt: null });
     g.world.step(1);
     expect(g.paddle("right").y).toBeCloseTo(tiltToPaddleY(1)); // keeps the last good target
     expect(g.paddle("left").y).toBeCloseTo(FIELD.height / 2, 9);
@@ -353,7 +355,7 @@ describe("paddle-size and speed effects", () => {
   it("big paddle stays inside the field", async () => {
     const g = await pong();
     g.match.effects.left = { big: 3 };
-    g.world.setInput(p1.id, { tilt: -1 });
+    g.world.send(phoneSource(p1.id), { tilt: -1 });
     g.world.step(1);
     expect(g.paddle("left").y).toBeCloseTo(64);
   });

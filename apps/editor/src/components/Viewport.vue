@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import { initPhysics } from "@couch/engine";
 import type { SceneJson, ScriptRegistry } from "@couch/engine";
+import { loadError } from "../doc.ts";
 import type { NodePath } from "../doc.ts";
 import { Viewport } from "../viewport.ts";
 import type { Transform, TransformMode } from "../viewport.ts";
@@ -24,15 +25,13 @@ let view: Viewport | undefined;
 
 /** Builds the scene, so one that doesn't fit its scripts shows the banner, not a crash. */
 function rebuild() {
-  try {
-    view?.show(props.doc, props.scripts, props.selected);
-    error.value = null;
-  } catch (error_) {
-    error.value =
-      typeof error_ === "object" && error_ !== null && "message" in error_
-        ? String(error_.message)
-        : String(error_);
+  const message = loadError(props.doc, props.scripts);
+  if (message !== null) {
+    error.value = message;
+    return;
   }
+  view?.show(props.doc, props.scripts, props.selected);
+  error.value = null;
 }
 
 onMounted(async () => {

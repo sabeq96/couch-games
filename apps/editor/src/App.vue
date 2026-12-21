@@ -20,6 +20,7 @@ import {
 import type { NodePath } from "./doc.ts";
 import { writeField } from "./descriptors.ts";
 import type { Field, FieldValue, Target } from "./descriptors.ts";
+import { markSaved, savedScene } from "./saved.ts";
 import { clearDraft, loadDraft, saveDraft } from "./draft.ts";
 import type { Transform, TransformMode } from "./viewport.ts";
 
@@ -48,8 +49,8 @@ function openGame(game: SceneGame): EditorState {
   if (draft?.dropped) {
     notify(`Dropped the unsaved edits to ${game.name}: they no longer fit its scripts.`, true);
   }
-  const doc = draft?.scene ?? game.scene;
-  savedText = formatScene(game.scene);
+  const doc = draft?.scene ?? savedScene(game);
+  savedText = formatScene(savedScene(game));
   return {
     game,
     history: new History(doc),
@@ -125,6 +126,7 @@ async function save() {
     return;
   }
   savedText = text;
+  markSaved(game.id, doc);
   clearDraft(game.id);
   state.dirty = false;
   notify("Saved");

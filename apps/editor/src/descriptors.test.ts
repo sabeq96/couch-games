@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { Script } from "@couch/engine";
+import { Script, writeScene } from "@couch/engine";
 import {
   AmbientLight,
   BoxGeometry,
@@ -69,6 +69,19 @@ describe("writeField", () => {
     expect(mesh.geometry.uuid).toBe(uuid);
     expect(mesh.geometry.parameters).toMatchObject({ width: 5, height: 2, depth: 3 });
     expect(mesh.geometry.getAttribute("position").getX(0)).toBe(2.5);
+  });
+
+  it("changes a shared geometry for every mesh that uses it, and saves it once", () => {
+    const geometry = new BoxGeometry(1, 1, 1);
+    const root = new Scene();
+    const a = new Mesh(geometry, new MeshStandardMaterial());
+    const b = new Mesh(geometry, new MeshStandardMaterial());
+    root.add(a, b);
+    writeField(b, "geometry", { key: "width", label: "width", kind: "number" }, 5);
+    expect(a.geometry).toBe(b.geometry);
+    expect(a.geometry.uuid).toBe(geometry.uuid);
+    const json = writeScene(root);
+    expect(json.geometries).toEqual([expect.objectContaining({ uuid: geometry.uuid, width: 5 })]);
   });
 
   it("reads a geometry field from its parameters", () => {

@@ -1,5 +1,5 @@
-import { readScene, writeScene } from "@couch/engine";
-import type { SceneJson } from "@couch/engine";
+import { checkScripts, readScene, withBuiltins, writeScene } from "@couch/engine";
+import type { SceneJson, ScriptRegistry } from "@couch/engine";
 import type { Object3D } from "three";
 
 /** Where a node sits: child indices from the scene root, e.g. [0, 2] is the first child's third child. */
@@ -52,6 +52,18 @@ export function edit(doc: SceneJson, change: (root: Object3D) => void): SceneJso
 
 function isObject3D(value: unknown): value is Object3D {
   return typeof value === "object" && value !== null && "isObject3D" in value;
+}
+
+/** Why a document can't be shown (the red banner's text), or `null` when it can. */
+export function loadError(doc: SceneJson, scripts: ScriptRegistry): string | null {
+  try {
+    checkScripts(readScene(doc), withBuiltins(scripts));
+    return null;
+  } catch (error) {
+    return typeof error === "object" && error !== null && "message" in error
+      ? String(error.message)
+      : String(error);
+  }
 }
 
 /** The object at `path` under `root`. Throws when there is none. */

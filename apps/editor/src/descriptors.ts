@@ -263,7 +263,16 @@ function rebuild(mesh: Mesh, key: string, value: FieldValue): void {
   }
   geometry.uuid = old.uuid;
   geometry.name = old.name;
-  mesh.geometry = geometry;
+  // Like a shared material, a shared geometry changes for every mesh that uses it.
+  let top: Object3D = mesh;
+  while (top.parent !== null) {
+    top = top.parent;
+  }
+  top.traverse((object) => {
+    if (isMesh(object) && object.geometry === old) {
+      object.geometry = geometry;
+    }
+  });
   old.dispose();
 }
 

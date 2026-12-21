@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { readScene, writeScene } from "@couch/engine";
+import { readScene, Script, writeScene } from "@couch/engine";
 import type { SceneJson } from "@couch/engine";
 import { pong } from "@couch/games";
 import { BoxGeometry, DirectionalLight, Group, Mesh, MeshStandardMaterial, Scene } from "three";
@@ -10,6 +10,7 @@ import {
   edit,
   getNode,
   History,
+  loadError,
   moveNode,
   removeNode,
   updateNode,
@@ -283,5 +284,36 @@ describe("History", () => {
     }
     expect(undos).toBe(99);
     expect(history.current).toEqual({ ...a, i: 50 });
+  });
+});
+
+function withScripts(scripts: Array<{ type: string; params?: Record<string, number> }>) {
+  const root = new Scene();
+  const node = new Group();
+  node.name = "Arena";
+  node.userData.scripts = scripts;
+  root.add(node);
+  return writeScene(root);
+}
+
+describe("loadError", () => {
+  class Known extends Script {
+    static params = { speed: 1 };
+  }
+
+  it("is null for a scene that fits its scripts", () => {
+    expect(loadError(withScripts([{ type: "Known" }, { type: "Collider" }]), { Known })).toBeNull();
+  });
+
+  it("names an unknown script and its node", () => {
+    expect(loadError(withScripts([{ type: "Gone" }]), { Known })).toBe(
+      'Unknown script "Gone" on node "Arena"',
+    );
+  });
+
+  it("names an unknown param", () => {
+    expect(loadError(withScripts([{ type: "Known", params: { pace: 2 } }]), { Known })).toBe(
+      'Unknown param "pace" for script "Known" on node "Arena"',
+    );
   });
 });

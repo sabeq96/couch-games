@@ -171,11 +171,11 @@ describe("defineSceneGame", () => {
     );
   });
 
-  it("throws for a scene naming an unknown script", () => {
+  it("does not throw at definition for a scene naming an unknown script; play and create do", () => {
     const broken = sceneOf([{ name: "X", scripts: [{ type: "Nope" }] }]);
-    expect(() => sceneGameWith(options({ scene: broken }), () => fakeRenderer().asWebGL)).toThrow(
-      'Unknown script "Nope" on node "X"',
-    );
+    const game = sceneGameWith(options({ scene: broken }), () => fakeRenderer().asWebGL);
+    expect(() => game.play(fakeContext().ctx, broken)).toThrow('Unknown script "Nope" on node "X"');
+    expect(() => game.create(fakeContext().ctx)).toThrow('Unknown script "Nope" on node "X"');
   });
 });
 

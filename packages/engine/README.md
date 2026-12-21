@@ -58,7 +58,7 @@ export const hockey = defineSceneGame({
 });
 ```
 
-Add it to `games` in `packages/games/src/index.ts`. A scene naming an unknown script or param throws (`Unknown script "X" on node "Path/To/Node"`, `Unknown param "p" for script "X" on node "…"`) when the module loads, so a test that imports the game catches it.
+Add it to `games` in `packages/games/src/index.ts` so the launcher lists it, and to `sceneGames` in the same file so the editor can edit and play it. A scene naming an unknown script or param doesn't fail when the game is defined: `play` / `create` throw (`Unknown script "X" on node "Path/To/Node"`, `Unknown param "p" for script "X" on node "…"`) when the game starts, and the editor shows the message in a red banner. A test that calls `game.create(ctx)` catches it. A scene that isn't Three.js JSON throws at definition.
 
 For custom drawing (post-processing, split screen) pass `render: ({ renderer, scene, world, camera }) => ({ resize, render, dispose })`. Without it the shell draws `world.root` from the first `PerspectiveCamera` in the scene.
 
@@ -217,7 +217,7 @@ Run `npm run dev` at the repo root and open the editor on port 5175. Pick a game
 
 - **Add** menu: a group, a mesh (box, sphere, cylinder, cone, capsule, torus, plane, circle, ring), a light (ambient, hemisphere, directional, point, spot) or a perspective camera. The inspector edits the object's transform, its type's own properties, its material and geometry, and its scripts (add, remove, params).
 - **Shared materials and geometries stay shared.** Editing one that several objects use changes all of them, the inspector says "shared by N objects", and the saved file keeps one copy. There is no make-unique button; a script can clone at runtime (`mesh.material = mesh.material.clone()`), and the clone is not saved.
-- **Save** (Ctrl+S) writes `packages/games/src/<game>/scene.json`; Ctrl+Z / Ctrl+Shift+Z undo and redo; unsaved changes survive a reload as a draft. A scene naming an unknown script or param, or a script whose `build()` throws, shows a red banner with the message instead of a blank page.
+- **Save** (Ctrl+S) writes `packages/games/src/<game>/scene.json`; Ctrl+Z / Ctrl+Shift+Z undo and redo; unsaved changes survive a reload as a draft. If the scene shown names an unknown script or param (a saved file after a rename in code), or a script's `build()` throws, the viewport shows a red banner with the message instead of a blank page. A draft that no longer fits the scripts is dropped, with a toast, and the saved file is shown instead.
 - **Play** runs the edited scene (saved or not) with keyboard players, in place of the edit view; keys are those of the layout table above.
 
 The editor is dev-only and never deployed.

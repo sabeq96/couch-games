@@ -53,7 +53,7 @@ export interface SceneGame extends GameDefinition {
 
 /**
  * Wraps a scene, scripts and systems into a `GameDefinition`. The shell owns the canvas,
- * renderer, resize, frame loop, input routing and teardown. Throws for a scene that is not Three.js JSON or names an unknown script or param.
+ * renderer, resize, frame loop, input routing and teardown. Throws for a scene that is not Three.js JSON. A scene naming an unknown script or param throws from `play` / `create`, so a bad scene file doesn't stop the editor from loading.
  */
 export function defineSceneGame(opts: SceneGameOptions): SceneGame {
   return sceneGameWith(opts, () => new WebGLRenderer({ antialias: true }));
@@ -65,7 +65,7 @@ export function sceneGameWith(
   createRenderer: () => WebGLRenderer,
 ): SceneGame {
   const { id, name, minPlayers, maxPlayers, controller, scripts, systems } = opts;
-  checkScripts(readScene(opts.scene), withBuiltins(scripts));
+  readScene(opts.scene); // not Three.js JSON throws here; unknown scripts throw in `play`
   const game: SceneGame = {
     id,
     name,

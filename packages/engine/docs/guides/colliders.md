@@ -62,6 +62,6 @@ A `Contact` is `{ a, b, normal, depth }`:
 ## Remember
 
 - **Call `world.root.updateMatrixWorld()` first** (once per system is enough): positions come from `matrixWorld`, which Three.js only refreshes when asked. Moving a node and querying in the same system needs it.
-- **Cost**: every query tests each collider in `groupA` against every other collider, shape against shape. Keep groups small and query only the pairs you need.
+- **Cost**: a query walks every collider in the tree and shape-tests each `groupA` collider against the colliders in `groupB` only. Keep groups small and query only the pairs you need.
 - **The engine does not respond for you.** Push apart, reflect, damage: all in a system.
 - **A collider can also be a pure sensor**: query it, never push.

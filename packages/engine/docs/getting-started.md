@@ -57,7 +57,7 @@ import {
 } from "three";
 import type { ScriptEntry } from "@couch/engine";
 
-export function buildScene() {
+export function makeScene() {
   const scene = new Scene();
 
   const camera = new PerspectiveCamera(50, 1, 0.1, 100);
@@ -85,21 +85,13 @@ The engine draws from the first `PerspectiveCamera` in the scene and sets its as
 Input has three parts. **Actions** declare what an owner can do (`move` is an axis). **Bindings** turn messages from a **source** into those actions: `keys` maps keyboard keys. `keyboard: true` makes the shell send the window's key events to the source called `"keyboard"`.
 
 ```ts
-// main.ts
-import { keys, mount } from "@couch/engine";
-import { Mover } from "./mover.ts";
-import { buildScene } from "./scene.ts";
+// input.ts
+import { keys } from "@couch/engine";
+import type { InputOptions } from "@couch/engine";
 
-const container = document.getElementById("app");
-if (container === null) {
-  throw new Error("#app is missing");
-}
-
-const game = mount(container, {
-  scene: buildScene(),
-  scripts: { Mover },
-  systems: [],
-  input: {
+// A function, so each world gets fresh bindings: `keys` remembers which keys are down.
+export function makeInput(): InputOptions {
+  return {
     actions: { move: "axis" },
     bindings: [
       keys("hero", {
@@ -109,7 +101,27 @@ const game = mount(container, {
         ArrowRight: { axis: "move", dir: 1 },
       }),
     ],
-  },
+  };
+}
+```
+
+```ts
+// main.ts
+import { mount } from "@couch/engine";
+import { makeInput } from "./input.ts";
+import { Mover } from "./mover.ts";
+import { makeScene } from "./scene.ts";
+
+const container = document.getElementById("app");
+if (container === null) {
+  throw new Error("#app is missing");
+}
+
+const game = mount(container, {
+  scene: makeScene(),
+  scripts: { Mover },
+  systems: [],
+  input: makeInput(),
   keyboard: true,
 });
 
@@ -124,14 +136,22 @@ Run it and hold `D`: the box slides right at 4 units a second. If the scene name
 
 ```ts
 import { createWorld } from "@couch/engine";
+import { makeInput } from "./input.ts";
+import { Mover } from "./mover.ts";
+import { makeScene } from "./scene.ts";
 
-const world = await createWorld({ scene: buildScene(), scripts: { Mover }, systems: [], input });
+const world = await createWorld({
+  scene: makeScene(),
+  scripts: { Mover },
+  systems: [],
+  input: makeInput(),
+});
 world.send("keyboard", { key: "d", down: true });
 world.step(0.5);
 // world.first(Mover).node.position.x is now 2
 ```
 
-`input` is the same object you gave `mount`. Create a fresh one per world: bindings such as `keys` remember which keys are down.
+Call `makeInput()` once per world: bindings such as `keys` remember which keys are down.
 
 ## Next steps
 

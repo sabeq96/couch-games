@@ -1,10 +1,9 @@
-import { Color, DisplayMode, Engine } from "excalibur";
 import { NO_COLOR } from "../colors.ts";
 import type { GameDefinition, GameInstance } from "../types.ts";
 import { createPongHud } from "./hud.ts";
-import { BACKGROUND, createPongRenderer } from "./render.ts";
+import { createPongRenderer } from "./render.ts";
 import type { Side } from "./rules.ts";
-import { FIELD, PongMatch } from "./rules.ts";
+import { PongMatch } from "./rules.ts";
 
 const MAX_DT = 1 / 30; // s; avoids the ball tunnelling through a paddle after a stall
 const END_DELAY = 1000; // ms the final score stays visible
@@ -16,17 +15,6 @@ export const pong: GameDefinition = {
   maxPlayers: 2,
   controller: "tilt",
   create(ctx): GameInstance {
-    const canvas = document.createElement("canvas");
-    ctx.container.append(canvas);
-
-    const engine = new Engine({
-      canvasElement: canvas,
-      width: FIELD.width,
-      height: FIELD.height,
-      displayMode: DisplayMode.FitContainer,
-      backgroundColor: Color.fromHex(BACKGROUND),
-    });
-
     const match = new PongMatch();
     const sides: Record<string, Side> = {};
     const [left, right] = ctx.players;
@@ -41,15 +29,19 @@ export const pong: GameDefinition = {
       left: { name: left?.name ?? "", color: left?.color ?? NO_COLOR },
       right: { name: right?.name ?? "", color: right?.color ?? NO_COLOR },
     };
-    const renderer = createPongRenderer(engine, match, {
+    const renderer = createPongRenderer(ctx.container, match, {
       left: players.left.color,
       right: players.right.color,
     });
-    const hud = createPongHud(engine, match, players);
+    const hud = createPongHud(ctx.container, match, players);
 
     let endTimer: ReturnType<typeof setTimeout> | undefined;
-    engine.on("preupdate", ({ elapsed }) => {
-      const dt = Math.min(elapsed / 1000, MAX_DT);
+    let frame = 0;
+    let last: number | null = null;
+    const loop = (now: number) => {
+      frame = requestAnimationFrame(loop);
+      const dt = last === null ? 0 : Math.min((now - last) / 1000, MAX_DT);
+      last = now;
       match.update(dt);
       const events = match.takeEvents();
       renderer.update(events, dt);
@@ -67,20 +59,8 @@ export const pong: GameDefinition = {
           });
         }, END_DELAY);
       }
-    });
-
-    let stopped = false;
-    engine
-      .start()
-      .catch((error: unknown) => {
-        console.error("Pong failed to start", error);
-      })
-      .finally(() => {
-        // stop() may have run before start resolved; make sure the engine is not left running.
-        if (stopped) {
-          engine.stop();
-        }
-      });
+    };
+    frame = requestAnimationFrame(loop);
 
     return {
       input(playerId, data) {
@@ -96,11 +76,10 @@ export const pong: GameDefinition = {
         }
       },
       stop() {
-        stopped = true;
+        cancelAnimationFrame(frame);
         clearTimeout(endTimer);
-        engine.stop();
-        engine.dispose();
-        canvas.remove();
+        hud.dispose();
+        renderer.dispose();
       },
     };
   },

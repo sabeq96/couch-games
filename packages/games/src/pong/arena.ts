@@ -41,7 +41,7 @@ export interface Arena {
 // The static court: dark floor, a grid fading into the fog, glowing walls, centre line and goal lines.
 export function buildArena(scene: Scene, colors: Record<Side, string>): Arena {
   scene.background = new Color(BACKGROUND);
-  scene.fog = new FogExp2(BACKGROUND, 0.07);
+  scene.fog = new FogExp2(BACKGROUND, 0.035);
   scene.add(new AmbientLight("#5B5BFF", 0.25));
   const key = new DirectionalLight("#FFFFFF", 0.4);
   key.position.set(0, 10, 6);

@@ -65,14 +65,13 @@ export const pong: GameDefinition = {
     return {
       input(playerId, data) {
         const side = sides[playerId];
-        if (
-          side &&
-          typeof data === "object" &&
-          data !== null &&
-          "tilt" in data &&
-          typeof data.tilt === "number"
-        ) {
+        if (!side || typeof data !== "object" || data === null) {
+          return;
+        }
+        if ("tilt" in data && typeof data.tilt === "number") {
           match.setTilt(side, data.tilt);
+        } else if ("button" in data && data.button === "smash") {
+          match.smash(side);
         }
       },
       stop() {

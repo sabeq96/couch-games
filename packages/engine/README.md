@@ -1,19 +1,20 @@
 # @couch/engine
 
-A small node / script / system engine on Three.js. A game is a scene file (a tree of nodes), the scripts its nodes carry, and the systems that run its rules. `defineSceneGame` turns those into the launcher's `GameDefinition`.
+A small node / script / system engine on Three.js. A game is a scene file (a Three.js object tree in Three.js's JSON), the scripts its nodes carry, and the systems that run its rules. `defineSceneGame` turns those into the launcher's `GameDefinition`.
 
 ## Concepts
 
-- **Node**: a Three.js `Object3D`. Name, position, rotation, scale and children come from the scene file. A node with no script is a plain group.
-- **Script**: a class attached to one node (at most one per node). It has params (declared defaults, set per node in the scene) and four lifecycle methods, all optional: `build()`, `ready()`, `update(dt)`, `destroy()`.
+- **Node**: any Three.js `Object3D` (group, mesh, light, camera…). The scene file holds it as Three.js writes it. A node with no script is a plain object.
+- **Script**: a class attached to a node; a node lists any number of scripts in `userData.scripts` (`[{ type, params }]`), and a script finds a sibling with `this.get(Cls)`. It has params (declared defaults, set per node in the scene) and four lifecycle methods, all optional: `build()`, `ready()`, `update(dt)`, `destroy()`.
 - **System**: a plain function `(world, dt) => void` for a rule that spans nodes (movement, bounces, scoring).
-- **Scene**: the JSON file (`SceneFile`) listing the node tree, each node's script and the params that differ from defaults.
+- **Scene**: Three.js JSON (`SceneJson`, what `Object3D.toJSON()` returns). `readScene` makes the tree, `writeScene` serialises it again without runtime objects, `formatScene` gives the file text.
+- **Runtime objects**: whatever scripts add (in `build()`, `ready()`, or by `spawn`) gets `userData.runtime = true` and is never saved.
 - **World**: a scene in play. Systems and scripts use it to query scripts, read input and players, emit events, spawn and remove nodes, check overlaps and end the game.
 - **Events**: plain objects `{ type, ... }` emitted by systems, read by scripts that make effects (sparks, shake, HUD).
 - **Colliders**: the built-in `Collider` script marks a flat box or circle in a named group; `world.overlaps(a, b)` lists touching pairs.
 - **Game shell**: `defineSceneGame` owns the canvas, renderer, resize, frame loop (with a capped `dt`), input routing and teardown.
 
-Built-in scripts, usable in any scene: `Shape` (box, sphere, cylinder, plane), `Light` (ambient, directional, point), `Camera` (what the game renders from) and `Collider`. Their names are reserved: a game script with one of these names throws.
+The only built-in script is `Collider`. Its name is reserved: a game script with that name throws. Meshes, lights and cameras are plain Three.js objects in the scene.
 
 ## Frame order
 
@@ -48,9 +49,9 @@ export const hockey = defineSceneGame({
 });
 ```
 
-Add it to `games` in `packages/games/src/index.ts`. A scene naming an unknown script or param throws `SceneError` when the module loads, so a test that imports the game catches it.
+Add it to `games` in `packages/games/src/index.ts`. A scene naming an unknown script or param throws (`Unknown script "X" on node "Path/To/Node"`, `Unknown param "p" for script "X" on node "…"`) when the module loads, so a test that imports the game catches it.
 
-For custom drawing (post-processing, split screen) pass `render: ({ renderer, scene, world, camera }) => ({ resize, render, dispose })`. Without it the shell draws `world.root` from the first `Camera` script's camera.
+For custom drawing (post-processing, split screen) pass `render: ({ renderer, scene, world, camera }) => ({ resize, render, dispose })`. Without it the shell draws `world.root` from the first `PerspectiveCamera` in the scene.
 
 ### Add a script with params
 
@@ -187,8 +188,8 @@ Pong                 Match        score, effects, serve and power-up timers
 ├─ Right shield      Shield       side: right
 │  └─ Hitbox         Collider     group: shield
 ├─ Arena             Arena        floor, grids, lines, walls, goal lines
-├─ Ambient light     Light
-├─ Key light         Light        directional
+├─ Ambient light     AmbientLight
+├─ Key light         DirectionalLight
 ├─ Camera            CourtCamera
 ├─ Ball trail        Trail
 ├─ Bonus ball trail  Trail        bonus: true
@@ -201,7 +202,7 @@ Pong                 Match        score, effects, serve and power-up timers
 - `Match`: the match state (score, effects, timers, winner). No visuals.
 - `Paddle`, `Ball`, `PowerUp`, `Shield`: their state (positions in field units over the node's x/z) and their look. Meshes and lights in `build()` in a neutral grey; player colours in `ready()`; per-frame glow, pulse and visibility in `update()`.
 - `Arena`: the court. A wall flashes when the main ball's vertical direction flips on its half; walls take the scorer's colour on `point`; it exposes `pointGlow`, which the bloom follows.
-- `CourtCamera`: Pong's own camera (not the built-in `Camera`). `fit(width, height)` keeps the court in view at any aspect ratio; it shakes on `hit`, `shieldSave` and `point`.
+- `CourtCamera`: Pong's own camera. `fit(width, height)` keeps the court in view at any aspect ratio; it shakes on `hit`, `shieldSave` and `point`.
 - `Trail`, `Sparks`: effects driven by the balls and by events.
 - `Hud`: the HTML overlay (names, score, power-up badges, banners), created in `ready()` under `world.container`, removed in `destroy()`.
 

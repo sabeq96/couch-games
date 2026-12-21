@@ -1,50 +1,54 @@
-import { MathUtils, Object3D } from "three";
-import type { SceneFile, SceneNode } from "./scene.ts";
-import type { Script, ScriptRegistry } from "./script.ts";
+import type { Object3D } from "three";
 import { withBuiltins } from "./builtins.ts";
-import { resolveParams } from "./script.ts";
+import { checkScripts, entriesOf, readScene } from "./scene.ts";
+import { resolveParams, setScriptsOn } from "./script.ts";
+import type { Script, ScriptRegistry } from "./script.ts";
 
-export interface BuiltScene {
-  root: Object3D;
-  /** Every node's script, in tree order. */
-  scripts: Array<Script>;
+/** Flags every object under `root` that is not in `known` as runtime, and adds it to `known`. */
+export function markRuntime(root: Object3D, known: WeakSet<Object3D>): void {
+  root.traverse((object) => {
+    if (!known.has(object)) {
+      object.userData.runtime = true;
+      known.add(object);
+    }
+  });
 }
 
-/** Makes one node (and its children) under `parent`, running `build()`; pushes the scripts to `out`. `registry` already includes the built-ins. */
-export function buildNode(
-  spec: SceneNode,
-  parent: Object3D,
-  registry: ScriptRegistry,
-  out: Array<Script>,
-) {
-  const node = new Object3D();
-  node.name = spec.name;
-  node.position.fromArray(spec.position ?? [0, 0, 0]);
-  const [x, y, z] = (spec.rotation ?? [0, 0, 0]).map((deg) => MathUtils.degToRad(deg));
-  node.rotation.set(x, y, z);
-  node.scale.fromArray(spec.scale ?? [1, 1, 1]);
-  parent.add(node);
-  if (spec.script !== undefined) {
-    const cls = registry[spec.script];
+/** Makes one node's scripts from its `userData.scripts` and attaches them. `registry` includes the built-ins. */
+export function createScripts(node: Object3D, registry: ScriptRegistry): Array<Script> {
+  const list = entriesOf(node).map(({ type, params }) => {
+    const cls = registry[type];
     const script = new cls();
     script.node = node;
-    script.params = resolveParams(cls, spec.params);
-    node.userData.script = script;
-    script.build();
-    out.push(script);
-  }
-  for (const child of spec.children ?? []) {
-    buildNode(child, node, registry, out);
-  }
+    script.params = resolveParams(cls, params);
+    return script;
+  });
+  setScriptsOn(node, list);
+  return list;
 }
 
-/** Makes the scene's node tree under a fresh root and runs each script's `build()`, in tree order. */
-export function buildScene(scene: SceneFile, registry: ScriptRegistry): BuiltScene {
-  const scripts = withBuiltins(registry);
-  const root = new Object3D();
-  const out: Array<Script> = [];
-  for (const spec of scene.nodes) {
-    buildNode(spec, root, scripts, out);
+/**
+ * Reads the scene, checks its scripts, then makes each node's scripts and runs their `build()`,
+ * in tree order and list order. Whatever the scripts add is flagged `userData.runtime`.
+ * Throws for a scene that is not Three.js JSON or names an unknown script or param.
+ */
+export function buildScene(json: unknown, registry: ScriptRegistry): Object3D {
+  const all = withBuiltins(registry);
+  const root = readScene(json);
+  checkScripts(root, all);
+  const known = new WeakSet<Object3D>();
+  const nodes: Array<Object3D> = [];
+  root.traverse((node) => {
+    known.add(node);
+    if (node !== root) {
+      nodes.push(node); // the root carries no scripts
+    }
+  });
+  for (const node of nodes) {
+    for (const script of createScripts(node, all)) {
+      script.build();
+    }
   }
-  return { root, scripts: out };
+  markRuntime(root, known);
+  return root;
 }

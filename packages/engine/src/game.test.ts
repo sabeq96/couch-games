@@ -1,13 +1,11 @@
 import { PerspectiveCamera, Scene } from "three";
 import type { WebGLRenderer, Object3D } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { Camera } from "./builtins.ts";
 import type { GameContext } from "./contract.ts";
 import { sceneGameWith } from "./game.ts";
 import type { RenderContext, SceneGameOptions } from "./game.ts";
-import { SceneError } from "./scene.ts";
-import type { SceneFile } from "./scene.ts";
 import { Script } from "./script.ts";
+import { sceneOf } from "./testScene.ts";
 import type { World } from "./world.ts";
 
 const MAX_DT = 1 / 30;
@@ -26,13 +24,10 @@ class Ender extends Script {
   }
 }
 
-const scene: SceneFile = {
-  version: 1,
-  nodes: [
-    { name: "Probe", script: "Probe" },
-    { name: "Camera", script: "Camera", position: [0, 5, 0] },
-  ],
-};
+const scene = sceneOf([
+  { name: "Probe", scripts: [{ type: "Probe" }] },
+  { name: "Camera", object: new PerspectiveCamera(), position: [0, 5, 0] },
+]);
 
 // --- Fakes for the browser: frames, resize, renderer and container ---
 
@@ -121,14 +116,17 @@ function options(extra: Partial<SceneGameOptions> = {}): SceneGameOptions {
 /** A render hook that only records what it was given and called with. */
 function recordingHook() {
   let seen: World | undefined;
+  let camera: (() => PerspectiveCamera) | undefined;
   const hook = { resize: vi.fn(), render: vi.fn(), dispose: vi.fn() };
   const render = (ctx: RenderContext) => {
     seen = ctx.world;
+    camera = ctx.camera;
     return hook;
   };
   return {
     render,
     hook,
+    camera: (): PerspectiveCamera => camera!(),
     world: (): World => {
       if (seen === undefined) {
         throw new Error("render hook not created");
@@ -137,12 +135,6 @@ function recordingHook() {
     },
   };
 }
-
-/** What TypeScript infers for `import scene from "./scene.json"`: a plain number, arrays for vectors. */
-type SceneJson = {
-  version: number;
-  nodes: Array<{ name: string; script: string; position: Array<number> }>;
-};
 
 describe("defineSceneGame", () => {
   it("returns a GameDefinition with the game's fields, scene, scripts and systems", () => {
@@ -160,22 +152,22 @@ describe("defineSceneGame", () => {
     expect(game.scene).toEqual(scene);
   });
 
-  it("takes a scene as typed by a JSON import and parses it", () => {
-    const json: SceneJson = {
-      version: 1,
-      nodes: [{ name: "Probe", script: "Probe", position: [1, 2, 3] }],
-    };
+  it("takes a scene as typed by a JSON import", () => {
+    const json: unknown = structuredClone(scene);
     const game = sceneGameWith(options({ scene: json }), () => fakeRenderer().asWebGL);
-    expect(game.scene).toEqual({
-      version: 1,
-      nodes: [{ name: "Probe", script: "Probe", position: [1, 2, 3] }],
-    });
+    expect(game.scene).toEqual(scene);
   });
 
-  it("throws SceneError for a scene naming an unknown script", () => {
-    const broken: SceneFile = { version: 1, nodes: [{ name: "X", script: "Nope" }] };
+  it("throws for JSON that is not a Three.js scene", () => {
+    expect(() => sceneGameWith(options({ scene: {} }), () => fakeRenderer().asWebGL)).toThrow(
+      "Not a Three.js scene",
+    );
+  });
+
+  it("throws for a scene naming an unknown script", () => {
+    const broken = sceneOf([{ name: "X", scripts: [{ type: "Nope" }] }]);
     expect(() => sceneGameWith(options({ scene: broken }), () => fakeRenderer().asWebGL)).toThrow(
-      SceneError,
+      'Unknown script "Nope" on node "X"',
     );
   });
 });
@@ -191,7 +183,7 @@ describe("create and play", () => {
   it("play builds the scene it is given, not the game's", () => {
     const rec = recordingHook();
     const game = sceneGameWith(options({ render: rec.render }), () => fakeRenderer().asWebGL);
-    const other: SceneFile = { version: 1, nodes: [{ name: "Other", script: "Probe" }] };
+    const other = sceneOf([{ name: "Other", scripts: [{ type: "Probe" }] }]);
     game.play(fakeContext().ctx, other);
     expect(rec.world().root.children.map((n) => n.name)).toEqual(["Other"]);
   });
@@ -229,7 +221,7 @@ describe("frame loop", () => {
     const { ctx } = fakeContext();
     const game = sceneGameWith(
       options({
-        scene: { version: 1, nodes: [{ name: "E", script: "Ender" }] },
+        scene: sceneOf([{ name: "E", scripts: [{ type: "Ender" }] }]),
         render: recordingHook().render,
       }),
       () => fakeRenderer().asWebGL,
@@ -242,7 +234,7 @@ describe("frame loop", () => {
     expect(ctx.end).toHaveBeenCalledWith({ scores: [{ playerId: "p1", score: 1 }] });
   });
 
-  it("renders the world root from the first Camera script's camera by default", () => {
+  it("renders the world root from the first perspective camera by default", () => {
     const fake = fakeRenderer();
     const game = sceneGameWith(options(), () => fake.asWebGL);
     game.create(fakeContext().ctx);
@@ -254,7 +246,7 @@ describe("frame loop", () => {
     expect(root.children.map((n) => n.name)).toEqual(["Probe", "Camera"]);
     const cameraNode = root.children[1];
     expect(camera).toBeInstanceOf(PerspectiveCamera);
-    expect(camera).toBe(cameraNode.children[0]);
+    expect(camera).toBe(cameraNode);
     expect(camera.aspect).toBe(2);
   });
 
@@ -269,12 +261,12 @@ describe("frame loop", () => {
     expect(rec.hook.render.mock.calls).toEqual([[0], [expect.closeTo(0.02)]]);
     expect(fake.renderer.render).not.toHaveBeenCalled();
     expect(rec.hook.resize).toHaveBeenCalledWith(800, 400);
-    expect(rec.world().first(Camera).camera.aspect).toBe(2);
+    expect(rec.camera().aspect).toBe(2);
     container.clientWidth = 1200;
     observers[0].callback();
     expect(fake.renderer.setSize).toHaveBeenLastCalledWith(1200, 400, false);
     expect(rec.hook.resize).toHaveBeenLastCalledWith(1200, 400);
-    expect(rec.world().first(Camera).camera.aspect).toBe(3);
+    expect(rec.camera().aspect).toBe(3);
   });
 });
 
@@ -290,7 +282,7 @@ describe("stop", () => {
     }
     const game = sceneGameWith(
       options({
-        scene: { version: 1, nodes: [{ name: "T", script: "Torn" }] },
+        scene: sceneOf([{ name: "T", scripts: [{ type: "Torn" }] }]),
         scripts: { Torn },
         render: rec.render,
       }),

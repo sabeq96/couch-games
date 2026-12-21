@@ -1,31 +1,43 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Collider } from "./collider.ts";
-import type { SceneFile, SceneNode, Vec3 } from "./scene.ts";
 import { Script } from "./script.ts";
+import { sceneOf } from "./testScene.ts";
+import type { NodeSpec } from "./testScene.ts";
 import { createWorld } from "./world.ts";
 import type { System } from "./world.ts";
 
 class Ball extends Script {}
 class Paddle extends Script {}
 
-function collider(name: string, position: Vec3, params: SceneNode["params"] = {}): SceneNode {
-  return { name, script: "Collider", position, params };
+type Vec3 = [number, number, number];
+
+function collider(
+  name: string,
+  position: Vec3,
+  params: Record<string, number | string> = {},
+): NodeSpec {
+  return { name, scripts: [{ type: "Collider", params }], position };
 }
 
-function box(name: string, x: number, z = 0, size = 2, group = "default"): SceneNode {
+function box(name: string, x: number, z = 0, size = 2, group = "default"): NodeSpec {
   return collider(name, [x, 0, z], { width: size, depth: size, group });
 }
 
-function circle(name: string, x: number, z = 0, radius = 1, group = "default"): SceneNode {
+function circle(name: string, x: number, z = 0, radius = 1, group = "default"): NodeSpec {
   return collider(name, [x, 0, z], { shape: "circle", radius, group });
 }
 
-function world(nodes: Array<SceneNode>, systems: Array<System> = [], maxStep?: number) {
-  const scene: SceneFile = { version: 1, nodes };
-  return createWorld({ scene, scripts: { Ball, Paddle }, systems, players: [], maxStep });
+function world(nodes: Array<NodeSpec>, systems: Array<System> = [], maxStep?: number) {
+  return createWorld({
+    scene: sceneOf(nodes),
+    scripts: { Ball, Paddle },
+    systems,
+    players: [],
+    maxStep,
+  });
 }
 
-function hits(nodes: Array<SceneNode>) {
+function hits(nodes: Array<NodeSpec>) {
   return world(nodes).overlaps("default", "default");
 }
 
@@ -92,7 +104,7 @@ describe("box and circle", () => {
 });
 
 it("multiplies sizes by the node's world scale", () => {
-  const scaled: SceneNode = {
+  const scaled: NodeSpec = {
     name: "Small",
     scale: [0.01, 0.01, 0.01],
     children: [collider("A", [0, 0, 0], { width: 100, depth: 100 })],
@@ -102,7 +114,7 @@ it("multiplies sizes by the node's world scale", () => {
 });
 
 it("treats a mirrored node's negative scale as its size", () => {
-  const mirrored: SceneNode = { name: "Mirrored", scale: [-1, 1, 1], children: [box("A", 0)] };
+  const mirrored: NodeSpec = { name: "Mirrored", scale: [-1, 1, 1], children: [box("A", 0)] };
   expect(hits([mirrored, box("B", 1.5)])).toHaveLength(1);
 });
 
@@ -142,10 +154,10 @@ describe("owner", () => {
     const w = world([
       {
         name: "Ball",
-        script: "Ball",
+        scripts: [{ type: "Ball" }],
         children: [{ name: "Body", children: [box("Hit", 0)] }],
       },
-      { name: "Paddle", script: "Paddle", children: [box("Hit", 1)] },
+      { name: "Paddle", scripts: [{ type: "Paddle" }], children: [box("Hit", 1)] },
     ]);
     const [hit] = w.overlaps("default", "default");
     expect(hit.a.owner(Ball)).toBe(w.first(Ball));

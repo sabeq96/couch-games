@@ -1,8 +1,8 @@
 import { Object3D } from "three";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { SceneFile } from "./scene.ts";
 import { Script } from "./script.ts";
 import type { ScriptRegistry } from "./script.ts";
+import { sceneOf } from "./testScene.ts";
 import { createWorld } from "./world.ts";
 import type { System, World } from "./world.ts";
 
@@ -30,13 +30,12 @@ class Missing extends Script {}
 
 const scripts: ScriptRegistry = { Probe };
 
-const scene: SceneFile = {
-  version: 1,
-  nodes: [
-    { name: "A", script: "Probe", children: [{ name: "B", script: "Probe" }] },
-    { name: "C", script: "Probe" },
-  ],
-};
+const probe = [{ type: "Probe" }];
+const nodes = [
+  { name: "A", scripts: probe, children: [{ name: "B", scripts: probe }] },
+  { name: "C", scripts: probe },
+];
+const scene = sceneOf(nodes);
 
 function world(systems: Array<System> = [], options: { maxStep?: number } = {}) {
   return createWorld({ scene, scripts, systems, players: [], ...options });
@@ -103,7 +102,7 @@ describe("events", () => {
       }
     }
     const w = createWorld({
-      scene: { version: 1, nodes: [{ name: "W", script: "Watcher" }] },
+      scene: sceneOf([{ name: "W", scripts: [{ type: "Watcher" }] }]),
       scripts: { Watcher },
       systems: [emitter],
       players: [],
@@ -130,7 +129,7 @@ describe("events", () => {
       }
     }
     const w = createWorld({
-      scene: { version: 1, nodes: [{ name: "E", script: "Emitter" }] },
+      scene: sceneOf([{ name: "E", scripts: [{ type: "Emitter" }] }]),
       scripts: { Emitter },
       systems: [watcher],
       players: [],
@@ -220,7 +219,32 @@ describe("spawn and remove", () => {
 
   it("spawns built-in scripts", () => {
     const w = world();
-    expect(w.spawn("Shape").node.children).toHaveLength(1);
+    expect(w.spawn("Collider").node.children).toHaveLength(1);
+  });
+
+  it("flags a spawned node and what its scripts add as runtime", () => {
+    const w = world();
+    const { node } = w.spawn("Collider");
+    expect(node.userData.runtime).toBe(true);
+    expect(node.children[0].userData.runtime).toBe(true);
+    expect(w.root.children[0].userData.runtime).toBeUndefined();
+  });
+
+  it("flags objects added in ready() as runtime", () => {
+    class Adds extends Script {
+      ready() {
+        this.node.add(new Object3D());
+      }
+    }
+    const w = createWorld({
+      scene: sceneOf([{ name: "N", scripts: [{ type: "Adds" }] }]),
+      scripts: { Adds },
+      systems: [],
+      players: [],
+    });
+    const [n] = w.root.children;
+    expect(n.userData.runtime).toBeUndefined();
+    expect(n.children[0].userData.runtime).toBe(true);
   });
 
   it("removes a node: destroys its and its descendants' scripts and detaches it", () => {
@@ -261,7 +285,7 @@ describe("review fixes", () => {
       }
     }
     const w = createWorld({
-      scene: { version: 1, nodes: [{ name: "R", script: "Remover" }, ...scene.nodes] },
+      scene: sceneOf([{ name: "R", scripts: [{ type: "Remover" }] }, ...nodes]),
       scripts: { Probe, Remover },
       systems: [],
       players: [],
@@ -273,9 +297,9 @@ describe("review fixes", () => {
 
   it("spawn rejects an unknown script or param by name", () => {
     const w = world();
-    expect(() => w.spawn("Nope")).toThrow(/unknown script "Nope"/);
-    expect(() => w.spawn("Probe", { speed: 2 })).toThrow(/unknown param "speed"/);
-    expect(() => w.spawn("Probe", { n: "two" })).toThrow(/param "n" must be a number/);
+    expect(() => w.spawn("Nope")).toThrow(/Unknown script "Nope"/);
+    expect(() => w.spawn("Probe", { speed: 2 })).toThrow(/Unknown param "speed"/);
+    expect(() => w.spawn("Probe", { n: "two" })).toThrow(/Param "n".* must be a number/);
   });
 
   it("dispose twice destroys each script once", () => {

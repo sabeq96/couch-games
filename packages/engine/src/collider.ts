@@ -1,5 +1,5 @@
 import { CircleGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from "three";
-import { Script, scriptOf } from "./script.ts";
+import { Script, scriptsOn } from "./script.ts";
 
 type ColliderParams = {
   shape: "box" | "circle";
@@ -47,11 +47,12 @@ export class Collider extends Script<ColliderParams> {
   /** The nearest ancestor's script of `cls`, e.g. the `Ball` this collider belongs to. Throws if none. */
   owner<T extends Script>(cls: abstract new () => T): T {
     for (let node = this.node.parent; node !== null; node = node.parent) {
-      const script = scriptOf(node);
-      // Finding the owner by class is a subclass test; scripts may extend abstract bases.
-      // oxlint-disable-next-line @nkzw/no-instanceof
-      if (script instanceof cls) {
-        return script;
+      for (const script of scriptsOn(node)) {
+        // Finding the owner by class is a subclass test; scripts may extend abstract bases.
+        // oxlint-disable-next-line @nkzw/no-instanceof
+        if (script instanceof cls) {
+          return script;
+        }
       }
     }
     throw new Error(`collider "${this.node.name}" has no ${cls.name} ancestor`);

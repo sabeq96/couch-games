@@ -1,185 +1,92 @@
-import { withBuiltins } from "./builtins.ts";
-import { resolveParams } from "./script.ts";
-import type { ParamDefault, ParamValue, ScriptRegistry } from "./script.ts";
+import { ObjectLoader } from "three";
+import type { Object3D } from "three";
+import type { ScriptEntry, ScriptRegistry } from "./script.ts";
 
-export type Vec3 = [number, number, number];
-export interface SceneNode {
-  name: string;
-  script?: string;
-  params?: Record<string, ParamValue>;
-  position?: Vec3;
-  rotation?: Vec3; // degrees
-  scale?: Vec3;
-  children?: Array<SceneNode>;
-}
-export interface SceneFile {
-  version: 1;
-  nodes: Array<SceneNode>;
-}
+/** Three.js's own JSON for an object tree: the output of `Object3D.toJSON()`. */
+// Three.js types its JSON per class; a scene file is read without knowing which classes it holds.
+// oxlint-disable-next-line quality/no-unsafe-dictionary-type
+export type SceneJson = { object: Record<string, unknown> } & Record<string, unknown>;
 
-/** A scene file that does not match its scripts. `path` names the node, e.g. "Pong/Left paddle". */
-export class SceneError extends Error {
-  readonly path: string;
-  constructor(path: string, message: string) {
-    super(path ? `${path}: ${message}` : message);
-    this.name = "SceneError";
-    this.path = path;
+/** The scripts listed in `node.userData.scripts`; nothing for a node with none. */
+export function entriesOf(node: Object3D): Array<ScriptEntry> {
+  const list: unknown = node.userData.scripts;
+  if (!Array.isArray(list)) {
+    return [];
   }
+  // Only a scene file or the editor writes `userData.scripts`, always as `ScriptEntry`s.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return list as Array<ScriptEntry>;
 }
 
-function readParam(
-  path: string,
-  key: string,
-  def: ParamDefault | undefined,
-  value: unknown,
-): ParamValue {
-  if (def === undefined) {
-    throw new SceneError(path, `unknown param "${key}"`);
+/** Turns Three.js JSON into an object tree. Runs no scripts. Throws `Not a Three.js scene` without an `object`. */
+export function readScene(json: unknown): Object3D {
+  if (typeof json !== "object" || json === null || !("object" in json) || !json.object) {
+    throw new Error("Not a Three.js scene");
   }
-  if (typeof def === "object") {
-    if (typeof value === "string" && def.choice.includes(value)) {
-      return value;
+  return new ObjectLoader().parse(json);
+}
+
+/** `root.toJSON()` without the objects scripts added (`userData.runtime`) or their subtrees. */
+export function writeScene(root: Object3D): SceneJson {
+  root.updateMatrixWorld(true); // `toJSON` saves each node's matrix, which only updates on request
+  const skipped: Array<{ parent: Object3D; child: Object3D; index: number }> = [];
+  root.traverse((child) => {
+    if (child.userData.runtime === true && child.parent !== null) {
+      const { parent } = child;
+      skipped.push({ parent, child, index: parent.children.indexOf(child) });
     }
-    throw new SceneError(path, `param "${key}" must be one of ${def.choice.join(", ")}`);
+  });
+  // Detach from the last so earlier indexes hold; reattach from the first.
+  for (let i = skipped.length - 1; i >= 0; i--) {
+    skipped[i].child.removeFromParent();
   }
-  if (typeof def === "number" && typeof value === "number") {
-    return value;
+  const json = root.toJSON();
+  for (const { parent, child, index } of skipped) {
+    parent.children.splice(index, 0, child);
+    child.parent = parent;
   }
-  if (typeof def === "string" && typeof value === "string") {
-    return value;
-  }
-  if (typeof def === "boolean" && typeof value === "boolean") {
-    return value;
-  }
-  throw new SceneError(path, `param "${key}" must be a ${typeof def}`);
+  return { ...json, object: { ...json.object } };
 }
 
-function readVec3(path: string, key: string, value: unknown): Vec3 {
-  const items: Array<unknown> = Array.isArray(value) ? value : [];
-  const [x, y, z] = items;
-  if (
-    items.length === 3 &&
-    typeof x === "number" &&
-    typeof y === "number" &&
-    typeof z === "number"
-  ) {
-    return [x, y, z];
-  }
-  throw new SceneError(path, `${key} must be three numbers`);
+/** Stable text for a scene file: 2-space indent and a final newline. */
+export function formatScene(json: SceneJson): string {
+  return JSON.stringify(json, null, 2) + "\n";
 }
 
-function readNode(
-  raw: unknown,
-  parentPath: string,
-  index: number,
-  scripts: ScriptRegistry,
-): SceneNode {
-  const at = parentPath ? `${parentPath}/` : "";
-  if (typeof raw !== "object" || raw === null || !("name" in raw) || typeof raw.name !== "string") {
-    throw new SceneError(`${at}#${index}`, "node needs a string name");
-  }
-  const path = at + raw.name;
-  const node: SceneNode = { name: raw.name };
-  let declared: Record<string, ParamDefault> = {};
-  if ("script" in raw && raw.script !== undefined) {
-    const script = raw.script;
-    if (typeof script !== "string" || !Object.hasOwn(scripts, script)) {
-      throw new SceneError(path, `unknown script "${String(script)}"`);
+/**
+ * Throws `Unknown script "X" on node "Path/To/Node"` or `Unknown param "p" for script "X" on node "…"`
+ * for a node whose scripts don't match `registry` (which must include the built-ins).
+ * A node's path is the names from the root's child down, joined by `/`.
+ */
+export function checkScripts(root: Object3D, registry: ScriptRegistry): void {
+  const check = (node: Object3D, path: string) => {
+    for (const { type, params } of entriesOf(node)) {
+      if (!Object.hasOwn(registry, type)) {
+        throw new Error(`Unknown script "${type}" on node "${path}"`);
+      }
+      for (const [key, value] of Object.entries(params ?? {})) {
+        if (!Object.hasOwn(registry[type].params, key)) {
+          throw new Error(`Unknown param "${key}" for script "${type}" on node "${path}"`);
+        }
+        const expected = registry[type].params[key];
+        const ok =
+          typeof expected === "object"
+            ? typeof value === "string" && expected.choice.includes(value)
+            : typeof value === typeof expected;
+        if (!ok) {
+          const want =
+            typeof expected === "object"
+              ? `one of ${expected.choice.join(", ")}`
+              : `a ${typeof expected}`;
+          throw new Error(`Param "${key}" for script "${type}" on node "${path}" must be ${want}`);
+        }
+      }
     }
-    node.script = script;
-    declared = scripts[script].params;
-  }
-  if ("params" in raw && raw.params !== undefined) {
-    if (typeof raw.params !== "object" || raw.params === null || Array.isArray(raw.params)) {
-      throw new SceneError(path, "params must be an object");
+    for (const child of node.children) {
+      check(child, path ? `${path}/${child.name}` : child.name);
     }
-    const params: Record<string, ParamValue> = {};
-    for (const [key, value] of Object.entries(raw.params)) {
-      params[key] = readParam(
-        path,
-        key,
-        Object.hasOwn(declared, key) ? declared[key] : undefined,
-        value,
-      );
-    }
-    node.params = params;
+  };
+  for (const child of root.children) {
+    check(child, child.name);
   }
-  if ("position" in raw && raw.position !== undefined) {
-    node.position = readVec3(path, "position", raw.position);
-  }
-  if ("rotation" in raw && raw.rotation !== undefined) {
-    node.rotation = readVec3(path, "rotation", raw.rotation);
-  }
-  if ("scale" in raw && raw.scale !== undefined) {
-    node.scale = readVec3(path, "scale", raw.scale);
-  }
-  if ("children" in raw && raw.children !== undefined) {
-    if (!Array.isArray(raw.children)) {
-      throw new SceneError(path, "children must be an array");
-    }
-    const children: Array<unknown> = raw.children;
-    node.children = children.map((child, i) => readNode(child, path, i, scripts));
-  }
-  return node;
-}
-
-/** Checks a scene file against the game's scripts. Throws `SceneError` naming the bad node. */
-export function parseScene(json: unknown, registry: ScriptRegistry): SceneFile {
-  const scripts = withBuiltins(registry);
-  if (typeof json !== "object" || json === null || !("version" in json) || json.version !== 1) {
-    throw new SceneError("", "scene version must be 1");
-  }
-  if (!("nodes" in json) || !Array.isArray(json.nodes)) {
-    throw new SceneError("", "scene nodes must be an array");
-  }
-  const nodes: Array<unknown> = json.nodes;
-  return { version: 1, nodes: nodes.map((node, i) => readNode(node, "", i, scripts)) };
-}
-
-function isAll(vec: Vec3 | undefined, n: number): boolean {
-  return vec === undefined || vec.every((v) => v === n);
-}
-
-function formatNode(node: SceneNode, scripts: ScriptRegistry): SceneNode {
-  const out: SceneNode = { name: node.name };
-  if (node.script !== undefined) {
-    out.script = node.script;
-  }
-  const cls =
-    node.script !== undefined && Object.hasOwn(scripts, node.script)
-      ? scripts[node.script]
-      : undefined;
-  const defaults = cls ? resolveParams(cls) : {};
-  const params = Object.entries(node.params ?? {}).filter(
-    ([key, value]) => defaults[key] !== value,
-  );
-  if (params.length > 0) {
-    out.params = Object.fromEntries(params);
-  }
-  if (!isAll(node.position, 0)) {
-    out.position = node.position;
-  }
-  if (!isAll(node.rotation, 0)) {
-    out.rotation = node.rotation;
-  }
-  if (!isAll(node.scale, 1)) {
-    out.scale = node.scale;
-  }
-  if (node.children?.length) {
-    out.children = node.children.map((child) => formatNode(child, scripts));
-  }
-  return out;
-}
-
-/** Stable text for a scene file: 2-space indent, fixed key order, defaults left out. */
-export function formatScene(scene: SceneFile, registry: ScriptRegistry): string {
-  const scripts = withBuiltins(registry);
-  const nodes = scene.nodes.map((node) => formatNode(node, scripts));
-  const text = JSON.stringify({ version: scene.version, nodes }, null, 2);
-  // Number-only arrays (vectors) on one line. JSON strings never hold a raw newline,
-  // so only real arrays match.
-  const vector = /\[\n\s*(-?[\d.eE+-]+(?:,\n\s*-?[\d.eE+-]+)*)\n\s*\]/g;
-  return (
-    text.replaceAll(vector, (_, items: string) => `[${items.split(/,\n\s*/).join(", ")}]`) + "\n"
-  );
 }

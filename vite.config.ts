@@ -2,7 +2,7 @@ import cloudflare from "@cloudflare/oxlint-config/vite-plus";
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
-  fmt: { ignorePatterns: ["CLAUDE.md", "docs/**", ".superpowers/**"] },
+  fmt: { ignorePatterns: ["CLAUDE.md", "docs/**", ".superpowers/**", "**/scene.json"] },
   lint: {
     extends: [cloudflare],
     env: cloudflare.env,

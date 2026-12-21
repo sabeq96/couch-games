@@ -1,9 +1,9 @@
 import { Scene, WebGLRenderer } from "three";
-import type { PerspectiveCamera } from "three";
-import { Camera } from "./builtins.ts";
+import type { Object3D, PerspectiveCamera } from "three";
+import { withBuiltins } from "./builtins.ts";
 import type { ControllerLayout, GameContext, GameDefinition, GameInstance } from "./contract.ts";
-import { parseScene } from "./scene.ts";
-import type { SceneFile } from "./scene.ts";
+import { checkScripts, readScene } from "./scene.ts";
+import type { SceneJson } from "./scene.ts";
 import type { ScriptRegistry } from "./script.ts";
 import { createWorld } from "./world.ts";
 import type { System, World } from "./world.ts";
@@ -14,7 +14,7 @@ export interface SceneGameOptions {
   minPlayers: number;
   maxPlayers: number;
   controller: ControllerLayout;
-  /** The scene as imported from JSON; `defineSceneGame` parses it. */
+  /** The scene as imported from JSON (Three.js's format); `defineSceneGame` checks it. */
   scene: unknown;
   scripts: ScriptRegistry;
   systems: Array<System>;
@@ -31,7 +31,7 @@ export interface RenderContext {
   /** Holds `world.root`. */
   scene: Scene;
   world: World;
-  /** The first `Camera` script's camera. Throws if there is none. */
+  /** The first perspective camera in the scene. Throws if there is none. */
   camera: () => PerspectiveCamera;
 }
 
@@ -43,16 +43,16 @@ export interface RenderHook {
 
 /** A game made of a scene, its scripts and systems, run by the engine's shell. */
 export interface SceneGame extends GameDefinition {
-  scene: SceneFile;
+  scene: SceneJson;
   scripts: ScriptRegistry;
   systems: Array<System>;
   /** Runs `scene` instead of the game's own; `create(ctx)` is `play(ctx, this.scene)`. */
-  play(ctx: GameContext, scene: SceneFile): GameInstance;
+  play(ctx: GameContext, scene: SceneJson): GameInstance;
 }
 
 /**
  * Wraps a scene, scripts and systems into a `GameDefinition`. The shell owns the canvas,
- * renderer, resize, frame loop, input routing and teardown. Throws `SceneError` for a bad scene.
+ * renderer, resize, frame loop, input routing and teardown. Throws for a scene that is not Three.js JSON or names an unknown script or param.
  */
 export function defineSceneGame(opts: SceneGameOptions): SceneGame {
   return sceneGameWith(opts, () => new WebGLRenderer({ antialias: true }));
@@ -64,13 +64,16 @@ export function sceneGameWith(
   createRenderer: () => WebGLRenderer,
 ): SceneGame {
   const { id, name, minPlayers, maxPlayers, controller, scripts, systems } = opts;
+  checkScripts(readScene(opts.scene), withBuiltins(scripts));
   const game: SceneGame = {
     id,
     name,
     minPlayers,
     maxPlayers,
     controller,
-    scene: parseScene(opts.scene, scripts),
+    // `readScene` above accepted it, so it has an `object`.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    scene: opts.scene as SceneJson,
     scripts,
     systems,
     create: (ctx) => game.play(ctx, game.scene),
@@ -79,15 +82,27 @@ export function sceneGameWith(
   return game;
 }
 
+function perspectiveCameras(root: Object3D): Array<PerspectiveCamera> {
+  const out: Array<PerspectiveCamera> = [];
+  root.traverse((node) => {
+    if (node.type === "PerspectiveCamera") {
+      // `type` names the class, so the node is one.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      out.push(node as PerspectiveCamera);
+    }
+  });
+  return out;
+}
+
 function play(
   opts: SceneGameOptions,
   createRenderer: () => WebGLRenderer,
   ctx: GameContext,
-  sceneFile: SceneFile,
+  sceneJson: SceneJson,
 ): GameInstance {
   const { container } = ctx;
   const world = createWorld({
-    scene: sceneFile,
+    scene: sceneJson,
     scripts: opts.scripts,
     systems: opts.systems,
     players: ctx.players,
@@ -106,14 +121,20 @@ function play(
 
   const scene = new Scene();
   scene.add(world.root);
-  const camera = () => world.first(Camera).camera;
+  const camera = () => {
+    const [first] = perspectiveCameras(world.root);
+    if (first === undefined) {
+      throw new Error("no perspective camera in the scene");
+    }
+    return first;
+  };
   const hook = opts.render?.({ renderer, scene, world, camera });
 
   const resize = () => {
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
     renderer.setSize(width, height, false);
-    for (const { camera } of world.all(Camera)) {
+    for (const camera of perspectiveCameras(world.root)) {
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     }

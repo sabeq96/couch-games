@@ -1,4 +1,4 @@
-import { createWorld, parseScene, Script } from "@couch/engine";
+import { createWorld, Script } from "@couch/engine";
 import type { GameEvent, GameResult, Player } from "@couch/engine";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { POWERUP } from "./powerups.ts";
@@ -41,7 +41,7 @@ function pong(random: () => number = () => 0.5, end?: (result: GameResult) => vo
   }
   const registry = { ...scripts, Collector };
   const world = createWorld({
-    scene: parseScene(json, registry),
+    scene: json,
     scripts: registry,
     systems,
     players: [p1, p2],

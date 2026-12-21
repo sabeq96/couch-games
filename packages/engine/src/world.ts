@@ -1,13 +1,12 @@
-import type { Object3D } from "three";
+import { Object3D } from "three";
 import type { GameResult, Player } from "./contract.ts";
-import type { SceneFile } from "./scene.ts";
 import type { ParamValue, ScriptRegistry } from "./script.ts";
-import { buildNode, buildScene } from "./build.ts";
+import { buildScene, createScripts, markRuntime } from "./build.ts";
 import { withBuiltins } from "./builtins.ts";
 import { Collider, overlap } from "./collider.ts";
 import type { Overlap } from "./collider.ts";
-import { parseScene } from "./scene.ts";
-import { Script, scriptOf } from "./script.ts";
+import { checkScripts } from "./scene.ts";
+import { Script, scriptsOn } from "./script.ts";
 
 /** Game-wide logic run every substep, before scripts. */
 export type System = (world: World, dt: number) => void;
@@ -17,7 +16,8 @@ export interface GameEvent {
 }
 
 export interface WorldOptions {
-  scene: SceneFile;
+  /** The scene as Three.js JSON. */
+  scene: unknown;
   scripts: ScriptRegistry;
   systems: Array<System>;
   players: Array<Player>;
@@ -34,7 +34,6 @@ export class World {
   readonly players: Array<Player>;
   readonly container: HTMLElement | undefined;
   /** The game's own scripts, as given. */
-  readonly #scripts: ScriptRegistry;
   /** The game's scripts plus the built-ins. */
   readonly #registry: ScriptRegistry;
   readonly #systems: Array<System>;
@@ -42,6 +41,8 @@ export class World {
   readonly #maxStep: number | undefined;
   readonly #end: ((result: GameResult) => void) | undefined;
   readonly #inputs = new Map<string, unknown>();
+  /** Every object in the tree that is not runtime-flagged yet; new ones get flagged. */
+  readonly #known = new WeakSet<Object3D>();
   #ended = false;
   #disposed = false;
   /** Events emitted since the last swap. */
@@ -53,27 +54,27 @@ export class World {
   constructor(opts: WorldOptions) {
     this.players = opts.players;
     this.container = opts.container;
-    this.#scripts = opts.scripts;
     this.#registry = withBuiltins(opts.scripts);
     this.#systems = opts.systems;
     this.#random = opts.random ?? Math.random;
     this.#maxStep = opts.maxStep;
     this.#end = opts.end;
-    const { root, scripts } = buildScene(opts.scene, opts.scripts);
-    this.root = root;
-    hideEditorOnly(root);
-    this.#start(scripts);
+    this.root = buildScene(opts.scene, opts.scripts);
+    this.root.traverse((node) => this.#known.add(node));
+    hideEditorOnly(this.root);
+    this.#start(this.root);
   }
 
   /** Every script of `cls` in the tree, in tree order. */
   all<T extends Script>(cls: abstract new () => T): Array<T> {
     const out: Array<T> = [];
     this.root.traverse((node) => {
-      const script = scriptOf(node);
-      // Querying scripts by class is a subclass test; scripts may extend abstract bases.
-      // oxlint-disable-next-line @nkzw/no-instanceof
-      if (script instanceof cls) {
-        out.push(script);
+      for (const script of scriptsOn(node)) {
+        // Querying scripts by class is a subclass test; scripts may extend abstract bases.
+        // oxlint-disable-next-line @nkzw/no-instanceof
+        if (script instanceof cls) {
+          out.push(script);
+        }
       }
     });
     return out;
@@ -123,21 +124,27 @@ export class World {
 
   /**
    * Adds a node named `script` carrying that script, runs its `build()` then `ready()`.
-   * Throws `SceneError` for an unknown script or param, as a scene file would.
+   * The node and what its scripts add are runtime: never saved.
+   * Throws for an unknown script or param, as a scene file would.
    */
   spawn(
     script: string,
     params: Record<string, ParamValue> = {},
     parent: Object3D = this.root,
   ): Script {
-    const [spec] = parseScene(
-      { version: 1, nodes: [{ name: script, script, params }] },
-      this.#scripts,
-    ).nodes;
-    const made: Array<Script> = [];
-    buildNode(spec, parent, this.#registry, made);
-    hideEditorOnly(made[0].node);
-    this.#start(made);
+    const node = new Object3D();
+    node.name = script;
+    node.userData.scripts = [{ type: script, params }];
+    const spawned = new Object3D();
+    spawned.add(node); // checkScripts looks at the children of its root
+    checkScripts(spawned, this.#registry);
+    parent.add(node);
+    const made = createScripts(node, this.#registry);
+    for (const s of made) {
+      s.build();
+    }
+    hideEditorOnly(node);
+    this.#start(node);
     return made[0];
   }
 
@@ -201,17 +208,25 @@ export class World {
     this.#destroyAll(this.root);
   }
 
-  #start(scripts: Array<Script>) {
+  /** Attaches the world to the scripts under `top`, runs their `ready()`, then flags what they added as runtime. */
+  #start(top: Object3D) {
+    const scripts: Array<Script> = [];
+    top.traverse((node) => scripts.push(...scriptsOn(node)));
     for (const script of scripts) {
       script.attachWorld(this);
     }
     for (const script of scripts) {
       script.ready();
     }
+    markRuntime(top, this.#known);
   }
 
   #destroyAll(node: Object3D) {
-    node.traverse((n) => scriptOf(n)?.destroy());
+    node.traverse((n) => {
+      for (const script of scriptsOn(n)) {
+        script.destroy();
+      }
+    });
   }
 
   #inTree(node: Object3D): boolean {

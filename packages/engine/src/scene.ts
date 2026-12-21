@@ -1,3 +1,4 @@
+import { withBuiltins } from "./builtins.ts";
 import { resolveParams } from "./script.ts";
 import type { ParamDefault, ParamValue, ScriptRegistry } from "./script.ts";
 
@@ -123,7 +124,8 @@ function readNode(
 }
 
 /** Checks a scene file against the game's scripts. Throws `SceneError` naming the bad node. */
-export function parseScene(json: unknown, scripts: ScriptRegistry): SceneFile {
+export function parseScene(json: unknown, registry: ScriptRegistry): SceneFile {
+  const scripts = withBuiltins(registry);
   if (typeof json !== "object" || json === null || !("version" in json) || json.version !== 1) {
     throw new SceneError("", "scene version must be 1");
   }
@@ -170,7 +172,14 @@ function formatNode(node: SceneNode, scripts: ScriptRegistry): SceneNode {
 }
 
 /** Stable text for a scene file: 2-space indent, fixed key order, defaults left out. */
-export function formatScene(scene: SceneFile, scripts: ScriptRegistry): string {
+export function formatScene(scene: SceneFile, registry: ScriptRegistry): string {
+  const scripts = withBuiltins(registry);
   const nodes = scene.nodes.map((node) => formatNode(node, scripts));
-  return JSON.stringify({ version: scene.version, nodes }, null, 2) + "\n";
+  const text = JSON.stringify({ version: scene.version, nodes }, null, 2);
+  // Number-only arrays (vectors) on one line. JSON strings never hold a raw newline,
+  // so only real arrays match.
+  const vector = /\[\n\s*(-?[\d.eE+-]+(?:,\n\s*-?[\d.eE+-]+)*)\n\s*\]/g;
+  return (
+    text.replaceAll(vector, (_, items: string) => `[${items.split(/,\n\s*/).join(", ")}]`) + "\n"
+  );
 }

@@ -69,15 +69,19 @@ describe("parseScene", () => {
   });
 
   it("throws for a param of the wrong type", () => {
-    expect(() =>
+    const error = errorOf(() =>
       parseScene(sceneWith({ script: "Spin", params: { speed: "3" } }), scripts),
-    ).toThrow(SceneError);
+    );
+    expect(error.path).toBe("Root/Child");
+    expect(error.message).toContain("speed");
   });
 
   it("throws for a choice value not in the list", () => {
-    expect(() =>
+    const error = errorOf(() =>
       parseScene(sceneWith({ script: "Spin", params: { side: "up" } }), scripts),
-    ).toThrow(SceneError);
+    );
+    expect(error.path).toBe("Root/Child");
+    expect(error.message).toContain("side");
   });
 
   it("throws for an unsupported version", () => {
@@ -127,31 +131,40 @@ describe("formatScene", () => {
     ],
   };
 
-  it("writes stable, indented text without defaults", () => {
+  it("writes stable, indented text without defaults, vectors on one line", () => {
     expect(formatScene(scene, scripts)).toBe(
-      JSON.stringify(
-        {
-          version: 1,
-          nodes: [
-            {
-              name: "Root",
-              children: [
-                {
-                  name: "Child",
-                  script: "Spin",
-                  params: { side: "right" },
-                  position: [1, 2, 3],
-                  rotation: [0, 90, 0],
-                  scale: [2, 2, 2],
-                },
-              ],
-            },
-          ],
-        },
-        null,
-        2,
-      ) + "\n",
+      [
+        "{",
+        '  "version": 1,',
+        '  "nodes": [',
+        "    {",
+        '      "name": "Root",',
+        '      "children": [',
+        "        {",
+        '          "name": "Child",',
+        '          "script": "Spin",',
+        '          "params": {',
+        '            "side": "right"',
+        "          },",
+        '          "position": [1, 2, 3],',
+        '          "rotation": [0, 90, 0],',
+        '          "scale": [2, 2, 2]',
+        "        }",
+        "      ]",
+        "    }",
+        "  ]",
+        "}",
+        "",
+      ].join("\n"),
     );
+  });
+
+  it("keeps negative and fractional vector values intact", () => {
+    const text = formatScene(
+      { version: 1, nodes: [{ name: "P", position: [-3.76, 0, 1e-7] }] },
+      scripts,
+    );
+    expect(text).toContain('"position": [-3.76, 0, 1e-7]');
   });
 
   it("orders keys and ends with a newline", () => {

@@ -4,11 +4,30 @@ export type ParamValue = number | string | boolean;
 /** A param's default. Its type sets the param's type; a string starting `#` is a colour. */
 export type ParamDefault = ParamValue | { choice: ReadonlyArray<string>; value: string };
 
+/** Stand-in for the play-mode world; the world module replaces it. */
+export interface World {
+  readonly root: Object3D;
+}
+
 /** Behaviour attached to one node. Every lifecycle method is a no-op unless overridden. */
 export abstract class Script<P = Record<string, ParamValue>> {
   static params: Record<string, ParamDefault> = {};
   node!: Object3D;
   params!: P;
+  #world: World | undefined;
+
+  /** The world this script plays in. Throws outside play mode (e.g. in the editor). */
+  get world(): World {
+    if (this.#world === undefined) {
+      throw new Error("script.world is only available in play mode");
+    }
+    return this.#world;
+  }
+
+  /** Engine-internal: the world calls this when play starts. */
+  attachWorld(world: World): void {
+    this.#world = world;
+  }
 
   /** Makes the node's visuals from its params. Runs in the editor too. */
   build(): void {}
@@ -20,7 +39,7 @@ export abstract class Script<P = Record<string, ParamValue>> {
   destroy(): void {}
 }
 
-export type ScriptClass = (abstract new () => Script) & { params: Record<string, ParamDefault> };
+export type ScriptClass = (new () => Script) & { params: Record<string, ParamDefault> };
 export type ScriptRegistry = Record<string, ScriptClass>;
 
 /** The script's defaults (a choice gives its `value`) with `overrides` on top. */

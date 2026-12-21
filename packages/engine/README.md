@@ -166,4 +166,104 @@ Run `npm run dev` at the repo root and open the editor on port 5175. Pick a game
 
 ## Worked example: Pong
 
-_To be written when Pong moves onto the engine._
+Pong lives in `packages/games/src/pong/`: `scene.json`, `scripts/`, `systems/`, a short `index.ts`, plus `rules.ts` (field sizes and speeds, the `MatchEvent` union), `powerups.ts` (power-up tuning), `look.ts` (shared colours and sizes for the visuals) and `bloom.ts` (its render hook).
+
+### Scene tree
+
+```
+Pong                 Match        score, effects, serve and power-up timers
+├─ Left paddle       Paddle       side: left
+│  └─ Hitbox         Collider     group: paddle
+├─ Right paddle      Paddle       side: right
+│  └─ Hitbox         Collider     group: paddle
+├─ Ball              Ball
+│  └─ Hitbox         Collider     group: ball
+├─ Bonus ball        Ball         bonus: true (multiball; waits inactive)
+│  └─ Hitbox         Collider     group: ball
+├─ Power-up          PowerUp
+│  └─ Hitbox         Collider     circle, group: powerup
+├─ Left shield       Shield       side: left
+│  └─ Hitbox         Collider     group: shield
+├─ Right shield      Shield       side: right
+│  └─ Hitbox         Collider     group: shield
+├─ Arena             Arena        floor, grids, lines, walls, goal lines
+├─ Ambient light     Light
+├─ Key light         Light        directional
+├─ Camera            CourtCamera
+├─ Ball trail        Trail
+├─ Bonus ball trail  Trail        bonus: true
+├─ Sparks            Sparks
+└─ HUD               Hud
+```
+
+### Scripts
+
+- `Match`: the match state (score, effects, timers, winner). No visuals.
+- `Paddle`, `Ball`, `PowerUp`, `Shield`: their state (positions in field units over the node's x/z) and their look. Meshes and lights in `build()` in a neutral grey; player colours in `ready()`; per-frame glow, pulse and visibility in `update()`.
+- `Arena`: the court. Walls flash on `wall` events and take the scorer's colour on `point`; it exposes `pointGlow`, which the bloom follows.
+- `CourtCamera`: Pong's own camera (not the built-in `Camera`). `fit(width, height)` keeps the court in view at any aspect ratio; it shakes on `hit`, `shieldSave` and `point`.
+- `Trail`, `Sparks`: effects driven by the balls and by events.
+- `Hud`: the HTML overlay (names, score, power-up badges, banners), created in `ready()` under `world.container`, removed in `destroy()`.
+
+Effects use `Math.random`, not `world.random()`, so they never change the match's random sequence.
+
+### Systems, in order
+
+`paddles` (tilt to paddle), `serve`, `ballMotion` (speed, walls; emits `wall`), `bounces` (paddles and shields; emits `hit`, `shieldSave`), `powerups` (spawn, pickup; emits `pickup`), `scoring` (emits `point`), `ending` (calls `world.end` a second after the winning point).
+
+### One system
+
+```ts
+// systems/serve.ts
+export const serve: System = (world, dt) => {
+  const match = world.first(Match);
+  if (match.winner || match.serveTimer <= 0) {
+    return;
+  }
+  match.serveTimer -= dt;
+  if (match.serveTimer > 0) {
+    return;
+  }
+  const ball = mainBall(world);
+  const dir = world.random() < 0.5 ? -1 : 1;
+  const angle = (world.random() * 2 - 1) * MAX_SERVE_ANGLE;
+  ball.vx = dir * Math.cos(angle) * BASE_SPEED;
+  ball.vy = Math.sin(angle) * BASE_SPEED;
+  match.sinceServe = 0;
+};
+```
+
+### One script
+
+```ts
+// scripts/Shield.ts
+export class Shield extends Script<ShieldParams> {
+  static params = { side: { choice: ["left", "right"], value: "left" } };
+  #material = new MeshBasicMaterial({ color: glow(NO_COLOR, 1.6), transparent: true /* … */ });
+  #mesh = new Mesh(new BoxGeometry(SHIELD.width * S, 0.24, SHIELD.height * S), this.#material);
+  #time = 0;
+
+  build() {
+    this.#mesh.position.y = 0.12;
+    this.node.add(this.#mesh); // neutral: the editor shows it like this
+  }
+
+  ready() {
+    this.#material.color.copy(glow(sideColor(this.world, this.params.side), 1.6));
+  }
+
+  update(dt: number) {
+    this.#time += dt;
+    this.#mesh.visible = this.world.first(Match).effects[this.params.side].shield !== undefined;
+    this.#material.opacity = 0.55 + 0.2 * Math.sin(this.#time * 14);
+  }
+}
+```
+
+### Render hook
+
+`bloom.ts` sets tone mapping, background and fog, and draws through `EffectComposer` → `UnrealBloomPass` → `OutputPass` from `world.first(CourtCamera).camera`. Its `resize` calls `CourtCamera.fit`; its `render` raises the bloom with `world.first(Arena).pointGlow`.
+
+### Tests
+
+`game.test.ts` builds the scene headlessly with `createWorld` and steps it. Visual scripts run there too, so they must not need a page: anything drawn on a canvas or added to the DOM waits for `world.container` in `ready()`.

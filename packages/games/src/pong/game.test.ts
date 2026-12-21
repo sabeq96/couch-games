@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { POWERUP } from "./powerups.ts";
 import type { PowerUpKind } from "./powerups.ts";
 import {
-  BALL,
+  BALL_HALF,
   BASE_SPEED,
   FIELD,
   MAX_SPEED,
@@ -27,7 +27,6 @@ import { Paddle } from "./scripts/Paddle.ts";
 import { PowerUp } from "./scripts/PowerUp.ts";
 import { systems } from "./systems/index.ts";
 
-const BALL_HALF = BALL.size / 2;
 const p1: Player = { id: "p1", name: "One", index: 0, color: "#ff0000" };
 const p2: Player = { id: "p2", name: "Two", index: 1, color: "#0000ff" };
 
@@ -111,7 +110,14 @@ function served(): Pong {
 }
 
 const speedOf = (b: Ball) => Math.hypot(b.vx, b.vy);
-const stateOf = (b: Ball) => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy });
+const stateOf = (b: Ball) => ({
+  x: b.x,
+  y: b.y,
+  vx: b.vx,
+  vy: b.vy,
+  hitter: b.hitter,
+  boosted: b.boosted,
+});
 
 // Sends the ball into a paddle at the field's middle height and lets it bounce.
 function hit(g: Pong, side: Side): void {
@@ -160,13 +166,22 @@ describe("PongMatch", () => {
     expect(g.ball.x).not.toBeCloseTo(FIELD.width / 2, 9);
   });
   it("bounces off the top wall", () => {
-    // The old test used Math.random. Substep rounding leaves the serve to the next step, and its
-    // random angle must not be 0 or the ball would serve flat along the wall.
-    const g = pong(() => 0.25);
-    g.world.step(SERVE_DELAY);
+    const g = pong();
+    g.world.step(SERVE_DELAY + 0.001); // substep rounding: make sure the serve happened
+    g.events();
     setBall(g.ball, { x: 400, y: 5, vx: 0, vy: -300 });
     g.world.step(0.05);
     expect(g.ball.vy).toBeGreaterThan(0);
+    expect(g.events()).toContainEqual({ type: "wall", wall: "top" });
+  });
+  it("a bonus ball off a wall emits no wall event", () => {
+    const g = served();
+    setBall(g.ball, { x: 400, y: 225, vx: 300, vy: 0 });
+    setBonus(g.bonus, { x: 400, y: 5, vx: 0, vy: -300, owner: "left" });
+    g.events();
+    g.world.step(0.05);
+    expect(g.bonus.vy).toBeGreaterThan(0);
+    expect(g.events()).not.toContainEqual(expect.objectContaining({ type: "wall" }));
   });
   it("reflects off a paddle", () => {
     const g = pong();

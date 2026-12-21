@@ -1,6 +1,6 @@
 import type { System, World } from "@couch/engine";
 import type { MatchEvent, Side } from "../rules.ts";
-import { BALL, FIELD, PADDLE, SHIELD, paddleHeight } from "../rules.ts";
+import { BALL_HALF, FIELD, PADDLE, SHIELD, other, paddleHeight } from "../rules.ts";
 import { POWERUP, spendHit } from "../powerups.ts";
 import { Ball } from "../scripts/Ball.ts";
 import { Match } from "../scripts/Match.ts";
@@ -9,8 +9,6 @@ import { Shield } from "../scripts/Shield.ts";
 import { fitHitboxes } from "./paddles.ts";
 
 const MAX_BOUNCE_ANGLE = Math.PI / 4; // 45°
-const BALL_HALF = BALL.size / 2;
-const other = (side: Side): Side => (side === "left" ? "right" : "left");
 
 /**
  * Balls touching a paddle leave at an angle set by where they hit; a shield sends a ball heading

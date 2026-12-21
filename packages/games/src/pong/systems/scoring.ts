@@ -1,14 +1,11 @@
 import type { System, World } from "@couch/engine";
 import { POWERUP } from "../powerups.ts";
 import type { MatchEvent, Side } from "../rules.ts";
-import { BALL, FIELD, SERVE_DELAY } from "../rules.ts";
+import { BALL_HALF, FIELD, SERVE_DELAY, other } from "../rules.ts";
 import type { Ball } from "../scripts/Ball.ts";
 import { bonusBall, mainBall } from "../scripts/Ball.ts";
 import { Match } from "../scripts/Match.ts";
 import { PowerUp } from "../scripts/PowerUp.ts";
-
-const BALL_HALF = BALL.size / 2;
-const other = (side: Side): Side => (side === "left" ? "right" : "left");
 
 // The side whose edge the ball has fully passed, if any.
 function outSide(b: Ball): Side | null {

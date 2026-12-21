@@ -1,12 +1,57 @@
 import { Script } from "@couch/engine";
+import {
+  CanvasTexture,
+  CylinderGeometry,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  PointLight,
+  Sprite,
+  SpriteMaterial,
+  TorusGeometry,
+} from "three";
+import { KIND_STYLE, WHITE, glow } from "../look.ts";
 import type { PowerUpKind } from "../powerups.ts";
-import { fromWorldX, fromWorldZ, toWorldX, toWorldZ } from "../rules.ts";
+import { KINDS, POWERUP } from "../powerups.ts";
+import { S, fromWorldX, fromWorldZ, toWorldX, toWorldZ } from "../rules.ts";
 
-/** The court's one power-up, in field units over the node's world x/z. Inactive until spawned. */
+const FADE = 2; // s an uncollected power-up takes to fade out at the end of its life
+const RADIUS = POWERUP.radius * S;
+
+function symbolTexture(kind: PowerUpKind): CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = WHITE;
+    ctx.shadowColor = WHITE;
+    ctx.shadowBlur = 12;
+    ctx.font = "bold 72px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(KIND_STYLE[kind].symbol, 64, 68);
+  }
+  return new CanvasTexture(canvas);
+}
+
+/**
+ * The court's one power-up, in field units over the node's world x/z. Inactive until spawned.
+ * Drawn as a dark puck with a glowing rim and its kind's symbol floating above.
+ */
 export class PowerUp extends Script {
   kind: PowerUpKind = "speed";
   age = 0; // s since it appeared
   active = false;
+
+  #body = new Group();
+  #puckMaterial = new MeshBasicMaterial({ color: "#14141F", transparent: true });
+  #rimMaterial = new MeshBasicMaterial({ color: glow(WHITE, 1.2), transparent: true });
+  #rim = new Mesh(new TorusGeometry(RADIUS, 0.012, 8, 64), this.#rimMaterial);
+  #symbolMaterial = new SpriteMaterial({ transparent: true, depthWrite: false });
+  #symbol = new Sprite(this.#symbolMaterial);
+  // Lights stay in the scene at zero intensity when unused: adding or removing one recompiles shaders.
+  #light = new PointLight(WHITE, 0, 1.6, 1.2);
+  #symbols = new Map<PowerUpKind, CanvasTexture>();
 
   get x(): number {
     return fromWorldX(this.node.position.x);
@@ -19,5 +64,47 @@ export class PowerUp extends Script {
   }
   set y(y: number) {
     this.node.position.z = toWorldZ(y);
+  }
+
+  build() {
+    const puck = new Mesh(new CylinderGeometry(RADIUS, RADIUS, 0.05, 48), this.#puckMaterial);
+    puck.position.y = 0.03;
+    this.#rim.rotation.x = -Math.PI / 2;
+    this.#rim.position.y = 0.06;
+    this.#symbol.scale.setScalar(RADIUS * 2.2);
+    this.#symbol.position.y = 0.32;
+    this.#body.add(puck, this.#rim, this.#symbol);
+    this.#light.position.y = 0.3;
+    this.node.add(this.#body, this.#light);
+  }
+
+  ready() {
+    // Symbols are drawn on a canvas, so only with a page to draw on (not in headless tests).
+    if (this.world.container !== undefined) {
+      for (const kind of KINDS) {
+        this.#symbols.set(kind, symbolTexture(kind));
+      }
+    }
+  }
+
+  update() {
+    this.#body.visible = this.active;
+    this.#light.intensity = 0;
+    if (!this.active) {
+      return;
+    }
+    const opacity = Math.min(1, (POWERUP.lifetime - this.age) / FADE);
+    this.#symbolMaterial.map = this.#symbols.get(this.kind) ?? null;
+    this.#puckMaterial.opacity = this.#rimMaterial.opacity = this.#symbolMaterial.opacity = opacity;
+    this.#light.intensity = 0.8 * opacity;
+    this.#body.scale.setScalar(1 + 0.08 * Math.sin(this.age * 4));
+    this.#symbol.position.y = 0.32 + 0.05 * Math.sin(this.age * 3);
+    this.#rim.rotation.z = this.age * 2;
+  }
+
+  destroy() {
+    for (const texture of this.#symbols.values()) {
+      texture.dispose();
+    }
   }
 }

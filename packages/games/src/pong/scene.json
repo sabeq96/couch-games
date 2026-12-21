@@ -122,6 +122,50 @@
               }
             }
           ]
+        },
+        {
+          "name": "Arena",
+          "script": "Arena"
+        },
+        {
+          "name": "Ambient light",
+          "script": "Light",
+          "params": {
+            "color": "#5B5BFF",
+            "intensity": 0.25
+          }
+        },
+        {
+          "name": "Key light",
+          "script": "Light",
+          "params": {
+            "kind": "directional",
+            "intensity": 0.4
+          },
+          "position": [0, 10, 6]
+        },
+        {
+          "name": "Camera",
+          "script": "CourtCamera"
+        },
+        {
+          "name": "Ball trail",
+          "script": "Trail"
+        },
+        {
+          "name": "Bonus ball trail",
+          "script": "Trail",
+          "params": {
+            "bonus": true
+          }
+        },
+        {
+          "name": "Sparks",
+          "script": "Sparks"
+        },
+        {
+          "name": "HUD",
+          "script": "Hud"
         }
       ]
     }

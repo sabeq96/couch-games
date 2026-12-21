@@ -1,14 +1,12 @@
 import type { System, World } from "@couch/engine";
 import type { PowerUpKind } from "../powerups.ts";
-import { POWERUP } from "../powerups.ts";
+import { KINDS, POWERUP } from "../powerups.ts";
 import type { MatchEvent, Side } from "../rules.ts";
 import { FIELD } from "../rules.ts";
 import { Ball, bonusBall, mainBall } from "../scripts/Ball.ts";
 import { Match } from "../scripts/Match.ts";
 import { PowerUp } from "../scripts/PowerUp.ts";
 import { MAX_SERVE_ANGLE } from "./serve.ts";
-
-const KINDS: Array<PowerUpKind> = ["speed", "big", "small", "multiball", "shield"];
 
 /**
  * A power-up appears on the court every few seconds and stays a while. The main ball collects it

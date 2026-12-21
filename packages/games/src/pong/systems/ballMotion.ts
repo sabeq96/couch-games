@@ -1,12 +1,14 @@
 import type { System } from "@couch/engine";
 import { POWERUP } from "../powerups.ts";
-import { BALL, FIELD, ballSpeed } from "../rules.ts";
+import type { MatchEvent } from "../rules.ts";
+import { BALL_HALF, FIELD, ballSpeed } from "../rules.ts";
 import { Ball } from "../scripts/Ball.ts";
 import { Match } from "../scripts/Match.ts";
 
-const BALL_HALF = BALL.size / 2;
-
-/** Moves both balls at the rally's speed (bonus slower, boosted faster) and bounces them off the walls. */
+/**
+ * Moves both balls at the rally's speed (bonus slower, boosted faster) and bounces them off the
+ * walls. The main ball's bounce emits `wall`.
+ */
 export const ballMotion: System = (world, dt) => {
   const match = world.first(Match);
   if (match.paused) {
@@ -26,12 +28,19 @@ export const ballMotion: System = (world, dt) => {
     b.x += b.vx * dt;
     b.y += b.vy * dt;
 
+    let wall: "top" | "bottom" | null = null;
     if (b.y < BALL_HALF) {
       b.y = BALL_HALF;
+      wall = b.vy < 0 ? "top" : null;
       b.vy = Math.abs(b.vy);
     } else if (b.y > FIELD.height - BALL_HALF) {
       b.y = FIELD.height - BALL_HALF;
+      wall = b.vy > 0 ? "bottom" : null;
       b.vy = -Math.abs(b.vy);
+    }
+    if (wall !== null && !b.params.bonus) {
+      const event: MatchEvent = { type: "wall", wall };
+      world.emit(event);
     }
   }
 };

@@ -14,7 +14,8 @@ export interface SceneGameOptions {
   minPlayers: number;
   maxPlayers: number;
   controller: ControllerLayout;
-  scene: SceneFile;
+  /** The scene as imported from JSON; `defineSceneGame` parses it. */
+  scene: unknown;
   scripts: ScriptRegistry;
   systems: Array<System>;
   /** Longest frame `dt` in seconds; a stalled tab resumes without a huge step. */

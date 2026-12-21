@@ -138,6 +138,12 @@ function recordingHook() {
   };
 }
 
+/** What TypeScript infers for `import scene from "./scene.json"`: a plain number, arrays for vectors. */
+type SceneJson = {
+  version: number;
+  nodes: Array<{ name: string; script: string; position: Array<number> }>;
+};
+
 describe("defineSceneGame", () => {
   it("returns a GameDefinition with the game's fields, scene, scripts and systems", () => {
     const systems = [() => {}];
@@ -152,6 +158,18 @@ describe("defineSceneGame", () => {
       systems,
     });
     expect(game.scene).toEqual(scene);
+  });
+
+  it("takes a scene as typed by a JSON import and parses it", () => {
+    const json: SceneJson = {
+      version: 1,
+      nodes: [{ name: "Probe", script: "Probe", position: [1, 2, 3] }],
+    };
+    const game = sceneGameWith(options({ scene: json }), () => fakeRenderer().asWebGL);
+    expect(game.scene).toEqual({
+      version: 1,
+      nodes: [{ name: "Probe", script: "Probe", position: [1, 2, 3] }],
+    });
   });
 
   it("throws SceneError for a scene naming an unknown script", () => {

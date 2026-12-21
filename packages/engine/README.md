@@ -114,14 +114,18 @@ interface Goal extends GameEvent {
 }
 const isGoal = (e: GameEvent): e is Goal => e.type === "goal";
 
-// in a system
-const goal: Goal = { type: "goal", side: "left" };
-world.emit(goal);
+// A system emits it.
+export const scoring: System = (world) => {
+  const goal: Goal = { type: "goal", side: "left" };
+  world.emit(goal);
+};
 
-// in an effect script
-update() {
-  for (const goal of this.world.events().filter(isGoal)) {
-    this.flash(goal.side);
+// An effect script reacts to it.
+export class GoalFlash extends Script {
+  update() {
+    for (const goal of this.world.events().filter(isGoal)) {
+      console.log(`goal on the ${goal.side}`); // start a flash, a sound, a banner…
+    }
   }
 }
 ```

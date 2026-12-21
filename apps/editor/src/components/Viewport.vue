@@ -66,7 +66,7 @@ watch(
 </script>
 
 <template>
-  <section class="relative min-h-0 min-w-0 bg-black">
+  <section class="relative h-full min-h-0 min-w-0 bg-black">
     <div v-show="!error" ref="container" class="absolute inset-0" />
     <div v-if="error" role="alert" class="alert alert-error m-4">
       <div>

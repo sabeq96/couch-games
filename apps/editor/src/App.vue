@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowReactive } from "vue";
-import { formatScene, readScene, withBuiltins } from "@couch/engine";
-import type { ScriptEntry, SceneGame, SceneJson } from "@couch/engine";
-import { sceneGames } from "@couch/games";
+import { computed, onMounted, onUnmounted, ref, shallowReactive, useTemplateRef } from "vue";
+import { LAYOUTS, createKeyboard, formatScene, readScene, withBuiltins } from "@couch/engine";
+import type { GameInstance, GameResult, ScriptEntry, SceneGame, SceneJson } from "@couch/engine";
+import { PLAYER_COLORS, sceneGames } from "@couch/games";
 import type { Object3D } from "three";
 import Inspector from "./components/Inspector.vue";
 import SceneTree from "./components/SceneTree.vue";
@@ -105,6 +105,7 @@ function redo() {
 }
 
 function pickGame(id: string) {
+  stop();
   const game = sceneGames.find((g) => g.id === id);
   if (game) {
     Object.assign(state, openGame(game));
@@ -196,6 +197,92 @@ function setScripts(entries: Array<ScriptEntry>) {
   }
 }
 
+/** Keyboard players the game's layout has keys for (kart: none, so no Play). */
+const maxPlayers = computed(() => LAYOUTS[state.game.controller].keys.length);
+const playerCount = computed(() => Math.min(players.value, maxPlayers.value));
+
+const playHost = useTemplateRef<HTMLElement>("playHost");
+const playing = ref(false);
+let instance: GameInstance | undefined;
+let stopInput = () => {};
+
+function stop() {
+  stopInput();
+  instance?.stop();
+  instance = undefined;
+  stopInput = () => {};
+  playing.value = false;
+}
+
+function finish(result: GameResult) {
+  stop();
+  const scores = result.scores.map((s) => `${s.playerId} ${s.score}`).join(", ");
+  notify(`Game over: ${scores}`);
+}
+
+/** Runs the document as it is now, with keyboard players, in the place of the edit viewport. */
+function play() {
+  const container = playHost.value;
+  if (playing.value || !container) {
+    return;
+  }
+  document.querySelector<HTMLElement>(":focus")?.blur();
+  const list = Array.from({ length: playerCount.value }, (_, index) => ({
+    id: `p${index + 1}`,
+    name: `Player ${index + 1}`,
+    index,
+    color: PLAYER_COLORS[index],
+  }));
+  const keyboard = createKeyboard(
+    state.game.controller,
+    list.map((p) => p.id),
+  );
+  const held = new Set<string>();
+  const down = (e: KeyboardEvent) => {
+    held.add(e.key);
+    keyboard.keydown(e.key);
+    e.preventDefault();
+  };
+  const up = (e: KeyboardEvent) => {
+    held.delete(e.key);
+    keyboard.keyup(e.key);
+  };
+  // A key held while the window loses focus would never see its keyup.
+  const releaseAll = () => {
+    for (const key of held) {
+      keyboard.keyup(key);
+    }
+    held.clear();
+  };
+  let frame = 0;
+  let last = performance.now();
+  const loop = (now: number) => {
+    const dt = (now - last) / 1000;
+    last = now;
+    for (const { playerId, data } of keyboard.tick(dt)) {
+      instance?.input(playerId, data);
+    }
+    frame = requestAnimationFrame(loop);
+  };
+  window.addEventListener("keydown", down);
+  window.addEventListener("keyup", up);
+  window.addEventListener("blur", releaseAll);
+  frame = requestAnimationFrame(loop);
+  stopInput = () => {
+    cancelAnimationFrame(frame);
+    window.removeEventListener("keydown", down);
+    window.removeEventListener("keyup", up);
+    window.removeEventListener("blur", releaseAll);
+  };
+  playing.value = true;
+  try {
+    instance = state.game.play({ container, players: list, end: finish }, state.doc);
+  } catch (error) {
+    stop();
+    notify(`Can't play: ${error instanceof Error ? error.message : String(error)}`, true);
+  }
+}
+
 function isTyping(target: EventTarget | null): boolean {
   return (
     target !== null &&
@@ -205,6 +292,9 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 function onKey(e: KeyboardEvent) {
+  if (playing.value) {
+    return;
+  }
   const ctrl = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
   if (ctrl && key === "s") {
@@ -238,7 +328,10 @@ function onKey(e: KeyboardEvent) {
 }
 
 onMounted(() => window.addEventListener("keydown", onKey));
-onUnmounted(() => window.removeEventListener("keydown", onKey));
+onUnmounted(() => {
+  stop();
+  window.removeEventListener("keydown", onKey);
+});
 </script>
 
 <template>
@@ -250,6 +343,10 @@ onUnmounted(() => window.removeEventListener("keydown", onKey));
       :can-undo="canUndo"
       :can-redo="canRedo"
       :dirty="state.dirty"
+      :playing="playing"
+      :max-players="maxPlayers"
+      @play="play"
+      @stop="stop"
       @pick-game="pickGame"
       @undo="undo"
       @redo="redo"
@@ -257,6 +354,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKey));
     />
     <div class="grid min-h-0 flex-1 grid-cols-[16rem_1fr_20rem]">
       <SceneTree
+        :inert="playing"
         :key="state.game.id"
         :root="root"
         :selected="state.selected"
@@ -265,15 +363,20 @@ onUnmounted(() => window.removeEventListener("keydown", onKey));
         @move="move"
         @add="add"
       />
-      <Viewport
-        :doc="state.doc"
-        :scripts="state.game.scripts"
-        :selected="state.selected"
-        :mode="mode"
-        @select="(path) => (state.selected = path)"
-        @transform="transform"
-      />
+      <div class="relative min-h-0 min-w-0 bg-black">
+        <Viewport
+          v-show="!playing"
+          :doc="state.doc"
+          :scripts="state.game.scripts"
+          :selected="state.selected"
+          :mode="mode"
+          @select="(path) => (state.selected = path)"
+          @transform="transform"
+        />
+        <div v-show="playing" ref="playHost" class="absolute inset-0" />
+      </div>
       <Inspector
+        :inert="playing"
         :root="root"
         :selected="state.selected"
         :registry="registry"

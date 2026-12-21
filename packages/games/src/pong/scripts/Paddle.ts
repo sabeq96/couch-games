@@ -1,16 +1,9 @@
 import { Script } from "@couch/engine";
-import {
-  BoxGeometry,
-  EdgesGeometry,
-  LineBasicMaterial,
-  LineSegments,
-  Mesh,
-  MeshStandardMaterial,
-  PointLight,
-} from "three";
+import { BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, PointLight } from "three";
+import type { Mesh, MeshStandardMaterial } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { NO_COLOR } from "../../colors.ts";
-import { PADDLE_TALL, WHITE, glow, sideColor } from "../look.ts";
+import { PADDLE_TALL, WHITE, glow, meshNamed, sideColor, standardMaterial } from "../look.ts";
 import type { Side } from "../rules.ts";
 import {
   FIELD,
@@ -33,8 +26,8 @@ export class Paddle extends Script<PaddleParams> {
 
   // One geometry per paddle height (big / small power-ups).
   #geometries = new Map<number, RoundedBoxGeometry>();
-  #material = new MeshStandardMaterial({ roughness: 0.3, metalness: 0.2, emissiveIntensity: 2.2 });
-  #mesh = new Mesh(this.#geometry(PADDLE.height), this.#material);
+  #mesh!: Mesh; // placed in the scene as a plain box; rounded in ready()
+  #material!: MeshStandardMaterial;
   #light = new PointLight(NO_COLOR, 2.5, 3.5, 1.2);
   // White outline while a power-up changes this paddle or its hits.
   #auraMaterial = new LineBasicMaterial({ color: glow(WHITE, 1.6), transparent: true });
@@ -50,15 +43,16 @@ export class Paddle extends Script<PaddleParams> {
   }
 
   build() {
-    this.#paint(NO_COLOR);
-    this.#mesh.position.y = PADDLE_TALL / 2;
+    this.#mesh = meshNamed(this.node, "Paddle mesh");
+    this.#material = standardMaterial(this.#mesh);
     this.#light.position.set(this.params.side === "left" ? 0.25 : -0.25, 0.35, 0);
     this.#aura.position.y = PADDLE_TALL / 2;
     this.#aura.visible = false;
-    this.node.add(this.#mesh, this.#light, this.#aura);
+    this.node.add(this.#light, this.#aura);
   }
 
   ready() {
+    this.#mesh.geometry = this.#geometry(PADDLE.height);
     this.#paint(sideColor(this.world, this.params.side));
   }
 

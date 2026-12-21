@@ -1,7 +1,8 @@
 import { Script } from "@couch/engine";
 import type { World } from "@couch/engine";
-import { Mesh, MeshBasicMaterial, PointLight, SphereGeometry, TorusGeometry } from "three";
-import { BALL_R, WHITE, glow, sideColor } from "../look.ts";
+import { PointLight } from "three";
+import type { Mesh, MeshBasicMaterial } from "three";
+import { WHITE, basicMaterial, glow, meshNamed, sideColor } from "../look.ts";
 import type { Side } from "../rules.ts";
 import { FIELD, fromWorldX, fromWorldZ, toWorldX, toWorldZ } from "../rules.ts";
 
@@ -21,8 +22,8 @@ export class Ball extends Script<BallParams> {
   hits = 0; // bonus ball: paddle hits so far
   active = true;
 
-  #material = new MeshBasicMaterial({ color: glow(WHITE, 2) });
-  #mesh = new Mesh(undefined, this.#material);
+  #mesh!: Mesh;
+  #material!: MeshBasicMaterial;
   // Lights stay in the scene at zero intensity when unused: adding or removing one recompiles shaders.
   #light = new PointLight(WHITE);
   #colors: Record<Side, string> = { left: WHITE, right: WHITE };
@@ -48,15 +49,13 @@ export class Ball extends Script<BallParams> {
 
   build() {
     const { bonus } = this.params;
-    this.#mesh.geometry = bonus
-      ? new TorusGeometry(BALL_R * 0.8, BALL_R * 0.35, 10, 24)
-      : new SphereGeometry(BALL_R, 24, 16);
-    this.#mesh.position.y = BALL_R;
+    this.#mesh = meshNamed(this.node, bonus ? "Bonus ball mesh" : "Ball mesh");
+    this.#material = basicMaterial(this.#mesh);
     this.#light.intensity = bonus ? 0 : 2;
     this.#light.distance = bonus ? 2 : 2.5;
     this.#light.decay = 1.2;
     this.#light.position.y = 0.25;
-    this.node.add(this.#mesh, this.#light);
+    this.node.add(this.#light);
   }
 
   ready() {

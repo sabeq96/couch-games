@@ -1,4 +1,4 @@
-import { createWorld, Script } from "@couch/engine";
+import { buildScene, createWorld, Script, writeScene } from "@couch/engine";
 import type { GameEvent, GameResult, Player } from "@couch/engine";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { POWERUP } from "./powerups.ts";
@@ -139,6 +139,16 @@ function rallyToMaxSpeed(g: Pong): void {
     g.world.step(0.02);
   }
 }
+
+// As saved text: JSON has no -0, and a light's `target` is a fresh id on every load.
+const text = (scene: unknown) =>
+  JSON.stringify(scene, (key, value: unknown) => (key === "target" ? undefined : value));
+
+describe("scene file", () => {
+  it("holds every placed object: building it adds nothing that would be saved", () => {
+    expect(text(writeScene(buildScene(json, scripts)))).toBe(text(json));
+  });
+});
 
 describe("ballSpeed", () => {
   it("starts at base and grows with time", () => {

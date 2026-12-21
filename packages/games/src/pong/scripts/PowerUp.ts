@@ -1,16 +1,7 @@
 import { Script } from "@couch/engine";
-import {
-  CanvasTexture,
-  CylinderGeometry,
-  Group,
-  Mesh,
-  MeshBasicMaterial,
-  PointLight,
-  Sprite,
-  SpriteMaterial,
-  TorusGeometry,
-} from "three";
-import { KIND_STYLE, WHITE, glow } from "../look.ts";
+import { CanvasTexture, PointLight, Sprite, SpriteMaterial } from "three";
+import type { Mesh, MeshBasicMaterial, Object3D } from "three";
+import { KIND_STYLE, WHITE, basicMaterial, meshNamed } from "../look.ts";
 import type { PowerUpKind } from "../powerups.ts";
 import { KINDS, POWERUP } from "../powerups.ts";
 import { S, fromWorldX, fromWorldZ, toWorldX, toWorldZ } from "../rules.ts";
@@ -43,10 +34,10 @@ export class PowerUp extends Script {
   age = 0; // s since it appeared
   active = false;
 
-  #body = new Group();
-  #puckMaterial = new MeshBasicMaterial({ color: "#14141F", transparent: true });
-  #rimMaterial = new MeshBasicMaterial({ color: glow(WHITE, 1.2), transparent: true });
-  #rim = new Mesh(new TorusGeometry(RADIUS, 0.012, 8, 64), this.#rimMaterial);
+  #body!: Object3D; // the puck and its rim, placed in the scene
+  #puckMaterial!: MeshBasicMaterial;
+  #rimMaterial!: MeshBasicMaterial;
+  #rim!: Mesh;
   #symbolMaterial = new SpriteMaterial({ transparent: true, depthWrite: false });
   #symbol = new Sprite(this.#symbolMaterial);
   // Lights stay in the scene at zero intensity when unused: adding or removing one recompiles shaders.
@@ -67,18 +58,23 @@ export class PowerUp extends Script {
   }
 
   build() {
-    const puck = new Mesh(new CylinderGeometry(RADIUS, RADIUS, 0.05, 48), this.#puckMaterial);
-    puck.position.y = 0.03;
-    this.#rim.rotation.x = -Math.PI / 2;
-    this.#rim.position.y = 0.06;
+    const body = this.node.getObjectByName("Body");
+    if (body === undefined) {
+      throw new Error(`Node "${this.node.name}" has no "Body"`);
+    }
+    this.#body = body;
+    this.#puckMaterial = basicMaterial(meshNamed(this.node, "Puck"));
+    this.#rim = meshNamed(this.node, "Rim");
+    this.#rimMaterial = basicMaterial(this.#rim);
     this.#symbol.scale.setScalar(RADIUS * 2.2);
     this.#symbol.position.y = 0.32;
-    this.#body.add(puck, this.#rim, this.#symbol);
+    this.#body.add(this.#symbol);
     this.#light.position.y = 0.3;
-    this.node.add(this.#body, this.#light);
+    this.node.add(this.#light);
   }
 
   ready() {
+    this.#rimMaterial.color.multiplyScalar(1.2);
     // Symbols are drawn on a canvas, so only with a page to draw on (not in headless tests).
     if (this.world.container !== undefined) {
       for (const kind of KINDS) {

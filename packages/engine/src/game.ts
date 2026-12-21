@@ -102,13 +102,17 @@ function play(
   ctx: GameContext,
   sceneJson: SceneJson,
 ): GameInstance {
+  // Neither needs Rapier, so a scene that doesn't fit its scripts throws from `play` itself.
+  checkScripts(readScene(sceneJson), withBuiltins(opts.scripts));
   let running: GameInstance | undefined;
   let stopped = false;
-  void initPhysics().then(() => {
-    if (!stopped) {
-      running = start(opts, createRenderer, ctx, sceneJson);
-    }
-  });
+  void initPhysics()
+    .then(() => {
+      if (!stopped) {
+        running = start(opts, createRenderer, ctx, sceneJson);
+      }
+    })
+    .catch((error: unknown) => console.error("The game did not start:", error));
   return {
     input(playerId, data) {
       running?.input(playerId, data);

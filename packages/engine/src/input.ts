@@ -162,6 +162,11 @@ function buttonMessage(layout: ControllerLayout, button: string, down: boolean):
   return ["up", "down", "left", "right"].includes(button) ? { dpad: button } : { button };
 }
 
+/** A single character reads the same with Shift or CapsLock; named keys (`ArrowUp`) stay as they are. */
+export function normalizeKey(key: string): string {
+  return key.length === 1 ? key.toLowerCase() : key;
+}
+
 /**
  * Keyboard input as device messages. A held axis key moves its axis toward its direction at
  * 4 per second, and back toward 0 once released. `tick` returns what changed since the last
@@ -184,7 +189,8 @@ export function createKeyboard(layout: ControllerLayout, playerIds: ReadonlyArra
   };
 
   return {
-    keydown(key: string): void {
+    keydown(rawKey: string): void {
+      const key = normalizeKey(rawKey);
       const hit = entry(key);
       if (hit === undefined || down.has(key)) {
         return;
@@ -198,7 +204,7 @@ export function createKeyboard(layout: ControllerLayout, playerIds: ReadonlyArra
       }
     },
     keyup(key: string): void {
-      down.delete(key);
+      down.delete(normalizeKey(key));
     },
     tick(dt: number): Array<{ playerId: string; data: KeyboardMessage }> {
       const out = presses.splice(0);

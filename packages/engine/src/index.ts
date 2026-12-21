@@ -5,7 +5,7 @@ export * from "./build.ts";
 export * from "./builtins.ts";
 export { Collider, initPhysics } from "./collider.ts";
 export type { Contact } from "./collider.ts";
-export { createKeyboard, InputState, LAYOUTS } from "./input.ts";
+export { createKeyboard, InputState, LAYOUTS, normalizeKey } from "./input.ts";
 export type { Input, KeyMap, Layout } from "./input.ts";
 export * from "./world.ts";
 export { defineSceneGame } from "./game.ts";

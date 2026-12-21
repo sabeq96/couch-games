@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowReactive, useTemplateRef } from "vue";
-import { LAYOUTS, createKeyboard, formatScene, readScene, withBuiltins } from "@couch/engine";
+import {
+  LAYOUTS,
+  createKeyboard,
+  formatScene,
+  normalizeKey,
+  readScene,
+  withBuiltins,
+} from "@couch/engine";
 import type { GameInstance, GameResult, ScriptEntry, SceneGame, SceneJson } from "@couch/engine";
 import { PLAYER_COLORS, sceneGames } from "@couch/games";
 import type { Object3D } from "three";
@@ -205,6 +212,8 @@ const playHost = useTemplateRef<HTMLElement>("playHost");
 const playing = ref(false);
 let instance: GameInstance | undefined;
 let stopInput = () => {};
+/** Display names of the players of the current run. */
+let names = new Map<string, string>();
 
 function stop() {
   stopInput();
@@ -216,7 +225,9 @@ function stop() {
 
 function finish(result: GameResult) {
   stop();
-  const scores = result.scores.map((s) => `${s.playerId} ${s.score}`).join(", ");
+  const scores = result.scores
+    .map((s) => `${names.get(s.playerId) ?? s.playerId} ${s.score}`)
+    .join(", ");
   notify(`Game over: ${scores}`);
 }
 
@@ -233,6 +244,8 @@ function play() {
     index,
     color: PLAYER_COLORS[index],
   }));
+  names = new Map(list.map((p) => [p.id, p.name]));
+  const mapped = new Set(LAYOUTS[state.game.controller].keys.flatMap((map) => Object.keys(map)));
   const keyboard = createKeyboard(
     state.game.controller,
     list.map((p) => p.id),
@@ -241,7 +254,10 @@ function play() {
   const down = (e: KeyboardEvent) => {
     held.add(e.key);
     keyboard.keydown(e.key);
-    e.preventDefault();
+    // Only the game's keys are taken, so F5 and Ctrl+R still work.
+    if (mapped.has(normalizeKey(e.key))) {
+      e.preventDefault();
+    }
   };
   const up = (e: KeyboardEvent) => {
     held.delete(e.key);

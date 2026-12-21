@@ -195,6 +195,12 @@ describe("create and play", () => {
     expect(rec.world().root.children.map((n) => n.name)).toEqual(["Other"]);
   });
 
+  it("play throws at once for a scene naming an unknown script", () => {
+    const game = sceneGameWith(options(), () => fakeRenderer().asWebGL);
+    const broken = sceneOf([{ name: "X", scripts: [{ type: "Nope" }] }]);
+    expect(() => game.play(fakeContext().ctx, broken)).toThrow('Unknown script "Nope" on node "X"');
+  });
+
   it("routes input to the world", async () => {
     const rec = recordingHook();
     const game = sceneGameWith(options({ render: rec.render }), () => fakeRenderer().asWebGL);

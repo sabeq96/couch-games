@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { createKeyboard, InputState, LAYOUTS } from "./input.ts";
+import { createKeyboard, InputState, LAYOUTS, normalizeKey } from "./input.ts";
 
 function fed(layout: keyof typeof LAYOUTS, ...messages: Array<unknown>) {
   const state = new InputState();
@@ -90,5 +90,21 @@ describe("keyboard", () => {
     const kb = createKeyboard("kart", ["p1"]);
     kb.keydown("w");
     expect(kb.tick(0.5)).toEqual([]);
+  });
+});
+
+describe("key case", () => {
+  it("W with Shift moves like w, and its keyup releases w", () => {
+    const kb = createKeyboard("tilt", ["p1"]);
+    kb.keydown("W");
+    expect(kb.tick(0.1)).toEqual([{ playerId: "p1", data: { tilt: -0.4 } }]);
+    kb.keyup("w");
+    kb.tick(1);
+    expect(kb.tick(1)).toEqual([]);
+  });
+
+  it("keeps named keys as they are", () => {
+    expect(normalizeKey("ArrowUp")).toBe("ArrowUp");
+    expect(normalizeKey("S")).toBe("s");
   });
 });

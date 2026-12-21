@@ -5,17 +5,21 @@
 ```
 apps/launcher     Vue app at /couch-games/          room, menus, summary, runs games
 apps/gamepad      Vue app at /couch-games/gamepad/  controller layouts in a shared frame
+apps/editor       Vue app on port 5175 (dev only, never deployed): edits and plays game scenes
 packages/net      PeerJS transport + message protocol
-packages/games    game contract, registry and games (pong, kart)
+packages/engine   scene engine: Three.js scenes with scripts, Rapier contacts, input layouts, game shell
+packages/games    game contract, registry and games (pong on the engine, kart)
 ```
 
-Workspace names: `@couch/launcher`, `@couch/gamepad`, `@couch/net`, `@couch/games`.
+Workspace names: `@couch/launcher`, `@couch/gamepad`, `@couch/editor`, `@couch/net`, `@couch/engine`, `@couch/games`.
 
 ### Dependency rule
 
 - `launcher` depends on `net` and `games`.
 - `gamepad` depends on `net`, plus type-only imports from `games` (`ControllerLayout`, `TiltInput`, `DpadInput`, `KartInput`; erased at build).
-- `net` and `games` import nothing from the repo. Games never see PeerJS, the room or Vue.
+- `editor` depends on `engine` and `games`.
+- `games` depends on `engine`. `net` and `engine` import nothing from the repo. Games never see PeerJS, the room or Vue.
+- Rapier lives in `engine` only. The gamepad imports types only from `games`, so its bundle has no Rapier (check: `grep -il rapier apps/gamepad/dist/assets/*` prints nothing).
 
 ## Topology
 
@@ -38,6 +42,18 @@ JSON over the data connection, one discriminated union per direction.
 ## Games are pure
 
 A game takes plain-data input (`input(playerId, data)`) and emits plain-data results (`end(result)`). It renders into the container it is given and tears down in `stop()`. Rules (e.g. Pong scoring) are pure TypeScript modules with unit tests; Three.js is a thin rendering layer over them, for Pong and for the kart game's pure race rules alike. Rules report what happened (hits, points, pickups) as plain events that the renderer drains each frame to drive effects.
+
+## Scene games
+
+A game on the engine (`defineSceneGame`; Pong so far) is a scene of Three.js objects with scripts, plus systems for the rules that span nodes.
+
+- **Scene**: Three.js's own JSON (`Object3D.toJSON()`), kept in the game's `scene.json`. `readScene` loads it with `ObjectLoader`; a node's scripts are listed in `userData.scripts`. The editor edits this same JSON.
+- **Scripts** are classes with params and `build()` (visuals, also in the editor), `ready()`, `update(dt)` and `destroy()`. What they add is flagged `userData.runtime` and never saved.
+- **Frame**: systems run in substeps, then every script's `update`, then events are dropped.
+- **Rapier is used for detection only.** The built-in `Collider` script keeps a Rapier shape in step with its node and `world.contacts(a, b)` returns touching pairs with a normal and depth. There are no rigid bodies and no stepping; systems decide what a contact does.
+- **Input is read through layouts.** The game's controller layout (`tilt`, `dpad`, `kart`) turns phone messages into named axes and buttons; games read `world.input(id).axis/held/pressed`, and the editor's Play mode feeds the same layout from the keyboard.
+
+See `packages/engine/README.md` for the API.
 
 ## Screen flow
 

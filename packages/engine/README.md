@@ -11,10 +11,19 @@ A small node / script / system engine on Three.js. A game is a scene file (a Thr
 - **Runtime objects**: whatever scripts add (in `build()`, `ready()`, or by `spawn`) gets `userData.runtime = true` and is never saved.
 - **World**: a scene in play. Systems and scripts use it to query scripts, read input and players, emit events, spawn and remove nodes, query contacts and end the game.
 - **Events**: plain objects `{ type, ... }` emitted by systems, read by scripts that make effects (sparks, shake, HUD).
+- **Input**: a player's `world.input(id)` gives named `axis(name)` (−1…1), `held(name)` and `pressed(name)`. The game's controller layout (`tilt`, `dpad`, `kart`) turns device messages into those names; games never read raw messages.
 - **Colliders**: the built-in `Collider` script gives a node a Rapier shape (cuboid, ball, capsule, cylinder, cone, convex hull or trimesh) in a named group; `world.contacts(a, b)` lists touching pairs. Rapier only detects: there are no bodies and no stepping.
 - **Game shell**: `defineSceneGame` owns the canvas, renderer, resize, frame loop (with a capped `dt`), input routing and teardown.
 
 The only built-in script is `Collider`. Its name is reserved: a game script with that name throws. Meshes, lights and cameras are plain Three.js objects in the scene.
+
+## Scenes and runtime objects
+
+Place what is static in the editor (meshes, lights, cameras, groups, scripts and their params) and let scripts generate what is dynamic (sparks, trails, glow lights). The scene file is Three.js's own JSON, so anything Three.js's `ObjectLoader` reads is allowed.
+
+- A node lists its scripts in `userData.scripts`, in the order they are built: `{ "type": "Collider", "params": { "group": "paddle" } }`. `params` holds only values that differ from the defaults. A script finds a sibling on the same node with `this.get(Cls)` (`undefined` if there is none).
+- Whatever a script adds in `build()` or `ready()`, and whatever `world.spawn` makes, is flagged `userData.runtime = true`. `writeScene` skips flagged objects, so saving after Play or after `build()` never writes them. A script that wants an object saved must be in the scene file, not made by code.
+- A script must not look up other nodes by name (see the rules); a script that needs one of its own children by name (Pong: `meshNamed(this.node, "Shield mesh")`) throws a clear error when it is missing.
 
 ## Frame order
 
@@ -87,7 +96,7 @@ export const movePuck: System = (world, dt) => {
 
 ### React to a contact
 
-Add a `Collider` to the node (or a child node) of each thing. `createWorld` is async: it starts Rapier first. In a system:
+Add a `Collider` to the node (or a child node) of each thing. The shell starts Rapier before it builds the world (`initPhysics()`); `createWorld`, for headless tests, does the same and is async. In a system:
 
 ```ts
 export const bounces: System = (world) => {
@@ -108,7 +117,45 @@ export const bounces: System = (world) => {
 };
 ```
 
-`normal` is a unit vector from `b` to `a`; `depth` is how far to move `a` out (0 when just touching). A collider follows its node's world position, rotation and scale, and is rebuilt when its params change (a paddle that grows changes `hz`). Its wireframe is a runtime child, hidden in play.
+`normal` is a unit vector from `b` to `a`; `depth` is how far to move `a` out (0 when just touching). `contacts(g, g)` lists each pair once and never pairs a collider with itself. A collider follows its node's world position, rotation and scale, and its Rapier shape is rebuilt when its params or the node's scale change (a paddle that grows changes `hz`). Its wireframe is a runtime child, hidden in play. Contacts are queried shape against shape; there are no bodies, no velocities and no stepping, so nothing pushes apart or moves unless a system moves it.
+
+#### `Collider` params
+
+| Param            | Default   | Meaning                                                                                                       |
+| ---------------- | --------- | ------------------------------------------------------------------------------------------------------------- |
+| `shape`          | `cuboid`  | `cuboid`, `ball`, `capsule`, `cylinder`, `cone`, `convexHull` or `trimesh`.                                   |
+| `hx`, `hy`, `hz` | `0.5`     | Cuboid half-extents along x, y, z.                                                                            |
+| `radius`         | `0.5`     | Ball radius; capsule, cylinder and cone radius across x/z (scaled by the larger of the node's x and z scale). |
+| `halfHeight`     | `0.5`     | Capsule, cylinder and cone half-height along y (capsule: the straight part).                                  |
+| `group`          | `default` | The name `world.contacts` selects by.                                                                         |
+| `ox`, `oy`, `oz` | `0`       | Offset of the shape from the node's origin, in the node's local units.                                        |
+
+`convexHull` and `trimesh` take their points from the node's own geometry, so the node must be a mesh (otherwise `contacts` throws `collider "…" needs a mesh`). The node's world scale applies to every size.
+
+### Read player input
+
+```ts
+export const movePaddles: System = (world, dt) => {
+  for (const player of world.players) {
+    const input = world.input(player.id);
+    const paddle = world.all(Paddle)[player.index];
+    paddle.node.position.z += input.axis("tilt") * 4 * dt;
+    if (input.pressed("fire")) {
+      // …only on the frame the button went down
+    }
+  }
+};
+```
+
+`axis`, `held` and `pressed` return `0` / `false` for a name the layout doesn't have or a player who sent nothing. `pressed` is true for one frame; `held` lasts until release. The game's `controller` picks the layout:
+
+| Layout | Axes    | Buttons                  | Device message                                 | Keyboard, player 1             | Keyboard, player 2      |
+| ------ | ------- | ------------------------ | ---------------------------------------------- | ------------------------------ | ----------------------- |
+| `tilt` | `tilt`  | none                     | `{ tilt: number }`                             | `W` / `S` (up −1, down +1)     | `ArrowUp` / `ArrowDown` |
+| `dpad` | none    | `up down left right a b` | `{ dpad: "up" }` or `{ button: "a" }` (a tap)  | arrows, `Enter` = a, `Esc` = b | none                    |
+| `kart` | `steer` | `gas`, `brake`, `item`   | `{ tilt }`, `{ button, down: boolean }` (held) | none yet                       | none                    |
+
+Messages of the wrong shape or with an unknown name are ignored. The editor's Play mode and the engine's `createKeyboard(layout, playerIds)` turn keys into the same device messages: a held axis key moves its axis at 4 per second toward ±1 and back to 0 on release; letter keys read the same with Shift or CapsLock (`normalizeKey`). A layout with no keys (kart) has no keyboard players, so the editor disables Play for it.
 
 ### Emit and read events
 
@@ -127,9 +174,11 @@ export const scoring: System = (world) => {
 
 // An effect script reacts to it.
 export class GoalFlash extends Script {
+  lastSide: "left" | "right" | undefined;
+
   update() {
     for (const goal of this.world.events().filter(isGoal)) {
-      console.log(`goal on the ${goal.side}`); // start a flash, a sound, a banner…
+      this.lastSide = goal.side; // start a flash, a sound, a banner…
     }
   }
 }
@@ -152,9 +201,10 @@ const world = await createWorld({
   scripts: { Puck, Stick },
   systems,
   players,
+  layout: "tilt",
   random: () => 0.5,
 });
-world.setInput("p1", { tilt: 1 });
+world.setInput("p1", { tilt: 1 }); // a device message, as the layout reads it
 world.step(1 / 60);
 expect(world.first(Puck).node.position.x).toBeGreaterThan(0);
 ```
@@ -163,7 +213,21 @@ Tests may set exact state on script instances after `createWorld` (a puck's posi
 
 ### Use the editor
 
-Run `npm run dev` at the repo root and open the editor on port 5175. Pick a game, place and tune nodes, Save writes `packages/games/src/<game>/scene.json`. Play runs the edited scene with keyboard players. The editor is dev-only and never deployed.
+Run `npm run dev` at the repo root and open the editor on port 5175. Pick a game, then:
+
+- **Add** menu: a group, a mesh (box, sphere, cylinder, cone, capsule, torus, plane, circle, ring), a light (ambient, hemisphere, directional, point, spot) or a perspective camera. The inspector edits the object's transform, its type's own properties, its material and geometry, and its scripts (add, remove, params).
+- **Shared materials and geometries stay shared.** Editing one that several objects use changes all of them, the inspector says "shared by N objects", and the saved file keeps one copy. There is no make-unique button; a script can clone at runtime (`mesh.material = mesh.material.clone()`), and the clone is not saved.
+- **Save** (Ctrl+S) writes `packages/games/src/<game>/scene.json`; Ctrl+Z / Ctrl+Shift+Z undo and redo; unsaved changes survive a reload as a draft. A scene naming an unknown script or param, or a script whose `build()` throws, shows a red banner with the message instead of a blank page.
+- **Play** runs the edited scene (saved or not) with keyboard players, in place of the edit view; keys are those of the layout table above.
+
+The editor is dev-only and never deployed.
+
+#### Known limits
+
+- No physics simulation: colliders only detect.
+- Geometry editing in the inspector covers the geometry types in the Add menu; other geometries show but are not editable.
+- Pong's rounded paddles are made in `ready()`; the editor shows them as plain boxes (`RoundedBoxGeometry` has no JSON loader).
+- Kart is not on the engine yet and has no keyboard map, so it can't be edited or played here.
 
 ## The rules
 
@@ -183,7 +247,7 @@ Pong lives in `packages/games/src/pong/`: `scene.json`, `scripts/`, `systems/`, 
 
 ```
 Pong                 Match        score, effects, serve and power-up timers
-├─ Left paddle       Paddle       side: left; Collider group: paddle
+├─ Left paddle       Paddle       side: left; Collider group: paddle (child: Paddle mesh)
 ├─ Right paddle      Paddle       side: right; Collider group: paddle
 ├─ Ball              Ball         Collider group: ball
 ├─ Bonus ball        Ball         bonus: true (multiball; waits inactive); Collider group: ball
@@ -191,8 +255,8 @@ Pong                 Match        score, effects, serve and power-up timers
 ├─ Left shield       Shield       side: left; Collider group: shield
 ├─ Right shield      Shield       side: right; Collider group: shield
 ├─ Arena             Arena        floor, grids, lines, walls, goal lines
-├─ Ambient light     AmbientLight
-├─ Key light         DirectionalLight
+├─ Ambient light     (a plain Three.js AmbientLight)
+├─ Key light         (a plain Three.js DirectionalLight)
 ├─ Camera            CourtCamera
 ├─ Ball trail        Trail
 ├─ Bonus ball trail  Trail        bonus: true
@@ -203,7 +267,7 @@ Pong                 Match        score, effects, serve and power-up timers
 ### Scripts
 
 - `Match`: the match state (score, effects, timers, winner). No visuals.
-- `Paddle`, `Ball`, `PowerUp`, `Shield`: their state (positions in field units over the node's x/z) and their look. Meshes and lights in `build()` in a neutral grey; player colours in `ready()`; per-frame glow, pulse and visibility in `update()`.
+- `Paddle`, `Ball`, `PowerUp`, `Shield`: their state (positions in field units over the node's x/z) and their look. The scene holds their meshes (`Paddle mesh`, `Shield mesh`…) in a neutral grey; `build()` finds them and adds lights; player colours go on in `ready()`; per-frame glow, pulse and visibility in `update()`. Their colliders are plain `Collider` scripts in the scene.
 - `Arena`: the court. A wall flashes when the main ball's vertical direction flips on its half; walls take the scorer's colour on `point`; it exposes `pointGlow`, which the bloom follows.
 - `CourtCamera`: Pong's own camera. `fit(width, height)` keeps the court in view at any aspect ratio; it shakes on `hit`, `shieldSave` and `point`.
 - `Trail`, `Sparks`: effects driven by the balls and by events.
@@ -243,13 +307,13 @@ export const serve: System = (world, dt) => {
 // scripts/Shield.ts
 export class Shield extends Script<ShieldParams> {
   static params = { side: { choice: ["left", "right"], value: "left" } };
-  #material = new MeshBasicMaterial({ color: glow(NO_COLOR, 1.6), transparent: true /* … */ });
-  #mesh = new Mesh(new BoxGeometry(SHIELD.width * S, 0.24, SHIELD.height * S), this.#material);
+  #mesh!: Mesh;
+  #material!: MeshBasicMaterial;
   #time = 0;
 
   build() {
-    this.#mesh.position.y = 0.12;
-    this.node.add(this.#mesh); // neutral: the editor shows it like this
+    this.#mesh = meshNamed(this.node, "Shield mesh"); // placed in the scene, neutral grey
+    this.#material = basicMaterial(this.#mesh);
   }
 
   ready() {

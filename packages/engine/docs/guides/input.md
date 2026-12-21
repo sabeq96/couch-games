@@ -105,6 +105,7 @@ function isPadMessage(message: unknown): message is PadMessage {
 /** Pad number `index`, as `owner`'s `move` axis and `fire` button. */
 export function pad(owner: string, index: number): Binding {
   let firing = false;
+  let lastX = 0;
   return {
     source: "gamepad",
     owner,
@@ -112,7 +113,11 @@ export function pad(owner: string, index: number): Binding {
       if (!isPadMessage(message) || message.index !== index) {
         return;
       }
-      input.setAxis("move", Math.abs(message.x) < 0.15 ? 0 : message.x); // dead zone
+      const x = Math.abs(message.x) < 0.15 ? 0 : message.x; // dead zone
+      if (x !== lastX) {
+        input.setAxis("move", x); // only on change, so an idle pad never overwrites another source
+        lastX = x;
+      }
       if (message.fire && !firing) {
         input.hold("fire");
       } else if (!message.fire && firing) {
@@ -145,7 +150,7 @@ export function pollGamepads(send: (source: string, message: unknown) => void): 
 
 Use it: `bindings: [pad("left", 0), pad("right", 1)]` with `actions: { move: "axis", fire: "button" }`, then `const stop = pollGamepads(mounted.send)`. `mounted.send` drops messages before the game has started and after `stop()`.
 
-Sending state every frame is fine: a binding that sets the same axis value again changes nothing, and a button only presses when it goes from up to down (the `firing` flag above).
+Sending state every frame is fine as long as the binding writes only when something changed, as `pad` does with `lastX` and `firing`: a button presses only when it goes from up to down, and an idle pad writes nothing.
 
 ## Two sources for one owner
 
@@ -165,7 +170,7 @@ const input: InputOptions = {
 };
 ```
 
-A bound source writes only when it receives a message, so an idle gamepad does not cancel a held key.
+A binding writes only when its input changes, so an idle gamepad does not cancel a held key. If a binding wrote every frame, the last writer would win every frame.
 
 ## Bad messages
 

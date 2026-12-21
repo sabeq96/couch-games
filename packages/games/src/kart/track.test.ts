@@ -4,6 +4,8 @@ import {
   CHECKPOINTS,
   FENCE,
   JUMPS,
+  PAD,
+  PADS,
   TRACK,
   TRACK_LENGTH,
   checkpointOf,
@@ -158,9 +160,9 @@ describe("track centre line", () => {
 });
 
 describe("grid, boxes and scenery", () => {
-  it("places four distinct grid slots on the road behind the line", () => {
-    const slots = gridSlots(4);
-    expect(slots).toHaveLength(4);
+  it("places eight distinct grid slots on the road behind the line", () => {
+    const slots = gridSlots(8);
+    expect(slots).toHaveLength(8);
     for (let i = 0; i < slots.length; i++) {
       const s = slots[i];
       expect(onRoad(s.pos)).toBe(true);
@@ -176,6 +178,24 @@ describe("grid, boxes and scenery", () => {
     expect(BOX_ROWS).toHaveLength(12);
     for (const b of BOX_ROWS) {
       expect(onRoad(b)).toBe(true);
+    }
+  });
+});
+
+describe("boost pads", () => {
+  it("lie on straight road, clear of the start line, the boxes and the hole", () => {
+    expect(PADS).toHaveLength(5);
+    for (const pad of PADS) {
+      expect(Math.abs(pad.lateral) + PAD.width / 2).toBeLessThanOrEqual(TRACK.width / 2);
+      expect(straightRun(pad.along)).toBeGreaterThanOrEqual(30);
+      expect(apart(pad.along, 0)).toBeGreaterThanOrEqual(30);
+      for (const b of BOX_ROWS) {
+        expect(apart(pad.along, locate(b).along)).toBeGreaterThanOrEqual(30);
+      }
+      for (const j of JUMPS) {
+        expect(apart(pad.along, j.along)).toBeGreaterThanOrEqual(30);
+        expect(apart(pad.along, j.along + j.gap)).toBeGreaterThanOrEqual(30);
+      }
     }
   });
 });

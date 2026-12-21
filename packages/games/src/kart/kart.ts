@@ -19,7 +19,7 @@ export interface Kart {
   controls: Controls;
   /** Seconds of spin-out left; controls ignored while > 0. */
   spin: number;
-  /** Seconds of speed item left. */
+  /** Seconds of boost left, from a speed item or a boost pad. */
   boost: number;
   /** Seconds of shield left. */
   shield: number;
@@ -45,6 +45,8 @@ export const KART = {
   maxSpeed: 24,
   /** Extra top speed per place behind the leader, as a fraction of maxSpeed. */
   catchUp: 0.04,
+  /** Places back beyond which catch-up grows no more. */
+  catchUpPlaces: 3,
   accel: 18,
   brake: 30,
   reverseMax: 6,
@@ -128,7 +130,7 @@ export function driveKart(k: Kart, dt: number, offRoad: boolean): void {
     // Airborne: the kart keeps its speed and heading.
     k.air = Math.max(0, k.air - dt);
   } else {
-    const top = KART.maxSpeed * (1 + KART.catchUp * k.behind);
+    const top = KART.maxSpeed * (1 + KART.catchUp * Math.min(k.behind, KART.catchUpPlaces));
     const cap = k.boost > 0 ? KART.boostMax : offRoad ? KART.offRoadMax : top;
     const speed = nextSpeed(k, dt);
     // Above the cap the kart slows toward it at least at brake rate.

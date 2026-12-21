@@ -16,7 +16,8 @@ export interface Player {
   color: string; // hex, from the shared player palette
 }
 export interface GameResult {
-  scores: Array<{ playerId: string; score: number }>; // sorted, best first
+  /** Sorted, best first. `name` is set for bots, which the launcher does not know. */
+  scores: Array<{ playerId: string; score: number; name?: string }>;
 }
 export interface GameContext {
   container: HTMLElement;

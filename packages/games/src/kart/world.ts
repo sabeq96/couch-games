@@ -27,6 +27,7 @@ import { decorParts, shapes } from "./decorParts.ts";
 import { buildJumps } from "./jump.ts";
 import type { WorldMesh } from "./mesh.ts";
 import { OVER_GROUND, Tris, side } from "./mesh.ts";
+import { buildPads } from "./pads.ts";
 import { PIT_DEPTH, RAMP, deckHeight } from "./pose.ts";
 import type { Surfaces } from "./surface.ts";
 import { createSurfaces } from "./surface.ts";
@@ -675,6 +676,7 @@ export function buildWorld(scene: Scene, conditions: Conditions): World {
     strip(-HALF - KERB, -HALF, 0.04, tarmac, kerb),
     strip(HALF, HALF + KERB, 0.04, tarmac, kerb),
     buildStartLine(),
+    buildPads(),
     ...buildJumps(paint, new Color(palette.rock), surfaces),
     ...scenery.meshes,
   ];

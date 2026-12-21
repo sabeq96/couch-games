@@ -7,6 +7,8 @@ import {
   CHECKPOINTS,
   FENCE,
   JUMPS,
+  PAD,
+  PADS,
   TRACK,
   TRACK_LENGTH,
   locate,
@@ -69,6 +71,54 @@ describe("Race catch-up", () => {
     race.update(0.1);
     expect(last.behind).toBe(3);
     expect(last.speed).toBeCloseTo(KART.offRoadMax);
+  });
+});
+
+function withBots(): Race {
+  const race = new Race(["a", "b"], () => 0.5, ["x", "y"]);
+  race.update(RACE.countdown);
+  race.takeEvents();
+  return race;
+}
+
+describe("Race with bots", () => {
+  it("starts the bots in front of the players", () => {
+    const race = new Race(["a", "b"], () => 0.5, ["x", "y"]);
+    expect(race.karts.map((k) => k.id)).toEqual(["a", "b", "x", "y"]);
+    expect(race.standings()).toEqual(["x", "y", "a", "b"]);
+  });
+
+  it("ends once every player has finished, without waiting for bots", () => {
+    const race = withBots();
+    for (const id of ["a", "b"]) {
+      visit(race, kart(race, id), [...LAP, ...LAP, ...LAP]);
+    }
+    expect(race.phase).toBe("done");
+    expect(
+      race
+        .result()
+        .scores.map((s) => s.playerId)
+        .slice(0, 2),
+    ).toEqual(["a", "b"]);
+  });
+
+  it("a bot finishing does not start the 30 s limit", () => {
+    const race = withBots();
+    visit(race, kart(race, "x"), [...LAP, ...LAP, ...LAP]);
+    race.update(RACE.finishTimeout + 1);
+    expect(race.phase).toBe("racing");
+  });
+
+  it("gives no more catch-up speed beyond three places back", () => {
+    const race = new Race(["a", "b", "c", "d", "e", "f"], () => 0.5);
+    race.update(RACE.countdown);
+    race.karts.forEach((k, i) => {
+      place(k, 100 - i * 8, 40);
+      race.input(k.id, { button: "gas", down: true });
+    });
+    race.update(0.6);
+    expect(kart(race, "f").behind).toBe(5);
+    expect(kart(race, "f").speed).toBeCloseTo(KART.maxSpeed * 1.12);
   });
 });
 
@@ -561,6 +611,50 @@ function clears(share: number): boolean {
 }
 
 const respawnAt = (j: (typeof JUMPS)[number]) => pointAt(j.along + j.gap + JUMP.respawnAhead);
+
+/** Puts `k` on the first boost pad, `aside` m to its right, at top speed on gas, and steps once. */
+function onPad(race: Race, k: Kart, aside = 0): void {
+  place(k, PADS[0].along, KART.maxSpeed);
+  k.pos = offset(PADS[0].along, PADS[0].lateral + aside).pos;
+  race.input(k.id, { button: "gas", down: true });
+  race.update(RACE.step);
+}
+
+describe("Race boost pads", () => {
+  it("drive a kart past maxSpeed for a second, then it settles back", () => {
+    const race = started();
+    const a = kart(race, "a");
+    onPad(race, a);
+    race.update(0.5);
+    expect(a.speed).toBeGreaterThan(KART.maxSpeed + 5);
+    race.update(1.5);
+    expect(a.boost).toBe(0);
+    expect(a.speed).toBeLessThan(KART.maxSpeed * (1 + KART.catchUp) + 0.1);
+  });
+
+  it("do nothing for a kart passing beside them", () => {
+    const race = started();
+    const a = kart(race, "a");
+    onPad(race, a, PAD.width / 2 + KART.radius + 0.1);
+    expect(a.boost).toBe(0);
+  });
+
+  it("do nothing for an airborne kart", () => {
+    const race = started();
+    const a = kart(race, "a");
+    a.air = 1;
+    onPad(race, a);
+    expect(a.boost).toBe(0);
+  });
+
+  it("never shorten a longer speed item", () => {
+    const race = started();
+    const a = kart(race, "a");
+    a.boost = ITEM.boost;
+    onPad(race, a);
+    expect(a.boost).toBeCloseTo(ITEM.boost - RACE.step);
+  });
+});
 
 describe("Race jumps", () => {
   const [first] = JUMPS;

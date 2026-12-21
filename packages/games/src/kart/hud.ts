@@ -1,6 +1,8 @@
 import { NO_COLOR } from "../colors.ts";
 import type { Player } from "../types.ts";
 import type { ItemKind } from "./kart.ts";
+import type { Label } from "./labels.ts";
+import { LABELS } from "./labels.ts";
 import type { Race, RaceEvent } from "./race.ts";
 import { RACE } from "./race.ts";
 import type { Rect } from "./views.ts";
@@ -23,6 +25,8 @@ const STYLE = `
   text-shadow: 0 0.08em 0.25em rgba(0,0,0,0.8), 0 0 0.1em #000; }
 .kart-hud-view { position: absolute; box-sizing: border-box; border: 4px solid; }
 .kart-hud-flash { position: absolute; inset: 0; opacity: 0; }
+.kart-hud-label { position: absolute; transform: translate(-50%, -100%);
+  font-style: italic; line-height: 1; }
 .kart-hud-name { position: absolute; top: 0.5em; left: 0.7em; font-size: 1.2em; }
 /* Starts below the launcher's Quit button (top-right, ~44 px tall), so it never hides place or lap. */
 .kart-hud-standing { position: absolute; top: calc(0.3em + 48px); right: 0.7em; text-align: right; line-height: 1; }
@@ -37,9 +41,13 @@ const STYLE = `
 .kart-hud-overview { position: absolute; box-sizing: border-box; padding: 0.5em 0.7em; font-size: 1em; opacity: 0.85; }
 `;
 
+/** Name and colour of a player or bot. */
+type Entrant = Pick<Player, "id" | "name" | "color">;
+
 interface View {
   root: HTMLElement;
   flash: HTMLElement;
+  labels: Array<HTMLElement>;
   place: HTMLElement;
   lap: HTMLElement;
   item: HTMLElement;
@@ -81,18 +89,22 @@ function cover(el: HTMLElement, r: Rect): void {
   el.style.height = `${r.h}px`;
 }
 
-/** DOM overlay over the race canvas: one HUD per kart view, plus an "Overview" label. */
-export function createHud(container: HTMLElement, players: Array<Player>, race: Race) {
+/**
+ * DOM overlay over the race canvas: one HUD per player's view, plus an "Overview" label.
+ * `entrants` are the players and bots.
+ */
+export function createHud(container: HTMLElement, entrants: Array<Entrant>, race: Race) {
   const hud = div(container, "kart-hud");
   const style = document.createElement("style");
   style.textContent = STYLE;
   hud.append(style);
 
-  const views: Array<View> = race.karts.map((k) => {
-    const player = players.find((p) => p.id === k.id);
+  const views: Array<View> = race.players.map((k) => {
+    const player = entrants.find((p) => p.id === k.id);
     const root = div(hud, "kart-hud-view");
     root.style.borderColor = player?.color ?? NO_COLOR;
     const flash = div(root, "kart-hud-flash");
+    const labels = Array.from({ length: LABELS.count }, () => div(root, "kart-hud-label"));
     div(root, "kart-hud-name", player?.name ?? "");
     const standing = div(root, "kart-hud-standing");
     const place = div(standing, "kart-hud-place");
@@ -102,6 +114,7 @@ export function createHud(container: HTMLElement, players: Array<Player>, race: 
     return {
       root,
       flash,
+      labels,
       place,
       lap,
       item,
@@ -115,8 +128,13 @@ export function createHud(container: HTMLElement, players: Array<Player>, race: 
   const overview = div(hud, "kart-hud-overview", "Overview");
   overview.style.display = "none";
 
-  const viewOf = (kartId: string) => views[race.karts.findIndex((k) => k.id === kartId)];
-  const showShort = (v: View, text: string) => {
+  /** The view of a player's kart; none for a bot. */
+  const viewOf = (kartId: string): View | undefined =>
+    views[race.players.findIndex((k) => k.id === kartId)];
+  const showShort = (v: View | undefined, text: string) => {
+    if (!v) {
+      return;
+    }
     v.short = text;
     v.shortLeft = BANNER_TIME;
   };
@@ -143,11 +161,17 @@ export function createHud(container: HTMLElement, players: Array<Player>, race: 
         } else if (e.type === "lap" && e.lap < RACE.laps) {
           showShort(viewOf(e.kartId), e.lap === RACE.laps - 1 ? "FINAL LAP" : `LAP ${e.lap + 1}`);
         } else if (e.type === "finish") {
-          viewOf(e.kartId).finish = `FINISH — ${formatPlace(e.place)}`;
+          const v = viewOf(e.kartId);
+          if (v) {
+            v.finish = `FINISH — ${formatPlace(e.place)}`;
+          }
         } else if (e.type === "fall") {
           showShort(viewOf(e.kartId), "FELL!");
         } else if (e.type === "hit") {
           const v = viewOf(e.kartId);
+          if (!v) {
+            continue;
+          }
           // Glow at the view's edges only, so the road ahead stays visible.
           const color = e.blocked ? "#3fa7ff" : "#ff2a2a";
           v.flash.style.background = `radial-gradient(ellipse at center, transparent 55%, ${color})`;
@@ -156,7 +180,7 @@ export function createHud(container: HTMLElement, players: Array<Player>, race: 
       }
 
       const order = race.standings();
-      race.karts.forEach((k, i) => {
+      race.players.forEach((k, i) => {
         const v = views[i];
         v.shortLeft = Math.max(0, v.shortLeft - dt);
         v.flashLeft = Math.max(0, v.flashLeft - dt);
@@ -180,6 +204,20 @@ export function createHud(container: HTMLElement, players: Array<Player>, race: 
           banner = "WRONG WAY";
         }
         setText(v.banner, banner);
+      });
+    },
+
+    /** Shows `labels` in player `index`'s view, smaller the further away. */
+    label(index: number, labels: Array<Label>): void {
+      views[index].labels.forEach((el, i) => {
+        const l = labels[i];
+        setText(el, l ? formatPlace(l.place) : "");
+        if (l) {
+          el.style.color = entrants.find((p) => p.id === l.kartId)?.color ?? NO_COLOR;
+          el.style.left = `${l.x * 100}%`;
+          el.style.top = `${l.y * 100}%`;
+          el.style.fontSize = `${1.8 - (0.9 * l.distance) / LABELS.range}em`;
+        }
       });
     },
 

@@ -193,6 +193,11 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
         return;
       }
       state.resultNames = Object.fromEntries(playing.map((p) => [p.id, p.name]));
+      for (const { playerId, name } of result.scores) {
+        if (name !== undefined) {
+          state.resultNames[playerId] = name;
+        }
+      }
       endGame();
       state.result = result;
       go("summary");

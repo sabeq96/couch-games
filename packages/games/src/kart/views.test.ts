@@ -8,6 +8,13 @@ function overlaps(a: Rect, b: Rect): boolean {
 }
 
 describe("viewRects", () => {
+  it("gives a single player the whole screen", () => {
+    expect(viewRects(1, 1600, 900)).toEqual({
+      karts: [{ x: 0, y: 0, w: 1600, h: 900 }],
+      overview: null,
+    });
+  });
+
   it("splits two players side by side", () => {
     expect(viewRects(2, 1600, 900)).toEqual({
       karts: [

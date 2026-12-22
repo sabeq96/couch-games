@@ -77,7 +77,7 @@ export const SUMO = {
   /** `margin` keeps a new pickup off the edge, `clear` away from wrestlers. */
   pickup: { every: 8, max: 2, radius: 0.6, margin: 1, clear: 2.5 },
   giant: { time: 5, scale: 1.45, mass: 2.5, turn: 0.4 },
-  spikes: { time: 4, mass: 1000, bounce: 0.6 },
+  spikes: { time: 3, mass: 1000, bounce: 0.6 },
   ice: { time: 6, radius: 2.2 },
   /** Push speed next to the blast and at its edge. */
   shockwave: { radius: 5, near: 11, far: 5 },

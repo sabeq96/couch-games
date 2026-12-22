@@ -5,7 +5,6 @@ import { botPlayers, createBots } from "./bots.ts";
 import type { Temper } from "./bots.ts";
 import { SumoMatch } from "./match.ts";
 import type { SumoEvent } from "./match.ts";
-import { SUMO } from "./sumo.ts";
 import type { Wrestler } from "./sumo.ts";
 
 const FRAME = 1 / 60;
@@ -288,7 +287,7 @@ describe("bots", () => {
         launches++;
         // 0.35 s before the end it still faced away.
         const early = offs.slice(0, -Math.round(0.35 / FRAME));
-        swung += Math.max(0, ...early) > 0.6 && offs[offs.length - 1] < 0.35 ? 1 : 0;
+        swung += Math.max(0, ...early) > 0.6 && offs.at(-1)! < 0.35 ? 1 : 0;
       }
     }
     expect(launches).toBeGreaterThan(0.8 * SEEDS.length);

@@ -804,6 +804,32 @@ const take = (m: SumoMatch, kind: PickupKind) => {
   return a;
 };
 
+/** How far "b" at the centre ends up after "a" has walked at him from the left for 1.5 s. */
+function walkInto(spiked: "a" | "b" | null, push: number, ids = ["a", "b"]) {
+  const m = fight(ids);
+  const a = place(m, "a", -TOUCHING, 0);
+  const b = place(m, "b", 0, 0, Math.PI);
+  if (spiked) {
+    get(m, spiked).spikes = SUMO.spikes.time;
+  }
+  stick(m, "a", 1, 0);
+  stick(m, "b", push, 0);
+  m.update(1.5);
+  return { a, b };
+}
+
+/** Speed of a sliding wrestler just after someone with `spikes` s left walked into him. */
+function slideAfter(spikes: number): number {
+  const m = fight();
+  const a = place(m, "a", -TOUCHING + 0.01, 0);
+  Object.assign(a, { spikes, vel: { x: SUMO.walk.speed, y: 0 } });
+  stick(m, "a", 1, 0);
+  const b = place(m, "b", 0, 0);
+  b.knocked = 1;
+  m.update(STEP);
+  return speed(b);
+}
+
 describe("pickups", () => {
   it("appear on time, never more than allowed, on safe floor clear of drums", () => {
     const m = new SumoMatch(["a", "b"], seeded(5));
@@ -912,20 +938,6 @@ describe("pickups", () => {
     expect(b.mode).toBe("charge");
   });
 
-  /** How far "b" at the centre ends up after "a" has walked at him from the left for 1.5 s. */
-  const walkInto = (spiked: "a" | "b" | null, push: number, ids = ["a", "b"]) => {
-    const m = fight(ids);
-    const a = place(m, "a", -TOUCHING, 0);
-    const b = place(m, "b", 0, 0, Math.PI);
-    if (spiked) {
-      get(m, spiked).spikes = SUMO.spikes.time;
-    }
-    stick(m, "a", 1, 0);
-    stick(m, "b", push, 0);
-    m.update(1.5);
-    return { a, b };
-  };
-
   it("spikes: walking into someone pushes no harder than without them", () => {
     const idle = walkInto(null, 0).b.pos.x;
     expect(idle).toBeGreaterThan(0.2);
@@ -937,17 +949,7 @@ describe("pickups", () => {
   });
 
   it("spikes: walking into someone who slides does not throw him", () => {
-    const after = (spikes: number) => {
-      const m = fight();
-      const a = place(m, "a", -TOUCHING + 0.01, 0);
-      Object.assign(a, { spikes, vel: { x: SUMO.walk.speed, y: 0 } });
-      stick(m, "a", 1, 0);
-      const b = place(m, "b", 0, 0);
-      b.knocked = 1;
-      m.update(STEP);
-      return speed(b);
-    };
-    expect(after(SUMO.spikes.time)).toBeCloseTo(after(0));
+    expect(slideAfter(SUMO.spikes.time)).toBeCloseTo(slideAfter(0));
   });
 
   it("spikes: hold against walkers, and against a ram while walking", () => {

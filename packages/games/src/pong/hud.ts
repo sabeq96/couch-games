@@ -1,32 +1,31 @@
+import { HUD_STYLE } from "../hudKit.ts";
 import { SMASH_COLORS } from "./render.ts";
 import type { MatchEvent, PongMatch, Side } from "./rules.ts";
+import { WIN_SCORE } from "./rules.ts";
 
 const BANNER_TIME = 1.2; // s
 const CALL_TIME = 0.7; // s the smash call stays
 const CALLS = ["", "SMASH", "PERFECT!"];
-const FLASH = { opacity: 0.35, duration: 0.4 }; // point tint, s
 
-const STYLE = `
-.pong-hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; color: #fff;
-  font-family: system-ui, sans-serif; font-weight: 800; display: grid; grid-template-columns: 1fr 1fr; }
-.pong-hud-flash { position: absolute; inset: 0; opacity: 0; }
-.pong-hud-pane { position: relative; }
-.pong-hud-pane + .pong-hud-pane { border-left: 2px solid rgba(255,255,255,0.2); }
-.pong-hud-top { position: absolute; top: 2vh; left: 0; right: 0; display: grid;
-  grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 1.2vw; }
-.pong-hud-score { font-size: 9vh; line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em; display: flex; gap: 0.35em; }
-.pong-hud-score span { display: inline-block; text-shadow: 0 0 0.12em currentColor, 0 0 0.45em currentColor; }
-.pong-hud-score .sep { color: rgba(255,255,255,0.35); text-shadow: none; }
-.pong-hud-score .bump { animation: pong-bump 0.5s ease-out; }
-@keyframes pong-bump { 0% { transform: scale(1.6); } 100% { transform: scale(1); } }
-.pong-hud-name { font-size: 3vh; letter-spacing: 0.08em; text-transform: uppercase;
-  text-shadow: 0 0 0.3em currentColor; }
-.pong-hud-name:first-child { text-align: right; }
-.pong-hud-call { position: absolute; bottom: 14vh; left: 0; right: 0; text-align: center; opacity: 0;
-  font-size: 5vh; font-style: italic; letter-spacing: 0.08em; text-shadow: 0 0 0.5em currentColor; }
-.pong-hud-banner { position: absolute; top: 14vh; left: 0; right: 0; text-align: center;
-  font-size: 4.2vh; font-style: italic; letter-spacing: 0.06em; text-shadow: 0 0 0.4em currentColor; }
+// Wooden cards in a row at the top centre, one over each player's half.
+const STYLE = `${HUD_STYLE}
+.pong-split { position: absolute; top: 0; bottom: 0; left: 50%; width: calc(1 * var(--u)); transform: translateX(-50%);
+  background: var(--wood); }
+.pong-cards { position: absolute; top: calc(1.4 * var(--u)); left: 50%; transform: translateX(-50%); display: flex;
+  justify-content: center; gap: calc(3 * var(--u)); width: calc(100% - 184px); }
+.pong-card { flex: 0 1 calc(34 * var(--u)); min-width: 0; padding: calc(1 * var(--u)) calc(1.4 * var(--u)); }
+.pong-top { display: flex; align-items: center; gap: calc(1 * var(--u)); }
+.pong-name { flex: 1; min-width: 0; font-size: calc(3.2 * var(--u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pong-score { font-size: calc(6 * var(--u)); line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; }
+.pong-pips { display: flex; gap: calc(0.7 * var(--u)); margin-top: calc(0.7 * var(--u)); }
+.pong-pip { flex: 1; height: calc(1.9 * var(--u)); border-radius: 9em; background: #1d110b; }
+.pong-pip.won { background: var(--color); }
+.pong-card.bump { animation: pong-bump 0.5s ease-out; }
+@keyframes pong-bump { 0% { transform: scale(1.18); } 60% { transform: scale(0.97); } 100% { transform: scale(1); } }
+.pong-call { position: absolute; bottom: calc(11 * var(--u)); width: 50%; text-align: center; opacity: 0;
+  font-size: calc(7 * var(--u)); }
+.pong-banner { position: absolute; left: 0; right: 0; top: 44%; text-align: center; opacity: 0;
+  font-size: calc(9 * var(--u)); }
 `;
 
 export interface PongHud {
@@ -42,99 +41,80 @@ function div(parent: HTMLElement, className: string, text = ""): HTMLElement {
   return el;
 }
 
-// Drawn as HTML over the 3D views: one pane per half with that player's score first, and banners.
+// Drawn as HTML over the 3D views: a card per player, the smash call in the hitter's half and
+// the winner in the middle.
 export function createPongHud(
   container: HTMLElement,
   match: PongMatch,
   players: Record<Side, { name: string; color: string }>,
 ): PongHud {
-  const root = div(container, "pong-hud");
+  const root = div(container, "toy-hud pong-hud");
   const style = document.createElement("style");
   style.textContent = STYLE;
   root.append(style);
+  div(root, "pong-split");
 
-  const makePane = (own: Side, other: Side) => {
-    const pane = div(root, "pong-hud-pane");
-    const top = div(pane, "pong-hud-top");
-    const name = (side: Side) => {
-      div(top, "pong-hud-name", players[side].name).style.color = players[side].color;
-    };
-    name(own);
-    const score = div(top, "pong-hud-score");
-    name(other);
-    const digits = { left: document.createElement("span"), right: document.createElement("span") };
-    digits.left.style.color = players.left.color;
-    digits.right.style.color = players.right.color;
-    const sep = document.createElement("span");
-    sep.className = "sep";
-    sep.textContent = ":";
-    score.append(digits[own], sep, digits[other]);
-    return {
-      digits,
-      banner: div(pane, "pong-hud-banner"),
-      call: div(pane, "pong-hud-call"),
-      callLeft: 0,
-    };
+  const row = div(root, "pong-cards");
+  const makeCard = (side: Side) => {
+    const card = div(row, "toy-panel pong-card");
+    card.style.setProperty("--color", players[side].color);
+    const top = div(card, "pong-top");
+    div(top, "pong-name", players[side].name);
+    const score = div(top, "pong-score");
+    const pips = div(card, "pong-pips");
+    return { card, score, pips: Array.from({ length: WIN_SCORE }, () => div(pips, "pong-pip")) };
   };
-  const panes = [makePane("left", "right"), makePane("right", "left")];
-  const flash = div(root, "pong-hud-flash");
+  const cards = { left: makeCard("left"), right: makeCard("right") };
+
+  // In left, right order, as the views are.
+  const calls = (["0", "50%"] as const).map((left) => {
+    const el = div(root, "toy-big pong-call");
+    el.style.left = left;
+    return { el, left: 0 };
+  });
+  const banner = div(root, "toy-big pong-banner");
 
   let bannerLeft = 0;
-  let flashLeft = 0;
   const shown = { left: -1, right: -1 };
-
-  const showBanner = (text: string, color: string) => {
-    for (const { banner } of panes) {
-      banner.textContent = text;
-      banner.style.color = color;
-    }
-    bannerLeft = BANNER_TIME;
-  };
 
   return {
     update(events, dt) {
       for (const side of ["left", "right"] as const) {
-        if (shown[side] !== match.score[side]) {
-          shown[side] = match.score[side];
-          for (const { digits } of panes) {
-            const digit = digits[side];
-            digit.textContent = String(match.score[side]);
-            digit.classList.remove("bump");
-            void digit.offsetWidth; // restart the animation
-            digit.classList.add("bump");
+        const points = match.score[side];
+        if (shown[side] !== points) {
+          const { card, score, pips } = cards[side];
+          score.textContent = String(points);
+          pips.forEach((pip, i) => pip.classList.toggle("won", i < points));
+          if (shown[side] >= 0) {
+            card.classList.remove("bump");
+            void card.offsetWidth; // restart the animation
+            card.classList.add("bump");
           }
+          shown[side] = points;
         }
       }
 
       for (const event of events) {
-        // The smash call shows in the hitter's own half; panes are in left, right order.
         if (event.type === "hit" && event.smash) {
-          const pane = panes[event.side === "left" ? 0 : 1];
-          pane.call.textContent = CALLS[event.smash];
-          pane.call.style.color = SMASH_COLORS[event.smash];
-          pane.callLeft = CALL_TIME;
+          const call = calls[event.side === "left" ? 0 : 1];
+          call.el.textContent = CALLS[event.smash];
+          call.el.style.color = SMASH_COLORS[event.smash];
+          call.left = CALL_TIME;
         }
-        if (event.type === "point") {
-          flash.style.background = players[event.side].color;
-          flashLeft = FLASH.duration;
-          const winner = match.winner;
-          if (winner) {
-            showBanner(`${players[winner].name} WINS!`, players[winner].color);
-          }
+        const winner = event.type === "point" ? match.winner : null;
+        if (winner) {
+          banner.textContent = `${players[winner].name} wins!`;
+          banner.style.color = players[winner].color;
+          bannerLeft = BANNER_TIME;
         }
       }
 
-      for (const pane of panes) {
-        pane.callLeft = Math.max(0, pane.callLeft - dt);
-        pane.call.style.opacity = String(Math.min(1, pane.callLeft / 0.3));
+      for (const call of calls) {
+        call.left = Math.max(0, call.left - dt);
+        call.el.style.opacity = String(Math.min(1, call.left / 0.3));
       }
-      flashLeft = Math.max(0, flashLeft - dt);
-      flash.style.opacity = String(FLASH.opacity * (flashLeft / FLASH.duration));
       bannerLeft = Math.max(0, bannerLeft - dt);
-      const opacity = String(Math.min(1, bannerLeft / 0.3)); // fade out over the last 0.3 s
-      for (const { banner } of panes) {
-        banner.style.opacity = opacity;
-      }
+      banner.style.opacity = String(Math.min(1, bannerLeft / 0.3)); // fade out over the last 0.3 s
     },
     dispose() {
       root.remove();

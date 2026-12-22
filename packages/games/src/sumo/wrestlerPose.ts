@@ -237,6 +237,18 @@ const POSES: Record<PoseKind, (p: Pose, i: PoseInput) => void> = {
     hands(p, 0.42 - 0.22 * up, 0.5 + 0.36 * up, 0.62 + 0.28 * up);
   },
 
+  slap(p, { modeTime }) {
+    // The right palm drives out and comes back.
+    const out = Math.sin(Math.PI * Math.min(1, modeTime / SUMO.slap.time));
+    p.lean = 0.3 * out;
+    p.hipX = 0.12 * out;
+    p.chestTwist = -0.5 * out;
+    feet(p, 0.02, 0, 0.52);
+    p.handRX = 0.2 + 1.1 * out;
+    p.handRY = 1.15;
+    p.handRZ = 0.9 - 0.6 * out;
+  },
+
   stunned(p, { clock }) {
     const s = Math.sin(clock * DIZZY_RATE);
     const c = Math.cos(clock * DIZZY_RATE);

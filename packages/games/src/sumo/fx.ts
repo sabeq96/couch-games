@@ -612,6 +612,17 @@ export function createFx(
       onHit(e);
     } else if (e.type === "out") {
       onOut(e);
+    } else if (e.type === "slap") {
+      const w = find(e.id);
+      const reach = radiusOf(w) + 0.5;
+      puffs(
+        clay,
+        w.pos.x + Math.cos(w.heading) * reach,
+        w.pos.y + Math.sin(w.heading) * reach,
+        5,
+        3,
+        0.35,
+      );
     } else if (e.type === "launch") {
       const w = find(e.id);
       trails.start(match.wrestlers.indexOf(w));

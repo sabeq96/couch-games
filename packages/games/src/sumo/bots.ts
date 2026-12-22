@@ -62,7 +62,7 @@ const BOT = {
   /** m from touching a drum in its way at which it starts to walk round it. */
   bypass: 1.8,
   /** s: it does not attack where there is room for less. */
-  minHold: 0.1,
+  minHold: 0.25,
   /** Share of the way after a bounce it counts on: it never comes off a drum quite as planned. */
   trust: 0.7,
   /** m of room it pretends to have on the core, where nobody can attack safely. */

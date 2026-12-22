@@ -57,6 +57,13 @@ export const sumoSound: GameSound = {
         }
       },
     },
+    slap: {
+      name: "Slap",
+      play: (o, t) => {
+        hiss(o, t, { from: 3200, to: 900, dur: 0.1, gain: 0.6 });
+        sweep(o, t, { from: 240, to: 90, dur: 0.1, gain: 0.4 });
+      },
+    },
     hit: {
       name: "Belly hit",
       play: (o, t) => {

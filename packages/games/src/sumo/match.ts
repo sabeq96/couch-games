@@ -2,6 +2,7 @@ import type { GameResult } from "../types.ts";
 import { RINGS, drumsAt, pickLayout, startPose } from "./arena.ts";
 import type { Drum, LayoutId } from "./arena.ts";
 import { addMeter, knockback, stun } from "./meter.ts";
+import { slapTargets } from "./slap.ts";
 import {
   SUMO,
   canCharge,
@@ -25,6 +26,7 @@ export type StunCause = "meter" | "charge" | "guard" | "slap" | "fish";
 export type SumoEvent =
   | { type: "fight" }
   | { type: "launch"; id: string; power: number }
+  | { type: "slap"; id: string }
   /** `force` 0…1. */
   | { type: "hit"; by: string; to: string; pos: Vec2; force: number; blocked: boolean }
   /** `drum` = its index in `drums` at that moment. */
@@ -129,6 +131,8 @@ export class SumoMatch {
     w.dash = data.down;
     if (w.dash) {
       this.charge(w);
+    } else if (w.mode === "charge" && w.modeTime < SUMO.slap.tap) {
+      this.slap(w);
     } else if (w.mode === "charge") {
       launch(w);
       this.events.push({ type: "launch", id: w.id, power: w.power });
@@ -247,6 +251,7 @@ export class SumoMatch {
       }
     } else if (
       (w.mode === "recover" && w.modeTime >= SUMO.recover) ||
+      (w.mode === "slap" && w.modeTime >= SUMO.slap.time) ||
       (w.mode === "stunned" && w.modeTime >= SUMO.stun.time)
     ) {
       setMode(w, "walk");
@@ -262,6 +267,26 @@ export class SumoMatch {
   private charge(w: Wrestler): void {
     if (this.phase === "fight" && canCharge(w)) {
       setMode(w, "charge");
+    }
+  }
+
+  /** A quick push at whoever is close in front; it catches anyone charging off balance. */
+  private slap(by: Wrestler): void {
+    setMode(by, "slap");
+    this.events.push({ type: "slap", id: by.id });
+    for (const w of slapTargets(by, this.standing())) {
+      const dx = w.pos.x - by.pos.x;
+      const dy = w.pos.y - by.pos.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const speed = SUMO.slap.speed * knockback(w.meter);
+      const charging = w.mode === "charge";
+      this.touch(w, by);
+      shove(w, (dx / d) * speed, (dy / d) * speed, false);
+      this.hit(by, w, { ...w.pos }, SUMO.slap.speed, false);
+      if (charging) {
+        this.stunned(w, "slap");
+      }
+      this.fill(w, SUMO.slap.meter);
     }
   }
 
@@ -324,13 +349,7 @@ export class SumoMatch {
         b.vel.y += ny * db;
         continue;
       }
-      // A roll that is thrown back is over.
-      if (a.mode === "roll" && bGuards) {
-        setMode(a, "recover");
-      }
-      if (b.mode === "roll" && aGuards) {
-        setMode(b, "recover");
-      }
+      const thrownBack = [a.mode === "roll" && bGuards, b.mode === "roll" && aGuards];
       const [by, to] = byA ? [a, b] : [b, a];
       const blocked = byA ? bGuards : aGuards;
       // Only the one hit flies further for what he has taken before; the other just recoils.
@@ -339,6 +358,12 @@ export class SumoMatch {
       const forB = byA ? far : 1;
       shove(a, -nx * da * forA, -ny * da * forA, aGuards);
       shove(b, nx * db * forB, ny * db * forB, bGuards);
+      // A roll into a guard is over, and leaves him reeling.
+      [a, b].forEach((w, i) => {
+        if (thrownBack[i]) {
+          this.stunned(w, "guard");
+        }
+      });
       const reach = radiusOf(a);
       const pos = { x: a.pos.x + nx * reach, y: a.pos.y + ny * reach };
       this.hit(by, to, pos, approach, blocked);

@@ -61,6 +61,7 @@ const BLEND: Record<PoseKind, number> = {
   charge: 0.16,
   roll: 0.12,
   recover: 0.3,
+  slap: 0.08,
   stunned: 0.25,
   out: 0.15,
   skid: 0.08,
@@ -664,7 +665,9 @@ export function createWrestlers(
     f.dyes.glow.value += (glow - f.dyes.glow.value) * ease(dt, late ? 0.01 : 0.06);
     // His belt pales toward white as his meter fills, and throbs when it is nearly full.
     const throb = w.meter > 0.75 ? 0.15 * (1 + Math.sin(f.clock * GLOW.warn)) : 0;
-    f.dyes.belt.copy(f.color).lerp(PALE, Math.min(1, w.meter * w.meter + throb));
+    // A guard flashes white for as long as it holds.
+    const guarding = w.mode === "charge" && w.modeTime <= SUMO.guard.window;
+    f.dyes.belt.copy(f.color).lerp(PALE, guarding ? 1 : Math.min(1, w.meter * w.meter + throb));
 
     f.root.updateMatrixWorld(true);
     // Head over heels he rests on whatever is lowest; once he falls there is no floor to rest on.

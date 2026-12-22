@@ -3,7 +3,7 @@ import { LAYOUTS, RINGS, drumsAt } from "./arena.ts";
 import type { LayoutId } from "./arena.ts";
 import { SumoMatch } from "./match.ts";
 import type { SumoEvent } from "./match.ts";
-import { SUMO, radiusOf } from "./sumo.ts";
+import { SUMO, radiusOf, setMode } from "./sumo.ts";
 import { knockback } from "./meter.ts";
 import type { Wrestler } from "./sumo.ts";
 
@@ -53,8 +53,7 @@ function launch(m: SumoMatch, id: string, held: number): void {
 /** Puts `id` in a roll at full launch speed toward `heading`. */
 function roll(m: SumoMatch, id: string, x: number, y: number, heading: number): Wrestler {
   const w = place(m, id, x, y, heading);
-  dash(m, id, true);
-  dash(m, id, false);
+  setMode(w, "roll");
   const v = SUMO.launch.max;
   w.vel = { x: Math.cos(heading) * v, y: Math.sin(heading) * v };
   w.power = 1;
@@ -272,14 +271,12 @@ describe("walking", () => {
 });
 
 describe("dash", () => {
-  it("launches at the slowest speed for a tap within one step", () => {
+  it("launches slowly for a hold just longer than a tap", () => {
     const m = fight();
     const w = get(m, "a");
-    dash(m, "a", true);
-    dash(m, "a", false);
+    launch(m, "a", SUMO.slap.tap + STEP);
     expect(w.mode).toBe("roll");
-    expect(speed(w)).toBeCloseTo(SUMO.launch.min);
-    expect(m.takeEvents()).toEqual([{ type: "launch", id: "a", power: 0 }]);
+    expect(speed(w)).toBeLessThan(SUMO.launch.min + 3);
   });
 
   it("launches at full speed after a full charge, toward the heading", () => {
@@ -479,7 +476,7 @@ describe("front guard", () => {
     const hits = ofType(run(m, 0.1), "hit");
     expect(hits).toMatchObject([{ by: "a", to: "b", blocked: true }]);
     expect(b.mode).toBe("charge");
-    expect(a.mode).toBe("recover");
+    expect(a.mode).toBe("stunned");
     expect(a.vel.x).toBeLessThan(-SUMO.walk.speed);
   });
 
@@ -490,6 +487,7 @@ describe("front guard", () => {
     roll(m, "a", -TOUCHING - 0.2, 0, 0);
     run(m, 0.1);
     expect(b.knocked).toBeGreaterThan(0);
+    b.modeTime = SUMO.slap.tap;
     dash(m, "b", false);
     expect(b.knocked).toBe(0);
   });
@@ -822,6 +820,96 @@ describe("the meter", () => {
       run(m, SUMO.match.respawn + 0.1);
       expect(get(m, "b").meter).toBe(left);
     }
+  });
+});
+
+/** Holds A for `held` s with "b" standing right in front, then lets go. */
+function slapping(held: number, ready: (b: Wrestler) => void = () => {}) {
+  const m = fight();
+  const a = place(m, "a", 0, 0, 0);
+  const b = place(m, "b", TOUCHING + 0.3, 0, Math.PI);
+  ready(b);
+  dash(m, "a", true);
+  m.update(held);
+  dash(m, "a", false);
+  return { m, a, b, events: m.takeEvents() };
+}
+
+describe("slap", () => {
+  it("is what a tap does, and a hold rolls", () => {
+    expect(slapping(0.1).a.mode).toBe("slap");
+    expect(slapping(SUMO.slap.tap + 0.05).a.mode).toBe("roll");
+  });
+
+  it("nudges a walker and fills a little of their meter", () => {
+    const { b, events } = slapping(0.1);
+    expect(b.vel.x).toBeGreaterThan(3);
+    expect(b.meter).toBeCloseTo(SUMO.slap.meter);
+    expect(b.mode).toBe("walk");
+    expect(ofType(events, "slap")).toHaveLength(1);
+    expect(ofType(events, "stun")).toEqual([]);
+  });
+
+  it.each([0, SUMO.guard.window + 0.4])("stuns one who has been charging for %s s", (held) => {
+    const { b, events } = slapping(0.1, (b) => {
+      setMode(b, "charge");
+      b.modeTime = held;
+    });
+    expect(b.mode).toBe("stunned");
+    expect(ofType(events, "stun")).toEqual([{ type: "stun", id: "b", cause: "slap" }]);
+  });
+
+  it("keeps the slapper busy for a moment", () => {
+    const { m, a } = slapping(0.1);
+    m.update(SUMO.slap.time - 0.05);
+    expect(a.mode).toBe("slap");
+    m.update(0.1);
+    expect(a.mode).toBe("walk");
+  });
+
+  it.each([[["a", "b"]], [["b", "a"]]])(
+    "stuns the one still holding when two tap close together, listed as %s",
+    (ids) => {
+      const m = fight(ids);
+      place(m, "a", 0, 0, 0);
+      place(m, "b", TOUCHING + 0.3, 0, Math.PI);
+      dash(m, "a", true);
+      m.update(0.05);
+      dash(m, "b", true);
+      m.update(0.05);
+      dash(m, "a", false);
+      dash(m, "b", false);
+      expect(get(m, "b").mode).toBe("stunned");
+      expect(get(m, "a").mode).toBe("slap");
+    },
+  );
+});
+
+/** A roll into the front of "b", who has been charging for `held` s. */
+function rolledAt(held: number) {
+  const m = fight();
+  const b = place(m, "b", 0, 0, Math.PI);
+  setMode(b, "charge");
+  b.modeTime = held;
+  const a = roll(m, "a", -TOUCHING - 0.2, 0, 0);
+  run(m, 0.1);
+  return { a, b };
+}
+
+describe("timed guard", () => {
+  it("stuns whoever rolls into it in its first moment", () => {
+    const { a, b } = rolledAt(0);
+    expect(a.mode).toBe("stunned");
+    expect(a.vel.x).toBeLessThan(0);
+    expect(b.mode).toBe("charge");
+    expect(b.meter).toBe(0);
+  });
+
+  it("is gone after that", () => {
+    const { a, b } = rolledAt(SUMO.guard.window + 0.1);
+    expect(a.mode).not.toBe("stunned");
+    expect(b.mode).toBe("walk");
+    expect(b.meter).toBeGreaterThan(0);
   });
 });
 

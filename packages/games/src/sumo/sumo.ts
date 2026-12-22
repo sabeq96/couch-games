@@ -3,7 +3,7 @@ export interface Vec2 {
   y: number;
 }
 
-export type Mode = "walk" | "charge" | "roll" | "recover" | "stunned" | "out";
+export type Mode = "walk" | "charge" | "roll" | "recover" | "slap" | "stunned" | "out";
 
 export interface Wrestler {
   id: string;
@@ -65,8 +65,16 @@ export const SUMO = {
    * meter stuns and drops to `after`.
    */
   meter: { hit: 0.3, base: 0.8, gain: 1.2, after: 0.5 },
-  /** Hits from within `angle` of a charging wrestler's heading are blocked. */
-  guard: { angle: (70 * Math.PI) / 180, mass: 8, bounce: 0.5 },
+  /**
+   * In the first `window` s of a charge, hits from within `angle` of his heading are blocked and
+   * whoever rolled into him is stunned.
+   */
+  guard: { angle: (70 * Math.PI) / 180, window: 0.4, mass: 8, bounce: 0.5 },
+  /**
+   * A tap shorter than `tap` s. It reaches `reach` m beyond the two bodies and `angle` to either
+   * side, sends at `speed`, adds `meter`, and keeps the slapper busy for `time`.
+   */
+  slap: { tap: 0.2, reach: 1.2, angle: Math.PI / 3, speed: 5, meter: 0.06, time: 0.35 },
   /** How fast (m/s²) feet can change the velocity: normally, after a shove. */
   grip: { walk: 30, knocked: 8.5 },
   /** Contacts slower than `minSpeed` only push. `bounce` = share of the speed that comes back. */
@@ -137,7 +145,8 @@ export function launch(w: Wrestler): void {
 /** Whether `w` holds off a hit coming from unit direction (nx, ny), seen from him. */
 export function guards(w: Wrestler, nx: number, ny: number): boolean {
   const facing = Math.cos(w.heading) * nx + Math.sin(w.heading) * ny;
-  return w.mode === "charge" && facing >= Math.cos(SUMO.guard.angle);
+  const fresh = w.mode === "charge" && w.modeTime <= SUMO.guard.window;
+  return fresh && facing >= Math.cos(SUMO.guard.angle);
 }
 
 /** How hard `w` is to push; `guarding` as told by `guards`. */

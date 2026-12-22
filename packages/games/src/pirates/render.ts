@@ -1,13 +1,17 @@
 import { NeutralToneMapping, PCFShadowMap, Scene, WebGLRenderer } from "three";
 import type { FreeCamera } from "../freeCamera.ts";
+import { createAim } from "./aim.ts";
 import { createCamera } from "./camera.ts";
 import { drawnAt } from "./drawn.ts";
 import { createFx } from "./fx.ts";
 import { createMarks } from "./marks.ts";
 import type { PirateEvent, PirateMatch } from "./match.ts";
+import { createRamming } from "./ramming.ts";
 import type { LayoutId } from "./sea.ts";
 import { createSeaSigns } from "./seaSigns.ts";
 import { createShips } from "./shipModel.ts";
+import { createTreasureLight } from "./treasure.ts";
+import { createWave } from "./wave.ts";
 import { createWorld } from "./world.ts";
 
 /** m the picture jumps per damage of a ram; it dies down at `calm` per second. */
@@ -47,9 +51,13 @@ export function createRenderer(
   const scene = new Scene();
   const world = createWorld(scene, match, setting);
   const signs = createSeaSigns(scene, match);
+  const wave = createWave(scene, match);
+  const treasure = createTreasureLight(scene, match, colors);
+  const ramming = createRamming(scene, match);
+  const aim = createAim(scene, match, colors);
   const ships = createShips(scene, match, colors);
   const fx = createFx(scene, match, setting);
-  const marks = createMarks(scene, match, colors);
+  const marks = createMarks(scene, match);
   const view = createCamera();
   const { camera } = view;
 
@@ -70,6 +78,10 @@ export function createRenderer(
     update(events, dt, real) {
       world.update(dt);
       signs.update(dt);
+      wave.update(dt);
+      treasure.update(dt);
+      ramming.update(events, dt);
+      aim.update(dt);
       ships.update(events, dt);
       fx.update(events, dt);
       const { x, y, z } = camera.position;
@@ -100,6 +112,10 @@ export function createRenderer(
       marks.dispose();
       fx.dispose();
       ships.dispose();
+      aim.dispose();
+      ramming.dispose();
+      treasure.dispose();
+      wave.dispose();
       signs.dispose();
       world.dispose();
       renderer.dispose();

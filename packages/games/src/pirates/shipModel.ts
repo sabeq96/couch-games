@@ -20,6 +20,7 @@ const DRAFT = 0.2; // m of the hull below the water
 const SINKING = 1.3; // s it takes to go down, before it is gone
 /** rad it leans at most in a turn, and per rad/s of turning. */
 const LEAN = { most: 0.28, turn: 0.09 };
+const RAM_LIFT = 0.16; // rad the bow comes up in a ram
 
 const add = (group: Group, geometry: BufferGeometry, material: MeshStandardMaterial) => {
   const mesh = new Mesh(geometry, material);
@@ -38,7 +39,7 @@ export function createShips(scene: Scene, match: PirateMatch, colors: Record<str
     const group = new Group();
     group.rotation.order = "YZX"; // heads, then pitches, then leans
     scene.add(group);
-    return { group, heading: ship.heading, lean: 0, squash: 0 };
+    return { group, heading: ship.heading, lean: 0, lift: 0, squash: 0 };
   });
   const chests = match.chests.map(() => {
     const group = new Group();
@@ -92,6 +93,8 @@ export function createShips(scene: Scene, match: PirateMatch, colors: Record<str
           const turning = angleDelta(drawn.heading, at.heading) / dt;
           const want = Math.max(-LEAN.most, Math.min(LEAN.most, turning * LEAN.turn));
           drawn.lean += (want - drawn.lean) * (1 - Math.exp(-6 * dt));
+          const lift = ship.ramming ? RAM_LIFT : 0;
+          drawn.lift += (lift - drawn.lift) * (1 - Math.exp(-9 * dt));
           drawn.squash *= Math.exp(-5 * dt);
         }
         drawn.heading = at.heading;
@@ -103,7 +106,7 @@ export function createShips(scene: Scene, match: PirateMatch, colors: Record<str
         group.rotation.set(
           drawn.lean + 0.04 * Math.sin(time * 1.6 + i),
           -at.heading,
-          0.03 * bob - 1.1 * Math.min(1, down * 1.6) - 0.35 * air,
+          0.03 * bob + drawn.lift - 1.1 * Math.min(1, down * 1.6) - 0.35 * air,
         );
         const squash = 0.16 * drawn.squash * Math.cos(drawn.squash * 9);
         group.scale.set(1 + squash, 1 - squash, 1 + squash).multiplyScalar(SIZE);

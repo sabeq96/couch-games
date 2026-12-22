@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { chestAt, drawnAt } from "./drawn.ts";
+import { chestAt, drawnAt, shotEnd } from "./drawn.ts";
+import { LAYOUTS } from "./sea.ts";
 import { PIRATES } from "./ship.ts";
 import { place, started } from "./testing.ts";
 
@@ -30,7 +31,7 @@ it("turns a ship the short way round", () => {
 
 it("draws held chests stacked on the ship, and scattered ones hopping to where they land", () => {
   const m = started(["a"]);
-  place(m, "a", 5, 5);
+  place(m, "a", 0, -6);
   const at = { x: 0, y: 0, heading: 0, height: 0 };
   const held = m.chests.map((chest) => {
     chest.holder = "a";
@@ -39,7 +40,7 @@ it("draws held chests stacked on the ship, and scattered ones hopping to where t
   m.update(PIRATES.step);
   const stacked = held.map((chest) => {
     chestAt(m, chest, at);
-    expect([at.x, at.y]).toEqual([5, 5]);
+    expect([at.x, at.y]).toEqual([0, -6]);
     return at.height;
   });
   expect(stacked[0]).toBeGreaterThan(stacked[1]);
@@ -64,4 +65,21 @@ it("draws a ship over the whale up in the air", () => {
   ship.air = PIRATES.whale.air / 2;
   drawnAt(m, ship, at);
   expect(at.height).toBeGreaterThan(2);
+});
+
+it("ends the aim at the first ship or island in the way, else at full range", () => {
+  const m = started(["a", "b"]);
+  const { range, radius } = PIRATES.shot;
+  const a = place(m, "a", 0, 0);
+  const b = place(m, "b", 8, 0);
+  const end = shotEnd(m, a, 0);
+  expect(end.ship).toBe(b);
+  expect(end.far).toBeCloseTo(8 - 2 * PIRATES.radius - radius);
+  expect(shotEnd(m, a, Math.PI)).toEqual({ far: range, ship: null });
+
+  b.sunk = 1;
+  expect(shotEnd(m, a, 0).ship).toBeNull();
+  const [island] = LAYOUTS.tropic.islands;
+  place(m, "a", island.pos.x + island.radius + 5, island.pos.y);
+  expect(shotEnd(m, a, Math.PI).far).toBeCloseTo(5 - PIRATES.radius - radius);
 });

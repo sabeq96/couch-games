@@ -9,18 +9,21 @@ import {
   Object3D,
 } from "three";
 import type { BufferGeometry, Scene } from "three";
-import { drawnAt } from "./drawn.ts";
+import { SWELL, drawnAt, shotHeight } from "./drawn.ts";
 import type { PirateEvent, PirateMatch } from "./match.ts";
 import { join, loadModel } from "./models.ts";
 import type { Asset } from "./models.ts";
+import { SEA, WAVE_WAY, crossing } from "./sea.ts";
 import type { LayoutId } from "./sea.ts";
 import { PIRATES } from "./ship.ts";
 import type { Vec2 } from "./ship.ts";
 
-const MOST = 700; // particles; the oldest makes room for a new one
+const MOST = 900; // particles; the oldest makes room for a new one
 const GRAVITY = 14;
-const PORT = { side: 0.75, along: 0.5, height: 0.36 }; // m from the middle of a ship to its portholes
+const PORT = { side: 0.75, along: 0.5, height: shotHeight(0) }; // m from the middle of a ship to its portholes
 const WAKE = 0.45; // m sailed per puff of foam
+const GLITTER = 1.1; // m sailed per bit of gold a ship with treasure loses
+const CREST = 90; // drops a second along a wave
 const WHITE = "#ffffff";
 const GOLD = "#ffd34d";
 const WOOD = ["#a8432f", "#d2a66b", "#8b3626"];
@@ -108,6 +111,25 @@ export function createFx(scene: Scene, match: PirateMatch, setting: LayoutId) {
         size,
         life: life * (0.7 + 0.5 * Math.random()),
         flat: true,
+      });
+    }
+  };
+
+  /** Water a ramming bow throws to both sides. */
+  const throwWater = ({ x, y, heading }: Vec2 & { heading: number }) => {
+    const [c, s] = [Math.cos(heading), Math.sin(heading)];
+    for (const side of [-1, 1]) {
+      const out = side * (3 + 2 * Math.random());
+      emit(WHITE, {
+        x: x + c * 1.7,
+        y: 0.3,
+        z: y + s * 1.7,
+        vx: c * 5 - s * out,
+        vy: 3 + 2 * Math.random(),
+        vz: s * 5 + c * out,
+        size: 0.18 + 0.14 * Math.random(),
+        life: 0.55,
+        gravity: GRAVITY,
       });
     }
   };
@@ -220,6 +242,8 @@ export function createFx(scene: Scene, match: PirateMatch, setting: LayoutId) {
   const one = new Object3D();
   const at = { x: 0, y: 0, heading: 0, height: 0 };
   const sailed = match.ships.map(() => 0);
+  const glittered = match.ships.map(() => 0);
+  let drops = 0;
   let time = 0;
   return {
     update(events: Array<PirateEvent>, dt: number) {
@@ -235,8 +259,47 @@ export function createFx(scene: Scene, match: PirateMatch, setting: LayoutId) {
             y: at.y - Math.sin(at.heading) * 1.3,
           };
           foam(stern, ship.ramming ? 3 : 1, 0.25, ship.ramming ? 0.55 : 0.38, 0.9);
+          if (ship.ramming) {
+            throwWater(at);
+          }
+        }
+        glittered[i] += Math.hypot(ship.vel.x, ship.vel.y) * dt;
+        if (glittered[i] > GLITTER && match.chests.some((c) => c.holder === ship.id)) {
+          glittered[i] = 0;
+          drawnAt(match, ship, at);
+          emit(GOLD, {
+            x: at.x + around(0.8),
+            y: 2.4 + at.height,
+            z: at.y + around(0.8),
+            vx: around(1),
+            vy: 3,
+            vz: around(1),
+            size: 0.17,
+            life: 0.9,
+            gravity: GRAVITY / 2,
+          });
         }
       });
+
+      const { wave } = match;
+      if (wave && wave.warning <= 0 && wave.front < crossing(wave.from)) {
+        const way = WAVE_WAY[wave.from];
+        const far = wave.front - SWELL.peak + 0.6 - crossing(wave.from) / 2;
+        for (drops += CREST * dt; drops >= 1; drops--) {
+          const along = around((way.x === 0 ? SEA.width : SEA.height) / 2);
+          emit(WHITE, {
+            x: way.x * far + Math.abs(way.y) * along,
+            y: SWELL.crest * 0.9,
+            z: way.y * far + Math.abs(way.x) * along,
+            vx: way.x * PIRATES.wave.speed * 1.15 + around(1),
+            vy: 1.5 + 2.5 * Math.random(),
+            vz: way.y * PIRATES.wave.speed * 1.15 + around(1),
+            size: 0.1 + 0.16 * Math.random(),
+            life: 0.5 + 0.3 * Math.random(),
+            gravity: GRAVITY,
+          });
+        }
+      }
 
       particles.forEach((p, i) => {
         if (p) {
@@ -273,7 +336,7 @@ export function createFx(scene: Scene, match: PirateMatch, setting: LayoutId) {
         m.visible = shot !== undefined;
         if (shot) {
           const flown = 1 - shot.left / PIRATES.shot.range;
-          const height = PORT.height + 1.1 * Math.sin(Math.PI * Math.min(1, flown));
+          const height = shotHeight(flown);
           m.position.set(shot.pos.x - shot.vel.x * late, height, shot.pos.y - shot.vel.y * late);
           m.rotation.set(shot.id + time * 9, 0, shot.id * 2 + time * 13);
         }

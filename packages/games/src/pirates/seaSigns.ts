@@ -2,7 +2,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   CircleGeometry,
-  CylinderGeometry,
   DoubleSide,
   Group,
   InstancedMesh,
@@ -14,11 +13,8 @@ import {
   SphereGeometry,
 } from "three";
 import type { Scene } from "three";
-import { CREST } from "./drawn.ts";
-import { LOOKS } from "./look.ts";
 import type { PirateMatch } from "./match.ts";
 import { LAYOUTS, WAVE_WAY, crossing } from "./sea.ts";
-import type { Side } from "./sea.ts";
 import { PIRATES } from "./ship.ts";
 import type { Vec2 } from "./ship.ts";
 
@@ -57,24 +53,7 @@ function onLane(points: ReadonlyArray<Vec2>, along: number): Vec2 & { angle: num
   }
 }
 
-/** Lays `mesh` across the sea, `front` m from the side the wave comes from. */
-const across = (
-  mesh: Mesh,
-  from: Side,
-  front: number,
-  depth: number,
-  y: number,
-  height: number,
-) => {
-  const way = WAVE_WAY[from];
-  const at = front - crossing(from) / 2;
-  mesh.position.set(way.x * at, y, way.y * at);
-  mesh.rotation.y = -Math.atan2(way.y, way.x);
-  const side = from === "left" || from === "right" ? "top" : "left";
-  mesh.scale.set(depth, height, crossing(side));
-};
-
-/** Shows what the sea is about to do: the current, the wave with its warning, the whale's shadow. */
+/** Shows what the sea is about to do: the current, where a wave will come from, the whale's shadow. */
 export function createSeaSigns(scene: Scene, match: PirateMatch) {
   const { points, width } = LAYOUTS[match.layout].current;
   const flat = new MeshBasicMaterial({
@@ -89,10 +68,6 @@ export function createSeaSigns(scene: Scene, match: PirateMatch) {
   const foam = flat.clone();
   const shadow = flat.clone();
   shadow.color.set("#06243a");
-  const water = new MeshStandardMaterial({
-    color: LOOKS[match.layout].water.shallow,
-    roughness: 0.25,
-  });
   const group = new Group();
   scene.add(group);
 
@@ -113,13 +88,6 @@ export function createSeaSigns(scene: Scene, match: PirateMatch) {
     group.add(lane);
   });
 
-  const hump = new CylinderGeometry(1, 1, 1, 24, 1, false, 0, Math.PI)
-    .rotateZ(Math.PI / 2)
-    .rotateY(Math.PI / 2);
-  const crest = new Mesh(hump, water);
-  crest.castShadow = true;
-  const warning = new Mesh(strip, foam);
-  const top = new Mesh(strip, foam);
   const waveArrows = new InstancedMesh(arrowhead(1.6), foam, 5);
   waveArrows.frustumCulled = false;
 
@@ -132,7 +100,7 @@ export function createSeaSigns(scene: Scene, match: PirateMatch) {
     BUBBLES,
   );
   bubbles.frustumCulled = false;
-  group.add(arrows, crest, warning, top, waveArrows, below, bubbles);
+  group.add(arrows, waveArrows, below, bubbles);
 
   let time = 0;
   const one = new Object3D();
@@ -155,34 +123,24 @@ export function createSeaSigns(scene: Scene, match: PirateMatch) {
       arrows.instanceMatrix.needsUpdate = true;
 
       const coming = wave !== null && wave.warning > 0;
-      const running = wave !== null && wave.warning <= 0;
-      warning.visible = waveArrows.visible = coming;
-      crest.visible = top.visible = running;
-      if (wave) {
+      waveArrows.visible = coming;
+      if (coming) {
         const way = WAVE_WAY[wave.from];
         const beat = 0.5 + 0.5 * Math.sin(time * 9);
-        foam.opacity = coming ? 0.35 + 0.45 * beat : 0.8;
-        if (coming) {
-          across(warning, wave.from, 0.9, 1.8, LEVEL.foam, 1);
-          const side = crossing(wave.from === "left" || wave.from === "right" ? "top" : "left");
-          for (let i = 0; i < waveArrows.count; i++) {
-            const along = ((i + 0.5) / waveArrows.count - 0.5) * side;
-            const at = 3.6 + beat - crossing(wave.from) / 2;
-            one.position.set(
-              way.x * at + Math.abs(way.y) * along,
-              LEVEL.foam,
-              way.y * at + Math.abs(way.x) * along,
-            );
-            one.rotation.y = -Math.atan2(way.y, way.x);
-            set(waveArrows, i);
-          }
-          waveArrows.instanceMatrix.needsUpdate = true;
-        } else {
-          const half = PIRATES.wave.width / 2;
-          const front = wave.front - (1 - match.fraction) * PIRATES.step * PIRATES.wave.speed;
-          across(crest, wave.from, front - half, half, 0, CREST);
-          across(top, wave.from, front + 0.3, 1, LEVEL.foam, 1);
+        foam.opacity = 0.35 + 0.45 * beat;
+        const side = crossing(wave.from === "left" || wave.from === "right" ? "top" : "left");
+        for (let i = 0; i < waveArrows.count; i++) {
+          const along = ((i + 0.5) / waveArrows.count - 0.5) * side;
+          const at = 5.5 + beat - crossing(wave.from) / 2;
+          one.position.set(
+            way.x * at + Math.abs(way.y) * along,
+            LEVEL.foam,
+            way.y * at + Math.abs(way.x) * along,
+          );
+          one.rotation.y = -Math.atan2(way.y, way.x);
+          set(waveArrows, i);
         }
+        waveArrows.instanceMatrix.needsUpdate = true;
       }
 
       below.visible = bubbles.visible = whale !== null;
@@ -207,8 +165,8 @@ export function createSeaSigns(scene: Scene, match: PirateMatch) {
       }
     },
     dispose() {
-      [strip, pointer, hump, disc, ball, waveArrows.geometry].forEach((g) => g.dispose());
-      [flat, faint, foam, shadow, water, bubbles.material].flat().forEach((m) => m.dispose());
+      [strip, pointer, disc, ball, waveArrows.geometry].forEach((g) => g.dispose());
+      [flat, faint, foam, shadow, bubbles.material].flat().forEach((m) => m.dispose());
       [arrows, waveArrows, bubbles].forEach((m) => m.dispose());
     },
   };

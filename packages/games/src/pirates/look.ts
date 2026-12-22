@@ -5,7 +5,7 @@ export interface Look {
   water: { deep: string; shallow: string; foam: string };
   /** The rim round the sea: m wide and high, and how rough. */
   rim: { color: string; width: number; height: number; roughness: number };
-  /** What is beyond the rim. */
+  /** The tiles of the bathroom floor. */
   around: string;
   sun: { color: string; strength: number; from: [number, number, number] };
   sky: { above: string; below: string; strength: number };
@@ -21,15 +21,15 @@ export const LOOKS: Record<LayoutId, Look> = {
   },
   tropic: {
     water: { deep: "#158fb4", shallow: "#4fd6c4", foam: "#ffffff" },
-    rim: { color: "#eccf90", width: 2.6, height: 0.35, roughness: 0.95 },
-    around: "#0f6f98",
+    rim: { color: "#fff1d6", width: 2.6, height: 0.7, roughness: 0.2 },
+    around: "#e2a274",
     sun: { color: "#ffe9bd", strength: 3.2, from: [14, 32, 10] },
     sky: { above: "#d6f1ff", below: "#7fb79a", strength: 1.5 },
   },
   arctic: {
     water: { deep: "#2a6a92", shallow: "#6fbcd2", foam: "#f4fbff" },
-    rim: { color: "#dcedf5", width: 40, height: 0.6, roughness: 0.7 },
-    around: "#dcedf5",
+    rim: { color: "#eef7fc", width: 2.6, height: 0.7, roughness: 0.3 },
+    around: "#8fb2d0",
     sun: { color: "#ffd9b8", strength: 2.7, from: [-20, 22, 8] },
     sky: { above: "#dbeaff", below: "#8fb4d6", strength: 1.6 },
   },

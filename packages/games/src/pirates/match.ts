@@ -41,7 +41,7 @@ export type PirateEvent =
   | { type: "end" };
 
 /** Half axes of the ellipse the ships start on. */
-const START = { x: 20, y: 10 };
+const START = { x: 26, y: 14 };
 /** Where a sunk ship may return: m from the middle, and how many places it tries there. */
 const RETURN = { rings: [0, 2.6, 4.7], places: 24 };
 const TOUCHING = 2 * PIRATES.radius;

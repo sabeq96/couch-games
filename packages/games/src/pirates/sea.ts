@@ -2,7 +2,7 @@ import { PIRATES } from "./ship.ts";
 import type { Ship, Vec2 } from "./ship.ts";
 
 /** m; the middle is (0, 0). */
-export const SEA = { width: 56, height: 30 };
+export const SEA = { width: 72, height: 42 };
 
 export interface Island {
   pos: Vec2;
@@ -46,38 +46,39 @@ const lane = (...points: Array<[number, number]>): Current => ({
   width: 4,
 });
 
+/** Every current starts at a side of the sea, where the tap that feeds it stands. */
 export const LAYOUTS: Record<LayoutId, Layout> = {
   bath: {
     islands: [
-      island(-14, -6.5, 3),
-      island(13, -7, 2.5),
-      island(-10, 7.5, 2.5),
-      island(15, 5.5, 3.2),
-      island(-21, 3, 1.6),
-      island(3, 8.5, 1.8),
+      island(-18, -9, 3),
+      island(17, -10, 2.5),
+      island(-13, 10.5, 2.5),
+      island(19.5, 7.5, 3.2),
+      island(-27, 4, 1.6),
+      island(4, 12, 1.8),
     ],
-    current: lane([-6, -15], [-4, -9], [2, -5.5], [9, -1.5], [18, -0.5], [28, -0.5]),
+    current: lane([-36, -14], [-22, -15.5], [-10, -13], [-4, -5], [6, -1], [18, -1.5], [36, -1]),
   },
   tropic: {
     islands: [
-      island(-9, -8, 2.4),
-      island(9, 8, 2.4),
-      island(-17, 4, 3.2),
-      island(17, -4, 3.2),
-      island(4.5, -8.6, 1.6),
-      island(-4.5, 8.6, 1.6),
+      island(-11.5, -11, 2.4),
+      island(11.5, 11, 2.4),
+      island(-22, 5.5, 3.2),
+      island(22, -5.5, 3.2),
+      island(6, -12, 1.6),
+      island(-6, 12, 1.6),
     ],
-    current: lane([-28, -5], [-18, -4], [-10, -1.5], [-2, 3.5], [9, 2.5], [18, 4], [28, 5]),
+    current: lane([-36, -7], [-23, -5.5], [-13, -2], [-2.5, 5], [11.5, 3.5], [23, 5.5], [36, 7]),
   },
   arctic: {
     islands: [
-      island(0, -8.5, 2),
-      island(-13, -5, 3.4),
-      island(-14, 7, 2.2),
-      island(12, 7, 3),
-      island(19, -4, 2.4),
+      island(0, -12, 2),
+      island(-17, -7, 3.4),
+      island(-18, 10, 2.2),
+      island(15.5, 10, 3),
+      island(24.5, -5.5, 2.4),
     ],
-    current: lane([7, -15], [7, -8], [5, 0], [1, 7], [-4, 15]),
+    current: lane([36, -13], [26, -12], [14, -6], [6, -1], [-6, 2], [-20, 2.5], [-36, 1]),
   },
 };
 

@@ -100,6 +100,15 @@ Medians of 60 seeded bot matches, after building it:
 
 With the first numbers a full table took over seven minutes and chests changed hands too often. Bots fill the map to four ships, so four to six is what is played.
 
+## Changes after the first play (user, 2026-12-22)
+
+- The sea is 72 × 42 m instead of 56 × 30, for room to run. 60 bot matches: median 213 s with 4 ships, 319 s with 6.
+- Aiming shows the arc of the cork as running dots, with a mark on what it would hit, instead of a line.
+- The wave is a shader: it swells at the edge as a warning, then rolls across.
+- Whoever has chests stands in golden rays under a beam of light in their colour. Ships have no coloured rings; sails and trim are enough.
+- A ram pushes a bow wave that goes white, gold, red with the damage it would do, and ends in a shock ring.
+- Every setting is a tub on a tiled floor, with the tap that feeds its current.
+
 ## Constraints
 
 - Everything lives in `packages/games/src/pirates/`. Outside it: the lists of games, sounds and previews, and the new layout with its input type.

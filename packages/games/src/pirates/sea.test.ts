@@ -70,6 +70,6 @@ it.each(Object.entries(LAYOUTS))(
         }
       }
     }
-    expect(currentAt(layout, { x: -27, y: 14 })).toEqual({ x: 0, y: 0 });
+    expect(currentAt(layout, { x: -35, y: 20 })).toEqual({ x: 0, y: 0 });
   },
 );

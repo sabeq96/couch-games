@@ -42,7 +42,7 @@ export const ISLANDS: Record<
   arctic: [{ asset: "ice_floe", shore: "band" }],
 };
 
-const TAP = { scale: 1.7, back: 0.9 }; // m its plinth stands behind the edge of the water
+const TAP = { scale: 2.1, back: 1.1 }; // m its plinth stands behind the edge of the water
 const HANDLES = ["left", "right"].map((side, i) => ({
   parts: [`handle_${side}`, i === 0 ? "cap_hot" : "cap_cold"],
   x: i === 0 ? -0.85 : 0.85,
@@ -80,7 +80,7 @@ export function createWorld(scene: Scene, match: PirateMatch, setting: LayoutId)
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.normalBias = 0.05;
-  Object.assign(sun.shadow.camera, { left: -33, right: 33, top: 24, bottom: -24, far: 90 });
+  Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 32, bottom: -32, far: 90 });
   group.add(new HemisphereLight(look.sky.above, look.sky.below, look.sky.strength), sun);
 
   const water = createWater(look.water, islands);
@@ -108,12 +108,12 @@ export function createWorld(scene: Scene, match: PirateMatch, setting: LayoutId)
     rimMaterial,
   );
   edge.position.y = -1;
-  const floorMaterial = new MeshStandardMaterial({ color: look.around, roughness: 0.6 });
-  let tiles: CanvasTexture | null = null;
-  if (setting === "bath") {
-    tiles = floorTiles();
-    floorMaterial.map = tiles;
-  }
+  const tiles = floorTiles();
+  const floorMaterial = new MeshStandardMaterial({
+    color: look.around,
+    map: tiles,
+    roughness: 0.6,
+  });
   const floor = mesh(new PlaneGeometry(240, 240).rotateX(-Math.PI / 2), floorMaterial);
   floor.position.y = -0.6;
 
@@ -123,7 +123,7 @@ export function createWorld(scene: Scene, match: PirateMatch, setting: LayoutId)
       const m = mesh(mound, rimMaterial);
       const side = i % 2 === 0 ? -1 : 1;
       const size = 1.6 + ((i * 7) % 5) * 0.7;
-      const along = ((i * 37) % 80) - 40;
+      const along = ((i * 37) % 96) - 48;
       m.position.set(along, rim.height, side * (SEA.height / 2 + size + 1 + ((i * 3) % 4)));
       m.scale.set(size * 1.5, size * 0.45, size);
     }
@@ -135,7 +135,7 @@ export function createWorld(scene: Scene, match: PirateMatch, setting: LayoutId)
   const load = async () => {
     const kinds = ISLANDS[setting];
     const parts = await Promise.all(kinds.map(({ asset }) => loadModel(asset)));
-    const tap = setting === "bath" ? await loadModel("bath_tap") : null;
+    const tap = await loadModel("bath_tap");
     if (gone) {
       return;
     }
@@ -159,31 +159,20 @@ export function createWorld(scene: Scene, match: PirateMatch, setting: LayoutId)
         r.scale.setScalar(size);
       }
     });
-    if (setting === "tropic") {
-      for (const [x, z, size] of [
-        [-25, -20, 2.4],
-        [27, -19.5, 2],
-        [36, 2, 2.6],
-        [-36, 8, 2.6],
-      ]) {
-        const m = mesh(whole[0].geometry, material);
-        m.position.set(x, -0.5, z);
-        m.scale.setScalar(size / 2);
-        m.rotation.y = x;
-      }
-    }
-    if (tap) {
-      const stand = new Group();
-      stand.position.set(LAYOUTS.bath.current.points[0].x, 0, -SEA.height / 2 + TAP.back - 0.95);
-      stand.scale.setScalar(TAP.scale);
-      group.add(stand);
-      stand.add(mesh(join(tap, ["brass", "plinth", "water"]), material));
-      for (const { parts: names, x, z } of HANDLES) {
-        const handle = mesh(join(tap, names).translate(-x, 0, -z), material);
-        handle.position.set(x, 0, z);
-        stand.add(handle);
-        keys.push(handle);
-      }
+    // At the side where the current starts, pouring into it.
+    const [source] = LAYOUTS[setting].current.points;
+    const side = Math.sign(source.x);
+    const stand = new Group();
+    stand.position.set(side * (SEA.width / 2 + TAP.back), 0, source.y);
+    stand.rotation.y = (-side * Math.PI) / 2;
+    stand.scale.setScalar(TAP.scale);
+    group.add(stand);
+    stand.add(mesh(join(tap, ["brass", "plinth", "water"]), material));
+    for (const { parts: names, x, z } of HANDLES) {
+      const handle = mesh(join(tap, names).translate(-x, 0, -z), material);
+      handle.position.set(x, 0, z);
+      stand.add(handle);
+      keys.push(handle);
     }
   };
   load().catch(console.error);
@@ -201,7 +190,7 @@ export function createWorld(scene: Scene, match: PirateMatch, setting: LayoutId)
       gone = true;
       geometries.forEach((g) => g.dispose());
       [water.material, rimMaterial, floorMaterial, material].forEach((m) => m.dispose());
-      tiles?.dispose();
+      tiles.dispose();
       sun.dispose();
     },
   };

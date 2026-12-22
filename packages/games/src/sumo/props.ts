@@ -12,7 +12,6 @@ import {
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Setting } from "./conditions.ts";
 import { MODELS } from "./models.ts";
-import type { PickupKind } from "./pickups.ts";
 import { CLOUD_LEVEL } from "./settings.ts";
 
 type Model = keyof typeof MODELS.colors;
@@ -115,34 +114,6 @@ class Kit {
 export function drumGeometry(): BufferGeometry {
   return new Kit().model("drum", { glows: { glow_studs: 0.1 } }).build();
 }
-
-// --- Pickups --------------------------------------------------------------------------------------
-
-/** Every pickup has its own outline; the colour of its light only backs it up. */
-export const PICKUPS: Record<PickupKind, { beam: string; build: () => BufferGeometry }> = {
-  /** Rice ball: a feast that makes him huge. */
-  giant: {
-    beam: "#ffb52e",
-    build: () => new Kit().model("pickup_giant", { glows: { glow_rice: 0.1 } }).build(),
-  },
-  /** Rings round a ball: a blast going outward. */
-  shockwave: {
-    beam: "#a56bff",
-    build: () =>
-      new Kit()
-        .model("pickup_shockwave", { glows: { glow_core: 0.5, glow_ring: 0.35, glow_ring2: 0.35 } })
-        .build(),
-  },
-  spikes: {
-    beam: "#ff3b30",
-    build: () => new Kit().model("pickup_spikes", { glows: { glow_body: 0.15 } }).build(),
-  },
-  ice: {
-    beam: "#35d0ff",
-    build: () =>
-      new Kit().model("pickup_ice", { glows: { glow_ice: 0.3, glow_core: 0.5 } }).build(),
-  },
-};
 
 // --- Scenery --------------------------------------------------------------------------------------
 

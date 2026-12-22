@@ -17,13 +17,12 @@ const SCREENS = [
   ["4:3", 1024, 768],
   ["21:9", 2520, 1080],
 ] as const;
-/** The highest point of a walking giant as he is drawn, topknot included. */
-function giantTop(): number {
+/** The highest point of a walking wrestler as he is drawn, topknot included. */
+function wrestlerTop(): number {
   const scene = new Scene();
   const match = new SumoMatch(["a"], () => 0.5);
   const wrestlers = createWrestlers(scene, match, {});
   const [w] = match.wrestlers;
-  w.giant = SUMO.giant.time;
   const bodies: Array<SkinnedMesh> = [];
   scene.traverse((o) => {
     if (isBody(o)) {
@@ -36,7 +35,7 @@ function giantTop(): number {
     w.vel.x = SUMO.walk.speed;
     w.pos.x += w.vel.x / 60;
     wrestlers.update([], 1 / 60);
-    // Fully grown by now.
+    // Settled by now.
     if (frame > 90 && frame % 5 === 0) {
       const [body] = bodies;
       for (let i = 0; i < body.geometry.getAttribute("position").count; i++) {
@@ -48,7 +47,7 @@ function giantTop(): number {
   return top;
 }
 const isBody = (o: Object3D): o is SkinnedMesh => "isSkinnedMesh" in o;
-const TALL = giantTop();
+const TALL = wrestlerTop();
 
 /** In a fight: only then does the camera go closer. */
 const newMatch = () =>

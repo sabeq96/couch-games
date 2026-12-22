@@ -7,14 +7,13 @@ import {
   HalfFloatType,
   LinearFilter,
   LinearMipmapLinearFilter,
-  MeshStandardMaterial,
   RGBAFormat,
   RepeatWrapping,
   ShaderMaterial,
   Vector2,
   Vector3,
 } from "three";
-import type { IUniform } from "three";
+import type { IUniform, MeshStandardMaterial } from "three";
 import { toyMaterial } from "../look.ts";
 import { CLOUD_LEVEL, EMBER } from "./settings.ts";
 import type { Look } from "./settings.ts";
@@ -578,116 +577,6 @@ export function airMaterial(look: Look, shared: Shared): ShaderMaterial {
       }
     `,
   });
-}
-
-export const BEAM_TALL = 6.5; // m
-
-/** A pickup's column of light and the ring on the clay that shows its reach. */
-export function beamMaterial(shared: Shared, color: string): ShaderMaterial {
-  return new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: BackSide, // only the far wall, so the light never covers the pickup
-    uniforms: { uTime: shared.time, uColor: { value: new Color(color) } },
-    vertexShader: /* glsl */ `
-      varying vec3 vSpot;
-      varying float vFlat;
-      void main() {
-        vSpot = position;
-        vFlat = abs(normal.y);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      uniform vec3 uColor;
-      varying vec3 vSpot;
-      varying float vFlat;
-      void main() {
-        vec4 color;
-        if (vFlat > 0.5) {
-          // Dark inside a bright ring, so it stands out on the pale clay.
-          float d = length(vSpot.xz) / 0.75;
-          float ring = 1.0 - smoothstep(0.08, 0.12, abs(d - 0.86));
-          float wave = 0.5 - 0.5 * smoothstep(0.0, 0.12, abs(d - fract(uTime * 0.7) * 0.8));
-          float fill = (1.0 - smoothstep(0.95, 1.0, d)) * 0.45;
-          color = vec4(uColor * mix(0.5, 1.1, max(ring, wave)), max(max(ring, wave), fill));
-        } else {
-          float up = clamp(vSpot.y / ${BEAM_TALL.toFixed(1)}, 0.0, 1.0);
-          float streak = 0.75 + 0.25 * sin(atan(vSpot.z, vSpot.x) * 6.0 + uTime * 2.0 - up * 5.0);
-          color = vec4(uColor, 0.65 * pow(1.0 - up, 1.2) * streak);
-        }
-        gl_FragColor = color;
-        ${OUTPUT}
-      }
-    `,
-  });
-}
-
-/** Ice on the clay: frosted rim, cracks inside, and a sheen that slides across it. */
-export function iceMaterial(
-  shared: Shared,
-  left: IUniform<number>,
-  edge: IUniform<number>,
-): MeshStandardMaterial {
-  const material = new MeshStandardMaterial({
-    color: "#58c8ec",
-    roughness: 0.2,
-    transparent: true,
-    depthWrite: false,
-  });
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, {
-      uTime: shared.time,
-      uNoise: shared.noise,
-      uEdge: edge,
-      uLeft: left,
-    });
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nvarying vec2 vLocal;\nvarying vec2 vGround;",
-      )
-      .replace(
-        "#include <begin_vertex>",
-        /* glsl */ `#include <begin_vertex>
-        vLocal = position.xz;
-        vGround = (modelMatrix * vec4(position, 1.0)).xz;`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        "#include <common>",
-        /* glsl */ `#include <common>
-        uniform sampler2D uNoise;
-        uniform float uTime;
-        uniform float uEdge;
-        uniform float uLeft;
-        varying vec2 vLocal;
-        varying vec2 vGround;`,
-      )
-      .replace(
-        "#include <color_fragment>",
-        /* glsl */ `#include <color_fragment>
-        if (length(vGround) > uEdge - 0.3) discard; // never past the rope
-        float d = length(vLocal);
-        float cloudy = texture2D(uNoise, vGround * 0.17).r;
-        float split = abs(texture2D(uNoise, vGround * 0.09 + 0.6).r - 0.5) * 9.0;
-        float crack = 1.0 - smoothstep(0.05, 0.16, split);
-        float frost = smoothstep(0.72, 0.98, d + 0.22 * (cloudy - 0.5));
-        diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + 0.6 * cloudy), vec3(0.93, 0.98, 1.0),
-          max(frost, crack * 0.75));
-        diffuseColor.a = (0.9 + 0.1 * max(frost, crack)) * smoothstep(0.0, 1.0, uLeft);
-        diffuseColor.a *= 1.0 - smoothstep(0.985, 1.0, d);`,
-      )
-      .replace(
-        "#include <emissivemap_fragment>",
-        /* glsl */ `#include <emissivemap_fragment>
-        float band = fract((vLocal.x + vLocal.y * 0.6) * 0.45 - uTime * 0.28);
-        float sheen = 1.5 - smoothstep(0.0, 0.12, abs(band - 0.5)) - 0.5 * smoothstep(0.0, 0.04, abs(band - 0.68));
-        totalEmissiveRadiance += vec3(0.55, 0.85, 1.0) * sheen * (0.15 + 0.2 * cloudy);`,
-      );
-  };
-  return material;
 }
 
 /** Soft light hanging round a lantern. */

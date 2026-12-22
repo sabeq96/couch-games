@@ -8,7 +8,6 @@ import {
   Group,
   InstancedMesh,
   Matrix4,
-  Mesh,
   MeshBasicMaterial,
   Quaternion,
   RingGeometry,
@@ -29,15 +28,7 @@ import type { SumoEvent, SumoMatch } from "./match.ts";
 import { addRimLight } from "./rimLight.ts";
 import { SUMO } from "./sumo.ts";
 import type { Vec2, Wrestler } from "./sumo.ts";
-import {
-  BODY,
-  BONES,
-  RIG,
-  boneInverses,
-  buildStuds,
-  buildWrestlerBody,
-  extremes,
-} from "./wrestlerModel.ts";
+import { BODY, BONES, RIG, boneInverses, buildWrestlerBody, extremes } from "./wrestlerModel.ts";
 import type { BoneName, Extreme } from "./wrestlerModel.ts";
 import {
   bendLimb,
@@ -212,7 +203,6 @@ interface Figure {
   body: Group;
   bones: Record<BoneName, Bone>;
   mesh: SkinnedMesh<BufferGeometry, MeshStandardMaterial>;
-  studs: Mesh;
   color: Color;
   dyes: Dyes;
   head: Vector3;
@@ -251,7 +241,6 @@ interface Figure {
   strandX: Spring;
   strandZ: Spring;
   size: Spring;
-  studSize: number;
   stars: number;
 }
 
@@ -278,7 +267,6 @@ const spring = (): Spring => ({ x: 0, v: 0 });
 
 function newFigure(
   geometry: BufferGeometry,
-  studs: Mesh,
   inverses: Array<Matrix4>,
   index: number,
   color: string,
@@ -316,8 +304,6 @@ function newFigure(
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.frustumCulled = false; // its bounds would be those of the unposed parts
-  chest.add(studs);
-  studs.position.copy(RIG.chest).negate();
 
   return {
     root,
@@ -326,7 +312,6 @@ function newFigure(
     body,
     bones,
     mesh,
-    studs,
     color: new Color(color),
     dyes,
     head: new Vector3(),
@@ -357,7 +342,6 @@ function newFigure(
     strandX: spring(),
     strandZ: spring(),
     size: { x: 1, v: 0 },
-    studSize: 0,
     stars: 0,
   };
 }
@@ -370,7 +354,7 @@ function reset(f: Figure, w: Wrestler): void {
   f.phase = f.stride = f.forward = f.side = f.hipY = f.rise = 0;
   f.last.x = w.pos.x;
   f.last.y = w.pos.y;
-  f.tuck = f.roll = f.studSize = f.stars = 0;
+  f.tuck = f.roll = f.stars = 0;
   f.undone = 1;
   f.lift = 0;
   f.pointer = RING.tail;
@@ -505,14 +489,10 @@ export function createWrestlers(
   scene.add(group);
   const bodyGeometry = buildWrestlerBody();
   const outline = extremes(bodyGeometry);
-  const studGeometry = buildStuds();
-  const studMaterial = toyMaterial({ color: PALETTE.rim });
   const inverses = boneInverses();
   const figures = new Map<string, Figure>();
   match.wrestlers.forEach((w, i) => {
-    const studs = new Mesh(studGeometry, studMaterial);
-    studs.castShadow = true;
-    const f = newFigure(bodyGeometry, studs, inverses, i, colors[w.id] ?? NO_COLOR);
+    const f = newFigure(bodyGeometry, inverses, i, colors[w.id] ?? NO_COLOR);
     group.add(f.root, f.mesh);
     figures.set(w.id, f);
   });
@@ -549,28 +529,15 @@ export function createWrestlers(
   ghosts.instanceMatrix = pointers.instanceMatrix;
   ghosts.instanceColor = pointers.instanceColor;
 
-  /** Whose shockwave the coming hits belong to, and whom it has thrown so far. */
-  let blaster: string | null = null;
-  const thrown = new Set<string>();
-
   const squashBoth = (e: Extract<SumoEvent, { type: "hit" }>) => {
-    // A shockwave reports one hit per victim right after its pickup; it does not hit its maker.
-    const wave = e.by === blaster && !thrown.has(e.to);
-    if (wave) {
-      thrown.add(e.to);
-    } else {
-      blaster = null;
-    }
-    // Along the line between them: a shockwave's hits are placed on the victims themselves.
+    // Along the line between them.
     const by = match.wrestlers.find((x) => x.id === e.by)!;
     const to = match.wrestlers.find((x) => x.id === e.to)!;
     const dx = to.pos.x - by.pos.x;
     const dy = to.pos.y - by.pos.y;
     const speed = SQUASH.hit * (0.3 + 0.7 * e.force);
     hit(figures.get(e.to)!, dx, dy, speed);
-    if (!wave) {
-      hit(figures.get(e.by)!, dx, dy, speed);
-    }
+    hit(figures.get(e.by)!, dx, dy, speed);
   };
 
   const onEvent = (e: SumoEvent) => {
@@ -578,8 +545,6 @@ export function createWrestlers(
       squashBoth(e);
       return;
     }
-    blaster = e.type === "pickup" && e.kind === "shockwave" ? e.id : null;
-    thrown.clear();
     if (e.type === "round") {
       for (const w of match.wrestlers) {
         reset(figures.get(w.id)!, w);
@@ -655,10 +620,9 @@ export function createWrestlers(
     stepSpring(f.squash, SQUASH.rate, SQUASH.damping, dt);
     stepSpring(f.drop, SQUASH.rate, SQUASH.damping, dt);
 
-    const size = w.giant > 0 ? SUMO.giant.scale : 1;
-    f.size.x -= size;
+    f.size.x -= 1;
     stepSpring(f.size, GROW.rate, GROW.damping, dt);
-    f.size.x += size;
+    f.size.x += 1;
 
     // The ball rolls true to the floor; afterwards he comes undone rolling on until upright.
     yaw.setFromAxisAngle(UP, -at.heading);
@@ -698,12 +662,6 @@ export function createWrestlers(
     const flicker = late ? 0.72 + 0.28 * Math.sin(f.clock * GLOW.warn) : 1;
     const glow = w.mode === "charge" ? at.power * at.power * flicker : 0;
     f.dyes.glow.value += (glow - f.dyes.glow.value) * ease(dt, late ? 0.01 : 0.06);
-
-    f.studSize += ((w.spikes > 0 ? 1 : 0) - f.studSize) * ease(dt, 0.07);
-    f.studs.visible = f.studSize > 0.02;
-    // They grow out of the skin.
-    f.studs.scale.setScalar(0.7 + 0.3 * f.studSize);
-    f.studs.position.copy(RIG.chest).multiplyScalar(-f.studs.scale.x);
 
     f.root.updateMatrixWorld(true);
     // Head over heels he rests on whatever is lowest; once he falls there is no floor to rest on.
@@ -761,7 +719,6 @@ export function createWrestlers(
 
   const update = (events: Array<SumoEvent>, dt: number) => {
     events.forEach(onEvent);
-    blaster = null; // a shockwave's hits come with its pickup, never in a later frame
     let dizzy = false;
     match.wrestlers.forEach((w, i) => {
       const f = figures.get(w.id)!;
@@ -795,14 +752,7 @@ export function createWrestlers(
         mesh.geometry.dispose();
         mesh.dispose();
       }
-      for (const x of [
-        bodyGeometry,
-        studGeometry,
-        studMaterial,
-        markMaterial,
-        ghostMaterial,
-        starMaterial,
-      ]) {
+      for (const x of [bodyGeometry, markMaterial, ghostMaterial, starMaterial]) {
         x.dispose();
       }
     },

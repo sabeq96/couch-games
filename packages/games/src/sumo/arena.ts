@@ -69,6 +69,25 @@ export function pickLayout(random: () => number, last: LayoutId | null): LayoutI
   return others[Math.floor(random() * others.length)];
 }
 
+const TRIES = 20;
+
+/** A random spot within `radius` of the centre, `gap` clear of each taken place; null if there seems to be none. */
+export function findSpot(
+  random: () => number,
+  radius: number,
+  taken: ReadonlyArray<{ pos: Vec2; gap: number }>,
+): Vec2 | null {
+  for (let i = 0; i < TRIES && radius > 0; i++) {
+    const angle = random() * 2 * Math.PI;
+    const distance = Math.sqrt(random()) * radius; // sqrt: even over the area
+    const pos = { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance };
+    if (taken.every((t) => Math.hypot(t.pos.x - pos.x, t.pos.y - pos.y) > t.gap)) {
+      return pos;
+    }
+  }
+  return null;
+}
+
 export interface Pose {
   pos: Vec2;
   heading: number;

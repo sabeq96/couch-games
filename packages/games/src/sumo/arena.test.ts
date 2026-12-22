@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { LAYOUTS, RINGS, drumsAt, pickLayout, startPose } from "./arena.ts";
+import { LAYOUTS, RINGS, drumsAt, findSpot, pickLayout, startPose } from "./arena.ts";
 import { SUMO } from "./sumo.ts";
 
 const TIMES = [0, 1.3, 5, 11.7, 26, 40];
@@ -36,11 +36,6 @@ describe("drumsAt", () => {
         }
       }
     }
-  });
-
-  it("leaves room on the last core for a giant and one more", () => {
-    const giant = SUMO.radius * SUMO.giant.scale;
-    expect(2 * (giant + SUMO.radius)).toBeLessThan(2 * RINGS[3]);
   });
 
   it("turns only the carousel, about the centre", () => {
@@ -82,5 +77,23 @@ describe("pickLayout", () => {
       );
       expect([...picked].sort()).toEqual(LAYOUTS.filter((l) => l !== last).sort());
     }
+  });
+});
+
+const sequence = (values: Array<number>) => {
+  let i = 0;
+  return () => values[i++ % values.length];
+};
+
+describe("free spots", () => {
+  it("are inside the radius and clear of what is taken", () => {
+    const taken = [{ pos: { x: 0, y: 0 }, gap: 3 }];
+    const spot = findSpot(sequence([0.1, 0.01, 0.3, 0.64]), 8, taken)!;
+    expect(Math.hypot(spot.x, spot.y)).toBeLessThanOrEqual(8);
+    expect(Math.hypot(spot.x, spot.y)).toBeGreaterThan(3);
+  });
+
+  it("are none when there is no room", () => {
+    expect(findSpot(() => 0.5, 2, [{ pos: { x: 0, y: 0 }, gap: 5 }])).toBeNull();
   });
 });

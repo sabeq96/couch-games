@@ -17,9 +17,8 @@ import { RINGS } from "./arena.ts";
 import type { Setting } from "./conditions.ts";
 import { drawnAt, newDrawn } from "./drawn.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
-import type { PickupKind } from "./pickups.ts";
 import { CLOUD_LEVEL, LOOKS } from "./settings.ts";
-import { SUMO, radiusOf } from "./sumo.ts";
+import { radiusOf } from "./sumo.ts";
 import type { Moment, Wrestler } from "./sumo.ts";
 import { BODY } from "./wrestlerModel.ts";
 
@@ -30,12 +29,6 @@ export interface Fx {
 
 /** Dust is not lit, so each setting gives it a colour that shows on its clay. */
 const DUST: Record<Setting, string> = { sunset: "#dcae74", lanterns: "#dcae74", snow: "#fdfaf2" };
-const PICKUP: Record<PickupKind, string> = {
-  giant: "#ffb52e",
-  shockwave: "#a45cff",
-  spikes: "#ff6a5e",
-  ice: "#7fe0ff",
-};
 const HOT = PALETTE.gold; // heart of a clean hit
 const STEEL = PALETTE.blue; // a blocked one
 // All sizes and heights below are for a wrestler of the model's own size; BODY makes them his.
@@ -51,7 +44,6 @@ const CONFETTI = 1;
 const RIPPLE = 0; // a ring on the floor
 const BURST = 1; // a star facing the camera
 const SHIELD = 2; // a ring segment facing the camera
-const WAVE = 3; // the shockwave, on the floor
 
 /** Filled in and handed to `Pool.add`, so a burst allocates nothing. */
 const p = {
@@ -279,20 +271,13 @@ const MARK_FRAGMENT = /* glsl */ `
       alpha = (1.0 - smoothstep(reach - 0.05, reach, r)) * smoothstep(gone - 0.08, gone, r + 0.02);
       color = mix(vec3(1.0, 0.92, 0.68), vTint, smoothstep(0.08, 0.36, r / max(reach, 0.01)));
       alpha *= 1.0 - smoothstep(0.7, 1.0, vAge);
-    } else if (vKind < 2.5) {
+    } else {
       // A shield: two arcs toward the attacker.
       float a = abs(atan(vAt.y, vAt.x));
       float arc = 1.0 - smoothstep(0.95, 1.05, a);
       float outer = smoothstep(0.74, 0.78, r) * (1.0 - smoothstep(0.94, 0.98, r));
       float inner = smoothstep(0.52, 0.55, r) * (1.0 - smoothstep(0.62, 0.65, r)) * 0.7;
       alpha = arc * max(outer, inner) * (1.0 - smoothstep(0.45, 1.0, vAge));
-    } else {
-      // A wall of air with ripples behind it.
-      float d = (out_ - r) * vSize;
-      float front = smoothstep(-0.1, 0.0, d) * (1.0 - smoothstep(0.28, 0.4, d));
-      float behind = smoothstep(0.0, 0.1, d) * exp(-max(d, 0.0) * 0.8) * (0.5 + 0.5 * cos(d * 7.0));
-      alpha = max(front, behind * 0.8) * min(1.0, fade * 1.6) * step(r, 1.0);
-      color = mix(vTint, vec3(1.0), front * 0.3);
     }
     if (alpha < 0.004) discard;
     gl_FragColor = vec4(color, alpha);
@@ -444,7 +429,7 @@ export function createFx(
   const trails = new Trails(match.wrestlers.map((w) => own.get(w.id)!));
   const meshes = [trails.mesh, marks.mesh, dust.mesh, sparks.mesh];
   meshes.forEach((mesh, i) => {
-    mesh.renderOrder = 5 + i; // over the clouds, ice and light beams
+    mesh.renderOrder = 5 + i; // over the clouds
     scene.add(mesh);
   });
 
@@ -453,12 +438,6 @@ export function createFx(
   const hot = new Color(HOT);
   const steel = new Color(STEEL);
   const bright = new Color("#fff3d0");
-  const pickup = {
-    giant: new Color(PICKUP.giant),
-    shockwave: new Color(PICKUP.shockwave),
-    spikes: new Color(PICKUP.spikes),
-    ice: new Color(PICKUP.ice),
-  };
   const mixed = new Color();
   /** m each wrestler has gone since his last puff, where he was, and whether he fell into the clouds. */
   const paths = match.wrestlers.map((w) => ({ far: 0, x: w.pos.x, y: w.pos.y, sunk: false }));
@@ -540,7 +519,7 @@ export function createFx(
     p.y = y * BODY;
     p.z = z;
     p.vx = p.vy = p.vz = p.gravity = 0;
-    p.size = kind === WAVE ? size : size * BODY; // the wave is as wide as the rules say
+    p.size = size * BODY;
     // For what lies on the floor this multiplies the size again.
     p.grow = kind === BURST || kind === SHIELD ? nearer * BODY : nearer;
     p.life = life;
@@ -654,17 +633,6 @@ export function createFx(
       mark(RIPPLE, hot, 1.3, x, 0.07, z, 2.6, 0.5);
       mark(RIPPLE, color, 1.1, x, 0.08, z, 1.7, 0.5);
       spray(hot, 2.2, x, 1, z, 10, 6);
-    } else if (e.type === "pickup") {
-      const { x, y: z } = e.pos;
-      const color = pickup[e.kind];
-      spray(color, 2.4, x, 1.2, z, 18, 7);
-      if (e.kind === "shockwave") {
-        const { pos } = find(e.id);
-        mark(WAVE, color, 1.4, pos.x, 0.09, pos.y, SUMO.shockwave.radius, 0.6);
-        puffs(clay, pos.x, pos.y, 18, 11, 0.6);
-      } else {
-        mark(RIPPLE, color, 1.2, x, 0.07, z, 1.8, 0.45);
-      }
     } else if (e.type === "drop") {
       const radius = RINGS[e.ring + 1];
       for (let i = 0; i < 34; i++) {
@@ -708,7 +676,7 @@ export function createFx(
         pos.y - Math.sin(pos.heading) * back,
         w.mode === "roll" || sliding ? 2 : 1,
         0.9,
-        w.giant > 0 ? 0.65 : 0.36,
+        0.36,
       );
     }
   };

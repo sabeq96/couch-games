@@ -1,8 +1,6 @@
 import type { GameResult } from "../types.ts";
 import { RINGS, drumsAt, pickLayout, startPose } from "./arena.ts";
 import type { Drum, LayoutId } from "./arena.ts";
-import { findSpot, rollKind, takerOf } from "./pickups.ts";
-import type { IcePatch, Pickup, PickupKind } from "./pickups.ts";
 import {
   SUMO,
   canCharge,
@@ -32,8 +30,6 @@ export type SumoEvent =
   | { type: "dizzy"; id: string }
   | { type: "crack"; ring: number }
   | { type: "drop"; ring: number }
-  | { type: "spawn"; pickup: Pickup }
-  | { type: "pickup"; id: string; kind: PickupKind; pos: Vec2 }
   /** `last` = this fall ended the round. */
   | { type: "out"; id: string; by: string | null; pos: Vec2; last: boolean }
   | { type: "win"; id: string | null }
@@ -50,27 +46,11 @@ interface Contact {
   approach: number;
 }
 
-/** Everyone's velocity before this step's contacts changed it. */
-type Speeds = ReadonlyMap<Wrestler, Vec2>;
-
 const SEPARATE_PASSES = 12;
 const PUSHING = 0.01; // m/s into someone; anything slower is rounding
 
 /** Out of control and fast: his contacts shove instead of push. */
 const loose = (w: Wrestler): boolean => w.mode === "roll" || w.knocked > 0;
-
-/**
- * Whether `w` holds off `other`, who is at unit direction (nx, ny) from him. Spikes only protect:
- * they do nothing for him when he walks into someone who is not ramming him.
- */
-function holdsOff(w: Wrestler, other: Wrestler, nx: number, ny: number, vel: Speeds): boolean {
-  if (w.spikes === 0) {
-    return guards(w, nx, ny);
-  }
-  const own = vel.get(w)!.x * nx + vel.get(w)!.y * ny;
-  const others = -(vel.get(other)!.x * nx + vel.get(other)!.y * ny);
-  return own <= PUSHING || (loose(other) && others > own);
-}
 
 export class SumoMatch {
   readonly wrestlers: Array<Wrestler>;
@@ -88,8 +68,6 @@ export class SumoMatch {
   /** Index of the ring about to drop. */
   cracking: number | null = null;
   drums: Array<Drum> = [];
-  pickups: Array<Pickup> = [];
-  ice: Array<IcePatch> = [];
 
   /** Drawing runs up to a step behind and blends the last two: 0 = the one before, 1 = now. */
   fraction = 1;
@@ -100,8 +78,6 @@ export class SumoMatch {
   /** Time not yet stepped. */
   private pending = 0;
   private dropped = 0;
-  private nextPickup = 0;
-  private nextId = 1;
 
   constructor(ids: Array<string>, random: () => number = Math.random) {
     this.random = random;
@@ -186,9 +162,6 @@ export class SumoMatch {
     this.radius = RINGS[0];
     this.cracking = null;
     this.dropped = 0;
-    this.nextPickup = SUMO.pickup.every;
-    this.pickups = [];
-    this.ice = [];
     this.layout = pickLayout(this.random, last);
     this.drums = drumsAt(this.layout, 0);
     const count = this.wrestlers.length;
@@ -230,13 +203,9 @@ export class SumoMatch {
     for (const w of this.wrestlers) {
       this.move(w, dt, fighting, limits.get(w)!);
     }
-    const speeds = new Map(this.wrestlers.map((w) => [w, { ...w.vel }]));
-    this.collide(speeds);
+    this.collide();
     this.hitDrums();
-    if (fighting) {
-      this.updatePickups(dt); // before making room: a new giant needs more of it
-    }
-    this.separate(limits, speeds);
+    this.separate(limits);
     if (fighting) {
       this.knockOut();
     } else if (this.phaseTime >= SUMO.roundEnd - 1e-9) {
@@ -265,8 +234,6 @@ export class SumoMatch {
     }
     const stands = (p: Vec2, reach = 0) => Math.hypot(p.x, p.y) + reach <= this.radius;
     this.drums = drumsAt(this.layout, this.time).filter((d) => stands(d.pos, d.radius));
-    this.pickups = this.pickups.filter((p) => stands(p.pos));
-    this.ice = this.ice.filter((p) => stands(p.pos));
   }
 
   /** Runs one wrestler's timers and mode changes, then moves him. */
@@ -276,8 +243,6 @@ export class SumoMatch {
       fall(w, dt);
       return;
     }
-    w.giant = Math.max(0, w.giant - dt);
-    w.spikes = Math.max(0, w.spikes - dt);
     w.touchedLeft = Math.max(0, w.touchedLeft - dt);
     if (w.touchedLeft === 0) {
       w.touchedBy = null;
@@ -299,9 +264,8 @@ export class SumoMatch {
       this.charge(w);
     }
 
-    const onIce = this.ice.some((p) => Math.hypot(p.pos.x - w.pos.x, p.pos.y - w.pos.y) < p.radius);
     // The winner cannot throw his round away by rolling off after it.
-    drive(w, dt, limit, onIce, fighting, !fighting);
+    drive(w, dt, limit, fighting, !fighting);
   }
 
   private charge(w: Wrestler): void {
@@ -337,23 +301,16 @@ export class SumoMatch {
    * Shoves touching wrestlers apart. Every contact is worked out before any is applied, so the
    * order of the wrestlers does not matter.
    */
-  private collide(speeds: Speeds): void {
+  private collide(): void {
     const plans = this.contacts()
       // The hardest contact last: it gets the credit when several touch him at once.
       .sort((p, q) => p.approach - q.approach)
       .map((c) => {
         const { a, b, nx, ny, approach } = c;
-        const aGuards = holdsOff(a, b, nx, ny, speeds);
-        const bGuards = holdsOff(b, a, -nx, -ny, speeds);
+        const aGuards = guards(a, nx, ny);
+        const bGuards = guards(b, -nx, -ny);
         const shoves = approach > SUMO.shove.minSpeed && (loose(a) || loose(b));
-        const spiked = (aGuards && a.spikes > 0) || (bGuards && b.spikes > 0);
-        const bounce = !shoves
-          ? 0
-          : spiked
-            ? SUMO.spikes.bounce
-            : aGuards || bGuards
-              ? SUMO.guard.bounce
-              : SUMO.shove.bounce;
+        const bounce = !shoves ? 0 : aGuards || bGuards ? SUMO.guard.bounce : SUMO.shove.bounce;
         const ma = massOf(a, aGuards);
         const mb = massOf(b, bGuards);
         const impulse = ((1 + bounce) * Math.max(0, approach)) / (1 / ma + 1 / mb);
@@ -361,19 +318,8 @@ export class SumoMatch {
         const aSpeed = a.vel.x * nx + a.vel.y * ny;
         const bSpeed = -(b.vel.x * nx + b.vel.y * ny);
         const byA = aGuards === bGuards ? aSpeed >= bSpeed : bGuards;
-        let da = impulse / ma;
-        let db = impulse / mb;
-        // A push can stop a wrestler with spikes but not move him back: the other one yields.
-        if (a.spikes > 0) {
-          const extra = Math.max(0, da - Math.max(0, aSpeed));
-          da -= extra;
-          db += extra;
-        }
-        if (b.spikes > 0) {
-          const extra = Math.max(0, db - Math.max(0, bSpeed));
-          db -= extra;
-          da += extra;
-        }
+        const da = impulse / ma;
+        const db = impulse / mb;
         return { ...c, aGuards, bGuards, shoves, byA, da, db };
       });
 
@@ -448,7 +394,7 @@ export class SumoMatch {
    * Moves overlapping bodies apart, the lighter one more, and all of them out of the drums. Only a
    * shove, or someone else moving into him, takes a wrestler past his limit.
    */
-  private separate(limits: Map<Wrestler, number>, speeds: Speeds): void {
+  private separate(limits: Map<Wrestler, number>): void {
     // Stays carried for the whole step, or a drum beside him would squeeze him into the pusher.
     const carried = new Set<Wrestler>();
     const push = (w: Wrestler, dx: number, dy: number): void => {
@@ -462,8 +408,8 @@ export class SumoMatch {
     for (let pass = 0; pass < SEPARATE_PASSES; pass++) {
       const contacts = this.contacts();
       for (const { a, b, nx, ny, depth } of contacts) {
-        const ma = massOf(a, holdsOff(a, b, nx, ny, speeds));
-        const mb = massOf(b, holdsOff(b, a, -nx, -ny, speeds));
+        const ma = massOf(a, guards(a, nx, ny));
+        const mb = massOf(b, guards(b, -nx, -ny));
         const da = (depth * mb) / (ma + mb);
         const db = depth - da;
         if (a.vel.x * nx + a.vel.y * ny > PUSHING) {
@@ -491,76 +437,6 @@ export class SumoMatch {
       if (!moved) {
         return;
       }
-    }
-  }
-
-  private updatePickups(dt: number): void {
-    for (const p of this.ice) {
-      p.left -= dt;
-    }
-    this.ice = this.ice.filter((p) => p.left > 0);
-
-    if (this.time >= this.nextPickup) {
-      this.nextPickup += SUMO.pickup.every;
-      // Not on a ring that is about to go.
-      const safe = this.cracking === null ? this.radius : RINGS[this.cracking + 1];
-      const pos =
-        this.pickups.length < SUMO.pickup.max
-          ? findSpot(this.random, safe, this.drums, this.wrestlers)
-          : null;
-      if (pos) {
-        const pickup = { id: this.nextId++, kind: rollKind(this.random), pos };
-        this.pickups.push(pickup);
-        this.events.push({ type: "spawn", pickup });
-      }
-    }
-
-    this.pickups = this.pickups.filter((p) => {
-      const w = takerOf(p, this.wrestlers);
-      if (w) {
-        this.take(w, p);
-      }
-      return !w;
-    });
-  }
-
-  private take(w: Wrestler, { kind, pos }: Pickup): void {
-    this.events.push({ type: "pickup", id: w.id, kind, pos });
-    if (kind === "giant") {
-      w.giant = SUMO.giant.time;
-    } else if (kind === "ice") {
-      this.ice.push({ pos, radius: SUMO.ice.radius, left: SUMO.ice.time });
-    } else if (kind === "spikes") {
-      w.spikes = SUMO.spikes.time;
-      w.knocked = 0;
-      if (w.mode === "charge" || w.mode === "roll") {
-        setMode(w, "walk");
-      }
-      // Spikes stop him dead: that heavy, a roll's speed would sweep everyone away.
-      w.vel = { x: 0, y: 0 };
-    } else {
-      this.blast(w);
-    }
-  }
-
-  /** Throws everyone near `by` away from him, harder the nearer they are. */
-  private blast(by: Wrestler): void {
-    const { radius, near, far } = SUMO.shockwave;
-    for (const w of this.standing()) {
-      const dx = w.pos.x - by.pos.x;
-      const dy = w.pos.y - by.pos.y;
-      const d = Math.hypot(dx, dy);
-      if (w === by || d === 0 || d > radius) {
-        continue;
-      }
-      const nx = dx / d;
-      const ny = dy / d;
-      const guarding = guards(w, -nx, -ny);
-      const speed = near + (far - near) * (d / radius);
-      const push = speed / massOf(w, guarding);
-      this.touch(w, by);
-      shove(w, nx * push, ny * push, guarding);
-      this.hit(by, w, { ...w.pos }, speed, guarding);
     }
   }
 

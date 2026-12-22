@@ -84,7 +84,7 @@ describe("head", () => {
     expect(Math.hypot(head.x - w.pos.x, head.z - w.pos.y)).toBeLessThan(0.33 * SUMO.radius);
   });
 
-  it("follows a squat down, a giant up and a fall", () => {
+  it("follows a squat down and a fall", () => {
     const { wrestlers, w, frames } = setup();
     const standing = wrestlers.head("a").y;
     setMode(w, "charge");
@@ -92,13 +92,12 @@ describe("head", () => {
     frames(30);
     expect(wrestlers.head("a").y).toBeLessThan(standing - 0.2);
     setMode(w, "walk");
-    w.giant = 5;
     frames(90);
-    expect(wrestlers.head("a").y).toBeCloseTo(standing * SUMO.giant.scale, 0);
+    expect(wrestlers.head("a").y).toBeCloseTo(standing, 0);
     setMode(w, "out");
     w.height = -10;
     frames(1);
-    expect(wrestlers.head("a").y).toBeLessThan(-10 + 1.2 * standing * SUMO.giant.scale);
+    expect(wrestlers.head("a").y).toBeLessThan(-10 + 1.2 * standing);
   });
 
   it("stays right over a rolling ball, with no lag", () => {
@@ -181,35 +180,11 @@ const hit = (pos: { x: number; y: number }): SumoEvent => {
   return { type: "hit", by: "a", to: "b", pos, force: 0.6, blocked: false };
 };
 
-const wave = (pos: { x: number; y: number }): SumoEvent => {
-  return { type: "pickup", id: "a", kind: "shockwave", pos };
-};
-
 describe("squash", () => {
   it("shows a hit even when it is placed right on the victim, on both of them", () => {
     const [by, to] = peaks((pos) => [hit(pos)]);
     expect(to).toBeGreaterThan(0.1);
     expect(by).toBeGreaterThan(0.1);
-  });
-
-  it("spares whoever set off a shockwave, but not from a hit after it", () => {
-    const [by, to] = peaks((pos) => [wave(pos), hit(pos)]);
-    expect(to).toBeGreaterThan(0.1);
-    expect(by).toBeLessThan(0.01);
-    expect(peaks((pos) => [wave(pos), hit(pos), hit(pos)])[0]).toBeGreaterThan(0.1);
-  });
-
-  it("forgets a shockwave that threw nobody by the next frame", () => {
-    const { scene, match, wrestlers } = setup();
-    const { pos } = match.wrestlers[1];
-    wrestlers.update([wave(pos)], 1 / 60);
-    wrestlers.update([hit(pos)], 1 / 60);
-    let peak = 0;
-    for (let i = 0; i < 20; i++) {
-      wrestlers.update([], 1 / 60);
-      peak = Math.max(peak, squash(scene, 0));
-    }
-    expect(peak).toBeGreaterThan(0.1);
   });
 });
 
@@ -263,14 +238,13 @@ it("hides a wrestler once he is gone and brings him back clean for the next roun
   const start = wrestlers.head("a").clone();
   const pos = { ...w.pos };
   setMode(w, "roll");
-  w.giant = 5;
   frames(20, 10);
   setMode(w, "out");
   w.height = SUMO.fall.gone;
   frames(5);
   expect(bodies(scene).map((b) => b.visible)).toEqual([false, true]);
 
-  Object.assign(w, { pos, vel: { x: 0, y: 0 }, height: 0, giant: 0 });
+  Object.assign(w, { pos, vel: { x: 0, y: 0 }, height: 0 });
   setMode(w, "walk");
   wrestlers.update([{ type: "round", round: 2, layout: match.layout }], 0);
   expect(bodies(scene).map((b) => b.visible)).toEqual([true, true]);

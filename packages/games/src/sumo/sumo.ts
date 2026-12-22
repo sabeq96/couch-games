@@ -21,9 +21,6 @@ export interface Wrestler {
   dash: boolean;
   /** Seconds of poor grip left after a shove. */
   knocked: number;
-  /** Seconds left. */
-  giant: number;
-  spikes: number;
   /** 0 on the platform, negative once falling. */
   height: number;
   fallSpeed: number;
@@ -67,8 +64,8 @@ export const SUMO = {
   dizzyMass: 0.6,
   /** Hits from within `angle` of a charging wrestler's heading are blocked. */
   guard: { angle: (70 * Math.PI) / 180, mass: 8, bounce: 0.5 },
-  /** How fast (m/s²) feet can change the velocity: normally, after a shove, on ice. */
-  grip: { walk: 30, knocked: 8.5, ice: 4 },
+  /** How fast (m/s²) feet can change the velocity: normally, after a shove. */
+  grip: { walk: 30, knocked: 8.5 },
   /** Contacts slower than `minSpeed` only push. `bounce` = share of the speed that comes back. */
   shove: { minSpeed: 1, bounce: 0.2 },
   /** Walking stops this far inside the edge. */
@@ -78,13 +75,6 @@ export const SUMO = {
   drum: { radius: 1.05, bounce: 1, turn: 0.35 },
   /** Ring drop times, warning before each, then how long the core takes to crumble away. */
   platform: { drops: [15, 27, 39], warning: 3, crumble: 15 },
-  /** `margin` keeps a new pickup off the edge, `clear` away from wrestlers. */
-  pickup: { every: 8, max: 2, radius: 0.6, margin: 1, clear: 2.5 },
-  giant: { time: 5, scale: 1.3, mass: 2.5, turn: 0.4 },
-  spikes: { time: 4, mass: 1000, bounce: 0.6 },
-  ice: { time: 6, radius: 2.7 },
-  /** Push speed next to the blast and at its edge. */
-  shockwave: { radius: 5.6, near: 11, far: 5 },
 };
 
 export function newWrestler(id: string): Wrestler {
@@ -99,8 +89,6 @@ export function newWrestler(id: string): Wrestler {
     stick: { x: 0, y: 0 },
     dash: false,
     knocked: 0,
-    giant: 0,
-    spikes: 0,
     height: 0,
     fallSpeed: 0,
     touchedBy: null,
@@ -109,8 +97,8 @@ export function newWrestler(id: string): Wrestler {
   };
 }
 
-export function radiusOf(w: Wrestler): number {
-  return SUMO.radius * (w.giant > 0 ? SUMO.giant.scale : 1);
+export function radiusOf(_w: Wrestler): number {
+  return SUMO.radius;
 }
 
 /** Keeps how `w` is now as the moment before the next step. */
@@ -130,9 +118,9 @@ export function setMode(w: Wrestler, mode: Mode): void {
   }
 }
 
-/** Free to start a charge: a shove, spikes or another move prevents it. */
+/** Free to start a charge: a shove or another move prevents it. */
 export function canCharge(w: Wrestler): boolean {
-  return w.mode === "walk" && w.knocked === 0 && w.spikes === 0;
+  return w.mode === "walk" && w.knocked === 0;
 }
 
 export function launch(w: Wrestler): void {
@@ -145,19 +133,12 @@ export function launch(w: Wrestler): void {
 /** Whether `w` holds off a hit coming from unit direction (nx, ny), seen from him. */
 export function guards(w: Wrestler, nx: number, ny: number): boolean {
   const facing = Math.cos(w.heading) * nx + Math.sin(w.heading) * ny;
-  return w.spikes > 0 || (w.mode === "charge" && facing >= Math.cos(SUMO.guard.angle));
+  return w.mode === "charge" && facing >= Math.cos(SUMO.guard.angle);
 }
 
 /** How hard `w` is to push; `guarding` as told by `guards`. */
 export function massOf(w: Wrestler, guarding: boolean): number {
-  if (guarding && w.spikes > 0) {
-    return SUMO.spikes.mass;
-  }
-  return (
-    (w.giant > 0 ? SUMO.giant.mass : 1) *
-    (w.mode === "dizzy" ? SUMO.dizzyMass : 1) *
-    (guarding ? SUMO.guard.mass : 1)
-  );
+  return (w.mode === "dizzy" ? SUMO.dizzyMass : 1) * (guarding ? SUMO.guard.mass : 1);
 }
 
 /** Applies a shove: caps the speed, breaks an unguarded charge, and takes his grip while he slides. */
@@ -168,7 +149,7 @@ export function shove(w: Wrestler, dvx: number, dvy: number, guarding: boolean):
   if (w.mode === "charge" && !guarding) {
     setMode(w, "walk");
   }
-  if (w.mode !== "roll" && w.spikes === 0) {
+  if (w.mode !== "roll") {
     w.knocked = Math.hypot(w.vel.x, w.vel.y) / SUMO.grip.knocked;
   }
 }
@@ -189,7 +170,6 @@ export function drive(
   w: Wrestler,
   dt: number,
   limit: number,
-  onIce: boolean,
   steered: boolean,
   held: boolean,
 ): void {
@@ -205,7 +185,7 @@ export function drive(
       setMode(w, "recover");
     }
   } else {
-    walk(w, dt, onIce, steered);
+    walk(w, dt, steered);
   }
 
   w.pos.x += w.vel.x * dt;
@@ -216,25 +196,24 @@ export function drive(
 }
 
 /** Turns toward the stick, and pulls the velocity toward what the feet want, as far as they grip. */
-function walk(w: Wrestler, dt: number, onIce: boolean, steered: boolean): void {
+function walk(w: Wrestler, dt: number, steered: boolean): void {
   const move = w.mode === "walk" ? SUMO.walk : w.mode === "charge" ? SUMO.charge : null;
   let want = 0;
   if (move && steered && (w.stick.x !== 0 || w.stick.y !== 0)) {
     want = move === SUMO.walk ? SUMO.walk.speed : SUMO.charge.creep;
-    const turn = move.turn * (w.giant > 0 ? SUMO.giant.turn : 1) * dt;
+    const turn = move.turn * dt;
     const off = angleDelta(w.heading, Math.atan2(w.stick.y, w.stick.x));
     w.heading += Math.max(-turn, Math.min(turn, off));
   }
   const knocked = w.knocked > 0;
-  const grip = onIce ? SUMO.grip.ice : knocked ? SUMO.grip.knocked : SUMO.grip.walk;
+  const grip = knocked ? SUMO.grip.knocked : SUMO.grip.walk;
   const dx = w.stick.x * want - w.vel.x;
   const dy = w.stick.y * want - w.vel.y;
   const off = Math.hypot(dx, dy);
   const share = off <= grip * dt ? 1 : (grip * dt) / off;
   w.vel.x += dx * share;
   w.vel.y += dy * share;
-  // Ice stretches the slide, so it stretches the time without grip as well.
-  w.knocked = Math.max(0, w.knocked - (dt * grip) / (knocked ? SUMO.grip.knocked : grip));
+  w.knocked = Math.max(0, w.knocked - dt);
 }
 
 /** Puts a wrestler further out than `limit` back on it and takes away his outward speed. */

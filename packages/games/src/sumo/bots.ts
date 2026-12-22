@@ -50,8 +50,7 @@ const BOT = {
   person: 6,
   /** s more of prowling at the start of a round, so that everyone can find himself. */
   peace: 2,
-  /** m from which it goes for a pickup, and notices a threat. */
-  pickupSight: 6,
+  /** m from which it notices a threat. */
   threatSight: 7,
   /** rad off its own direction within which a roll or charge counts as a threat. */
   threatAngle: 0.45,
@@ -59,14 +58,8 @@ const BOT = {
   digIn: [0.5, 0.9] as Range,
   /** s it sidesteps for. */
   dodge: 0.5,
-  /** m it keeps between itself and someone with spikes, whatever he does. */
-  berth: 4,
   /** m from touching a drum in its way at which it starts to walk round it. */
   bypass: 1.8,
-  /** m it plans ahead when it keeps away from spikes. */
-  steps: 3,
-  /** rad it then turns off straight away from them, at the rim. */
-  bend: 1.2,
   /** s: it does not attack where there is room for less. */
   minHold: 0.1,
   /** Share of the way after a bounce it counts on: it never comes off a drum quite as planned. */
@@ -144,7 +137,6 @@ interface Sight {
   vel: Vec2;
   heading: number;
   mode: Mode;
-  spikes: number;
 }
 
 /** A way to roll, and how far that may go before the edge, m. */
@@ -324,7 +316,7 @@ export function createBots(
     const most = Math.max(1, Math.min(2, inPlay - 1));
     const hunters = (id: string) => bots.filter((o) => o !== b && o.target === id).length;
     const others = b.seen.filter((s) => s.mode !== "out");
-    const free = others.filter((s) => hunters(s.id) < (spared(s) ? 1 : most) && s.spikes === 0);
+    const free = others.filter((s) => hunters(s.id) < (spared(s) ? 1 : most));
     let best: string | null = null;
     let least = Infinity;
     for (const s of free.length > 0 ? free : others) {
@@ -354,14 +346,6 @@ export function createBots(
     return aimAlong(b, bank ?? angleTo(b.me.pos, to));
   };
 
-  /** Walks away from `s`, bending toward the side that leads back from the rim. */
-  const evade = (b: Bot, s: Sight): void => {
-    const away = angleTo(s.pos, b.me.pos);
-    const inward = angleDelta(away, angleTo(b.me.pos, CENTRE));
-    const edge = Math.hypot(b.me.pos.x, b.me.pos.y) / floor();
-    b.goal = ahead(b.me.pos, away + Math.sign(inward || 1) * BOT.bend * edge, BOT.steps);
-  };
-
   /** One look: decides what to do until the next. */
   const decide = (b: Bot): void => {
     const { me } = b;
@@ -385,19 +369,11 @@ export function createBots(
     }
 
     // Down, sliding or dizzy: nothing to decide until he can act on it.
-    if (me.spikes === 0 && !canCharge(me)) {
+    if (!canCharge(me)) {
       return;
     }
 
     const threat = findThreat(b);
-    const spiked = b.seen.find(
-      (s) => s.spikes > 0 && s.mode !== "out" && gap(me.pos, s.pos) < BOT.berth,
-    );
-    const rolling = threat?.mode === "roll" && threat.spikes === 0;
-    if (!rolling && (spiked || (threat && threat.spikes > 0))) {
-      evade(b, spiked ?? threat!);
-      return;
-    }
     if (!threat) {
       b.judged = null;
     } else if (threat.id !== b.judged) {
@@ -424,30 +400,11 @@ export function createBots(
     if (b.dodging > 0) {
       return;
     }
-    if (spiked) {
-      evade(b, spiked);
+    if (b.rest > 0) {
       return;
     }
-
-    const treat = match.pickups
-      .filter((p) => Math.hypot(p.pos.x, p.pos.y) < safe())
-      .map((p) => ({ pos: p.pos, distance: gap(me.pos, p.pos) }))
-      .filter((p) => p.distance < BOT.pickupSight)
-      .sort((p, q) => p.distance - q.distance)[0];
-    if (treat) {
-      b.goal = treat.pos;
-      return;
-    }
-
-    if (b.rest > 0 && me.spikes === 0) {
-      return;
-    }
-    if (!target || target.spikes > 0) {
+    if (!target) {
       b.target = chooseTarget(b);
-      const last = b.seen.find((s) => s.id === b.target && s.spikes > 0);
-      if (last) {
-        evade(b, last);
-      }
       return;
     }
     b.goal = target.pos;
@@ -529,8 +486,8 @@ export function createBots(
 }
 
 function see(w: Wrestler): Sight {
-  const { id, heading, mode, spikes } = w;
-  return { id, pos: { ...w.pos }, vel: { ...w.vel }, heading, mode, spikes };
+  const { id, heading, mode } = w;
+  return { id, pos: { ...w.pos }, vel: { ...w.vel }, heading, mode };
 }
 
 /** The longest hold whose roll stays within `room`. */
@@ -540,7 +497,7 @@ function safeHold(room: number): number {
   return ((speed - min) / (max - min)) * SUMO.charge.full;
 }
 
-/** Someone about to run into it, or walking at it with spikes. */
+/** Someone about to run into it. */
 function findThreat(b: Bot): Sight | null {
   let threat: Sight | null = null;
   let nearest = BOT.threatSight;
@@ -548,8 +505,7 @@ function findThreat(b: Bot): Sight | null {
     const dx = b.me.pos.x - s.pos.x;
     const dy = b.me.pos.y - s.pos.y;
     const distance = Math.hypot(dx, dy);
-    const moves =
-      distance < STYLES[b.temper].wary || s.mode === "charge" || s.mode === "roll" || s.spikes > 0;
+    const moves = distance < STYLES[b.temper].wary || s.mode === "charge" || s.mode === "roll";
     const aimed = Math.abs(angleDelta(s.heading, Math.atan2(dy, dx))) < BOT.threatAngle;
     if (moves && aimed && distance < nearest) {
       threat = s;
@@ -564,12 +520,6 @@ function expected(from: Vec2, s: Sight): Vec2 {
   const time = BOT.lead * (gap(from, s.pos) / SUMO.launch.max + BOT.reaction[0]);
   return { x: s.pos.x + s.vel.x * time, y: s.pos.y + s.vel.y * time };
 }
-
-/** The point `distance` m from `from` toward `heading`. */
-const ahead = (from: Vec2, heading: number, distance: number): Vec2 => ({
-  x: from.x + Math.cos(heading) * distance,
-  y: from.y + Math.sin(heading) * distance,
-});
 
 /** `p`, or the nearest point to it at most `limit` m from the centre. */
 function within(p: Vec2, limit: number): Vec2 {

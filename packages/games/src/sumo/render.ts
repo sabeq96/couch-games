@@ -9,7 +9,7 @@ import { createStage } from "./stage.ts";
 import { createWrestlers } from "./wrestlers.ts";
 
 /** m the picture jumps, at most `most`; it dies down at `calm` per second. */
-const SHAKE = { hit: 0.2, drop: 0.16, blast: 0.14, last: 0.26, most: 0.26, calm: 6 };
+const SHAKE = { hit: 0.2, drop: 0.16, last: 0.26, most: 0.26, calm: 6 };
 
 export interface SumoRenderer {
   /** `dt` = match time of this frame, `real` = real time; the camera and its shake use that. */
@@ -26,8 +26,6 @@ const jolt = (e: SumoEvent): number => {
       return e.last ? SHAKE.last : 0;
     case "drop":
       return SHAKE.drop;
-    case "pickup":
-      return e.kind === "shockwave" ? SHAKE.blast : 0;
     default:
       return 0;
   }

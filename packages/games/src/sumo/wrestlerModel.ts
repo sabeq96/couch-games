@@ -1,13 +1,5 @@
 import type { BufferGeometry } from "three";
-import {
-  Color,
-  ConeGeometry,
-  Float32BufferAttribute,
-  Matrix4,
-  Quaternion,
-  Uint16BufferAttribute,
-  Vector3,
-} from "three";
+import { Color, Float32BufferAttribute, Matrix4, Uint16BufferAttribute, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { MODELS } from "./models.ts";
 import { SUMO } from "./sumo.ts";
@@ -223,28 +215,4 @@ export function boneInverses(): Array<Matrix4> {
     }
     return m;
   });
-}
-
-/** Metal studs all over his trunk, where he stands: worn while the spikes last. */
-export function buildStuds(): BufferGeometry {
-  const up = new Vector3(0, 1, 0);
-  const q = new Quaternion();
-  const rows: Array<[y: number, side: number, front: number, back: number, count: number]> = [
-    [1.06, 0.7, 0.75, 0.47, 9],
-    [1.25, 0.66, 0.62, 0.43, 8],
-    [1.43, 0.52, 0.38, 0.36, 6],
-  ];
-  return merge(
-    rows.flatMap(([y, side, front, back, count], row) =>
-      Array.from({ length: count }, (_, i) => {
-        const a = ((i + (row % 2) / 2) / count) * 2 * Math.PI;
-        const c = Math.cos(a);
-        const out = new Vector3(c, 0.15 + row * 0.35, Math.sin(a)).normalize();
-        return new ConeGeometry(0.1, 0.32, 6)
-          .translate(0, 0.11, 0)
-          .applyQuaternion(q.setFromUnitVectors(up, out))
-          .translate(c * (c > 0 ? front : back), y, Math.sin(a) * side);
-      }),
-    ),
-  );
 }

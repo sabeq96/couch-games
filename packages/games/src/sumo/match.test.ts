@@ -3,7 +3,6 @@ import { LAYOUTS, RINGS, drumsAt } from "./arena.ts";
 import type { LayoutId } from "./arena.ts";
 import { SumoMatch } from "./match.ts";
 import type { SumoEvent } from "./match.ts";
-import type { PickupKind } from "./pickups.ts";
 import { SUMO, radiusOf } from "./sumo.ts";
 import type { Wrestler } from "./sumo.ts";
 
@@ -167,7 +166,6 @@ function walkAlong(m: SumoMatch, angle: number, time: number): Walked {
   for (let t = 0; t < time; t += STEP) {
     const before = fromCentre(a);
     m.update(STEP);
-    m.pickups = [];
     if (m.phase !== "fight" || a.mode === "out") {
       break;
     }
@@ -690,7 +688,7 @@ describe("platform", () => {
     });
   });
 
-  it("takes drums, pickups, ice and idle wrestlers down with a ring", () => {
+  it("takes drums and idle wrestlers down with a ring", () => {
     const m = fight(["a", "b", "c"], "scatter");
     place(m, "a", -1, 0);
     place(m, "b", 1, 0);
@@ -699,20 +697,10 @@ describe("platform", () => {
     expect(outer).toBeGreaterThan(0);
     const all = m.drums.length;
     m.update(SUMO.platform.drops[0] - 0.1);
-    m.pickups = [
-      { id: 90, kind: "ice", pos: { x: 0, y: -10 } },
-      { id: 91, kind: "ice", pos: { x: 0, y: -8 } },
-    ];
-    m.ice = [
-      { pos: { x: 0, y: -10 }, radius: 1, left: 9 },
-      { pos: { x: 0, y: -8 }, radius: 1, left: 9 },
-    ];
     expect(c.mode).toBe("walk");
     m.update(0.2);
     expect(m.radius).toBe(RINGS[1]);
     expect(m.drums).toHaveLength(all - outer);
-    expect(m.pickups.map((p) => p.id)).toEqual([91]);
-    expect(m.ice).toHaveLength(1);
     expect(c.mode).toBe("out");
   });
 
@@ -745,20 +733,15 @@ describe("rounds", () => {
     const m = fight(["a", "b", "c"]);
     const seat = { ...new SumoMatch(["a", "b", "c"]).wrestlers[1].pos };
     const first = m.layout;
-    Object.assign(get(m, "a"), { giant: 3, spikes: 2, touchedBy: "b", touchedLeft: 2 });
-    m.ice.push({ pos: { x: 0, y: 0 }, radius: 1, left: 60 });
-    m.pickups.push({ id: 90, kind: "ice", pos: { x: 0, y: 0 } });
+    Object.assign(get(m, "a"), { touchedBy: "b", touchedLeft: 2 });
     knockOutAllBut(m, "a");
     m.takeEvents();
     m.update(SUMO.roundEnd);
     expect(m).toMatchObject({ phase: "countdown", round: 2, time: 0, radius: RINGS[0] });
     expect(m.layout).not.toBe(first);
     expect(m.takeEvents()).toEqual([{ type: "round", round: 2, layout: m.layout }]);
-    expect(m.ice).toEqual([]);
-    expect(m.pickups).toEqual([]);
     expect(m.wrestlers.every((w) => w.mode === "walk" && w.height === 0)).toBe(true);
     const a = get(m, "a");
-    expect(a).toMatchObject({ giant: 0, spikes: 0, knocked: 0, touchedBy: null });
     expect(a.pos).toEqual(seat);
   });
 
@@ -800,233 +783,6 @@ describe("rounds", () => {
       { playerId: "b", score: 1 },
       { playerId: "a", score: 0 },
     ]);
-  });
-});
-
-/** `a` at the centre takes a pickup of this kind. */
-const take = (m: SumoMatch, kind: PickupKind) => {
-  const a = place(m, "a", 0, 0);
-  m.pickups = [{ id: 90, kind, pos: { x: 0.2, y: 0 } }];
-  m.update(STEP);
-  return a;
-};
-
-/** How far "b" at the centre ends up after "a" has walked at him from the left for 1.5 s. */
-function walkInto(spiked: "a" | "b" | null, push: number, ids = ["a", "b"]) {
-  const m = fight(ids);
-  const a = place(m, "a", -TOUCHING, 0);
-  const b = place(m, "b", 0, 0, Math.PI);
-  if (spiked) {
-    get(m, spiked).spikes = SUMO.spikes.time;
-  }
-  stick(m, "a", 1, 0);
-  stick(m, "b", push, 0);
-  m.update(1.5);
-  return { a, b };
-}
-
-/** Speed of a sliding wrestler just after someone with `spikes` s left walked into him. */
-function slideAfter(spikes: number): number {
-  const m = fight();
-  const a = place(m, "a", -TOUCHING + 0.01, 0);
-  Object.assign(a, { spikes, vel: { x: SUMO.walk.speed, y: 0 } });
-  stick(m, "a", 1, 0);
-  const b = place(m, "b", 0, 0);
-  b.knocked = 1;
-  m.update(STEP);
-  return speed(b);
-}
-
-describe("pickups", () => {
-  it("appear on time, never more than allowed, on safe floor clear of drums", () => {
-    const m = new SumoMatch(["a", "b"], seeded(5));
-    m.layout = "cross";
-    m.update(SUMO.countdown);
-    let count = 0;
-    const events = run(m, SUMO.platform.drops[1], () => {
-      place(m, "a", 8.5, 0);
-      place(m, "b", -8.5, 0);
-      count = Math.max(count, m.pickups.length);
-      return false;
-    });
-    const spawns = ofType(events, "spawn");
-    expect(spawns.length).toBeGreaterThan(0);
-    expect(count).toBeLessThanOrEqual(SUMO.pickup.max);
-    for (const { pickup } of spawns) {
-      expect(Math.hypot(pickup.pos.x, pickup.pos.y)).toBeLessThan(m.radius);
-      for (const d of drumsAt("cross", 0)) {
-        const distance = Math.hypot(pickup.pos.x - d.pos.x, pickup.pos.y - d.pos.y);
-        expect(distance).toBeGreaterThan(d.radius + SUMO.pickup.radius);
-      }
-    }
-  });
-
-  it("never appear on a ring that is about to drop", () => {
-    // The outermost spot the random numbers can give, while the outer ring cracks.
-    const m = new SumoMatch(["a", "b"], () => 0.999);
-    m.layout = "gate";
-    m.update(SUMO.countdown);
-    place(m, "a", 0, -3);
-    place(m, "b", 0, 3);
-    m.time = SUMO.platform.drops[0] - 1;
-    m.update(2 * STEP);
-    expect(m.cracking).toBe(0);
-    const [spawn] = ofType(m.takeEvents(), "spawn");
-    expect(Math.hypot(spawn.pickup.pos.x, spawn.pickup.pos.y)).toBeLessThan(RINGS[1]);
-  });
-
-  it("go to the nearest of two who touch them", () => {
-    for (const ids of [
-      ["a", "b"],
-      ["b", "a"],
-    ]) {
-      const m = fight(ids);
-      place(m, "a", -1, 0);
-      place(m, "b", 1.2, 0);
-      m.pickups = [{ id: 90, kind: "giant", pos: { x: 0, y: 0 } }];
-      m.update(STEP);
-      expect(ofType(m.takeEvents(), "pickup")).toMatchObject([{ id: "a", kind: "giant" }]);
-    }
-  });
-
-  it("are used on touch and reported", () => {
-    const m = fight();
-    take(m, "giant");
-    expect(m.pickups).toEqual([]);
-    expect(ofType(m.takeEvents(), "pickup")).toMatchObject([{ id: "a", kind: "giant" }]);
-  });
-
-  it("giant: bigger, slower to turn and harder to shove, for a while", () => {
-    const m = fight();
-    const a = take(m, "giant");
-    expect(radiusOf(a)).toBeCloseTo(SUMO.radius * SUMO.giant.scale);
-    a.heading = 0;
-    stick(m, "a", 0, 1);
-    m.update(0.05);
-    expect(a.heading).toBeLessThan(SUMO.walk.turn * 0.05 - 0.01);
-    m.update(SUMO.giant.time);
-    expect(radiusOf(a)).toBe(SUMO.radius);
-
-    const giant = pushed(fight(), (b) => (b.giant = SUMO.giant.time));
-    expect(giant).toBeLessThan(0.7 * pushed(fight()));
-  });
-
-  it("giant: makes room for himself at once, also beside a drum", () => {
-    const m = fight(["a", "b"], "cross");
-    const b = place(m, "b", TOUCHING / 2 + SUMO.drum.radius, 0); // against the middle drum
-    const a = place(m, "a", b.pos.x + TOUCHING, 0);
-    m.pickups = [{ id: 90, kind: "giant", pos: { ...a.pos } }];
-    m.update(STEP);
-    expect(a.giant).toBeGreaterThan(0);
-    expect(overlap(m, a)).toBeLessThan(0.02);
-    expect(overlap(m, b)).toBeLessThan(0.02);
-  });
-
-  it("shockwave: blasts everyone near away, less when further, and nobody beyond", () => {
-    const m = fight(["a", "b", "c", "d"]);
-    const b = place(m, "b", 2.2, 0);
-    const c = place(m, "c", -(SUMO.shockwave.radius - 0.5), 0);
-    const d = place(m, "d", 0, SUMO.shockwave.radius + 0.5);
-    const a = take(m, "shockwave");
-    expect(b.vel.x).toBeGreaterThan(SUMO.walk.speed);
-    expect(c.vel.x).toBeLessThan(0);
-    expect(-c.vel.x).toBeLessThan(b.vel.x);
-    expect(speed(a) + speed(d)).toBe(0);
-    expect(b.touchedBy).toBe("a");
-    expect(ofType(m.takeEvents(), "hit").map((e) => [e.by, e.to])).toEqual([
-      ["a", "b"],
-      ["a", "c"],
-    ]);
-  });
-
-  it("spikes: cannot be shoved, throw the attacker back, and prevent dash until gone", () => {
-    const m = fight();
-    const b = place(m, "b", 0, 0);
-    b.spikes = SUMO.spikes.time;
-    const a = roll(m, "a", -TOUCHING - 0.2, 0, 0);
-    dash(m, "b", true);
-    const hits = ofType(run(m, 0.2), "hit");
-    expect(hits).toMatchObject([{ by: "a", to: "b", blocked: true }]);
-    expect(a.vel.x).toBeLessThan(0);
-    expect(Math.abs(b.pos.x)).toBeLessThan(0.05);
-    expect(b.mode).toBe("walk");
-    m.update(SUMO.spikes.time);
-    expect(b.mode).toBe("charge");
-  });
-
-  it("spikes: walking into someone pushes no harder than without them", () => {
-    const idle = walkInto(null, 0).b.pos.x;
-    expect(idle).toBeGreaterThan(0.2);
-    expect(walkInto("a", 0).b.pos.x).toBeLessThanOrEqual(idle + 0.01);
-    expect(walkInto("a", 0).b.pos.x).toBeGreaterThan(0.8 * idle);
-    // Whoever pushes back holds him, whichever comes first in the list.
-    expect(Math.abs(walkInto("a", -1).b.pos.x)).toBeLessThan(0.05);
-    expect(Math.abs(walkInto("a", -1, ["b", "a"]).b.pos.x)).toBeLessThan(0.05);
-  });
-
-  it("spikes: walking into someone who slides does not throw him", () => {
-    expect(slideAfter(SUMO.spikes.time)).toBeCloseTo(slideAfter(0));
-  });
-
-  it("spikes: hold against walkers, and against a ram while walking", () => {
-    for (const giant of [0, 5]) {
-      const m = fight();
-      const a = place(m, "a", 0, 0);
-      a.spikes = SUMO.spikes.time;
-      place(m, "b", 2.5, 0).giant = giant;
-      stick(m, "b", -1, 0);
-      m.update(1.5);
-      expect(Math.abs(a.pos.x)).toBeLessThan(0.05);
-    }
-
-    const m = fight();
-    const a = place(m, "a", 0, 0);
-    a.spikes = SUMO.spikes.time;
-    stick(m, "a", 1, 0);
-    m.update(0.2);
-    const b = roll(m, "b", a.pos.x + TOUCHING + 0.1, 0, Math.PI);
-    const hits = ofType(run(m, 0.1), "hit");
-    expect(hits).toMatchObject([{ by: "b", to: "a", blocked: true }]);
-    expect(b.vel.x).toBeGreaterThan(SUMO.walk.speed);
-    expect(a.vel.x).toBeGreaterThan(0.9 * SUMO.walk.speed);
-  });
-
-  it("spikes: end a charge or a roll", () => {
-    for (const held of [true, false]) {
-      const m = fight();
-      place(m, "a", 0, 0);
-      dash(m, "a", true);
-      dash(m, "a", held);
-      const a = get(m, "a");
-      m.pickups = [{ id: 90, kind: "spikes", pos: { x: 0.2, y: 0 } }];
-      m.update(STEP);
-      expect(a.mode).toBe("walk");
-      expect(speed(a)).toBeLessThanOrEqual(SUMO.walk.speed);
-      expect(a.spikes).toBeCloseTo(SUMO.spikes.time);
-    }
-  });
-
-  it("ice: leaves a slippery patch that melts", () => {
-    const slide = (ice: boolean) => {
-      const m = fight();
-      const a = ice ? take(m, "ice") : place(m, "a", 0, 0);
-      expect(m.ice).toHaveLength(ice ? 1 : 0);
-      a.vel = { x: SUMO.walk.speed, y: 0 };
-      run(m, 1);
-      return a.pos.x;
-    };
-    expect(slide(true)).toBeGreaterThan(3 * slide(false));
-
-    const m = fight();
-    take(m, "ice");
-    m.update(SUMO.ice.time + 0.1);
-    expect(m.ice).toEqual([]);
-  });
-
-  it("ice: a shove across it goes further", () => {
-    const m = fight();
-    m.ice = [{ pos: { x: 1, y: 0 }, radius: SUMO.ice.radius, left: SUMO.ice.time }];
-    expect(pushed(m)).toBeGreaterThan(pushed(fight()) + 0.5);
   });
 });
 

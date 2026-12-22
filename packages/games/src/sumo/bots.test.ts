@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
 import { PLAYER_COLORS } from "../colors.ts";
-import { RINGS } from "./arena.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import type { Temper } from "./bots.ts";
 import { SumoMatch } from "./match.ts";
@@ -187,7 +186,7 @@ describe("bots", () => {
     const { match, drive } = field(2);
     match.update(4);
     match.input = () => {};
-    const state = () => JSON.stringify([match.wrestlers, match.pickups, match.drums]);
+    const state = () => JSON.stringify([match.wrestlers, match.drums]);
     const before = state();
     for (let i = 0; i < 120; i++) {
       drive(FRAME);
@@ -195,35 +194,6 @@ describe("bots", () => {
     expect(state()).toBe(before);
     expect(match.takeEvents().length).toBeGreaterThan(0); // the renderer's events are still there
   });
-
-  it("leave a cracking ring", () => {
-    let warned = 0;
-    let left = 0;
-    for (let seed = 1; seed <= 300; seed++) {
-      const { match, play } = field(seed);
-      let onRing: Array<string> = [];
-      play((events) => {
-        for (const e of events) {
-          if (e.type === "crack") {
-            const edge = RINGS[e.ring + 1];
-            onRing = match.wrestlers
-              .filter((w) => w.mode !== "out" && fromCentre(w) >= edge)
-              .map((w) => w.id);
-          } else if (e.type === "drop") {
-            // Whoever was knocked out before the drop had no chance to leave.
-            const fell = new Set(events.flatMap((o) => (o.type === "out" ? [o.id] : [])));
-            const still = onRing.filter(
-              (id) => fell.has(id) || match.wrestlers.find((w) => w.id === id)!.mode !== "out",
-            );
-            warned += still.length;
-            left += still.filter((id) => !fell.has(id)).length;
-          }
-        }
-      });
-    }
-    expect(warned).toBeGreaterThan(150);
-    expect(left / warned).toBeGreaterThanOrEqual(0.93);
-  }, 60_000);
 
   it("play the same match from the same seed", () => {
     expect(log(5)).toBe(log(5));
@@ -386,78 +356,6 @@ describe("bots", () => {
       // Two looks: one to pick a target, one to go for it.
       expect(waited).toBeLessThan(1);
     }
-  });
-
-  it("keep away from someone with spikes instead of waiting for him", () => {
-    let frames = 0;
-    let fleeing = 0;
-    for (const seed of SEEDS) {
-      const { match, me, bot, frame } = duel(seed, "bully");
-      pin(me, -3);
-      pin(bot, 2);
-      for (let t = 0; t < 4; t += FRAME) {
-        me.spikes = 1;
-        const dx = bot.pos.x - me.pos.x;
-        const dy = bot.pos.y - me.pos.y;
-        const d = Math.hypot(dx, dy);
-        match.input(me.id, { stick: { x: dx / d, y: dy / d } });
-        frame();
-        // It needs up to 0.9 s to notice.
-        if (t > 1) {
-          frames++;
-          fleeing += (bot.stick.x * dx + bot.stick.y * dy) / d > 0.2 ? 1 : 0;
-        }
-      }
-    }
-    expect(fleeing / frames).toBeGreaterThan(0.9);
-  });
-
-  it("move away from someone with spikes close by, even while resting", () => {
-    let frames = 0;
-    let away = 0;
-    for (const seed of SEEDS) {
-      const { me, bot, frame } = duel(seed, "turtle");
-      pin(bot, 2.5);
-      // He stands beside the bot looking elsewhere, so nothing warns of a charge or a walk at it.
-      for (let t = 0; t < 1.6; t += FRAME) {
-        pin(me, 0, { mode: "walk", heading: Math.PI, spikes: 1 });
-        frame();
-        if (t > 1) {
-          frames++;
-          const gap = Math.hypot(bot.pos.x - me.pos.x, bot.pos.y - me.pos.y);
-          away += gap > 3 ? 1 : 0;
-        }
-      }
-    }
-    expect(away / frames).toBeGreaterThan(0.9);
-  });
-
-  it("see to a roll at them before moving away from spikes", () => {
-    const dugIn = SEEDS.filter((seed) => {
-      const { match, drive } = field(seed, 1, ["spiky", "roller"], ["turtle"]);
-      match.layout = "gate";
-      while (match.phase === "countdown") {
-        drive(FRAME);
-        match.update(FRAME);
-      }
-      const [spiky, roller, bot] = match.wrestlers;
-      let facing = Infinity;
-      for (let t = 0; t < 2 && facing > 0.3; t += FRAME) {
-        if (bot.mode !== "charge") {
-          pin(bot, 3);
-        }
-        // Beside the bot, looking elsewhere.
-        pin(spiky, 3, { pos: { x: 3, y: 3.2 }, heading: Math.PI / 2, spikes: 1 });
-        pin(roller, bot.pos.x - 6.5, { mode: "roll", vel: { x: 8, y: 0 } });
-        drive(FRAME);
-        match.update(FRAME);
-        if (bot.mode === "charge") {
-          facing = Math.min(facing, facingOff(bot, roller));
-        }
-      }
-      return facing <= 0.3;
-    });
-    expect(dugIn.length).toBeGreaterThan(0.5 * SEEDS.length);
   });
 
   it("have temper: turtles keep to the centre, tricksters use the drums", () => {

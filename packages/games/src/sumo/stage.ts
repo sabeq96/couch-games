@@ -1,7 +1,5 @@
 import {
   BufferGeometry,
-  CircleGeometry,
-  CylinderGeometry,
   Float32BufferAttribute,
   Group,
   InstancedBufferAttribute,
@@ -15,25 +13,20 @@ import {
   SphereGeometry,
   Vector3,
 } from "three";
-import type { DirectionalLight, IUniform, Material, Scene } from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import type { DirectionalLight, Material, Scene } from "three";
 import { createLights } from "../look.ts";
 import { RINGS, drumsAt } from "./arena.ts";
 import type { Drum } from "./arena.ts";
 import type { Setting } from "./conditions.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
-import type { IcePatch, Pickup, PickupKind } from "./pickups.ts";
-import { PICKUPS, buildScenery, chunkGeometry, drumGeometry } from "./props.ts";
+import { buildScenery, chunkGeometry, drumGeometry } from "./props.ts";
 import { CLOUD_LEVEL, LOOKS } from "./settings.ts";
 import type { Look } from "./settings.ts";
 import {
-  BEAM_TALL,
   airMaterial,
-  beamMaterial,
   cloudMaterial,
   groundMaterial,
   haloMaterial,
-  iceMaterial,
   noiseTexture,
   sceneryMaterial,
   skyMaterial,
@@ -41,7 +34,6 @@ import {
 import type { GroundState, Shared } from "./stageShaders.ts";
 import { shed, stepRing } from "./stageMotion.ts";
 import type { RingLook, Shedding } from "./stageMotion.ts";
-import { SUMO } from "./sumo.ts";
 
 export interface Stage {
   update(events: Array<SumoEvent>, dt: number): void;
@@ -61,8 +53,6 @@ const CHUNKS = [
 const CORE_DEEP = 5.5;
 const FALL_SHOWN = 1.8; // s until the clouds have swallowed a ring
 const DEBRIS = { count: 28, life: 1.3 };
-/** Ice whose floor has gone: s until it has faded, and m/s its rim draws back to the edge. */
-const ICE_LOST = { fade: 0.3, retreat: 10 };
 const DRUMS = 6; // most in any layout
 const HIT = 0.45; // s a drum shakes after a hit
 
@@ -88,8 +78,6 @@ export function createStage(scene: Scene, match: SumoMatch, setting: Setting): S
   const parts = [
     createPlatform(group, match, look, shared, random),
     createDrums(group, match, look, shared),
-    createPickups(group, match, look, shared),
-    createIce(group, match, shared),
   ];
 
   return {
@@ -611,203 +599,6 @@ function createDrums(group: Group, match: SumoMatch, look: Look, shared: Shared)
         mesh.setMatrixAt(i, spot.matrix);
       }
       mesh.instanceMatrix.needsUpdate = true;
-    },
-  };
-}
-
-// --- Pickups and ice ------------------------------------------------------------------------------
-
-const ITEM_SIZE = 1.3;
-
-function createPickups(group: Group, match: SumoMatch, look: Look, shared: Shared): Part {
-  const itemMaterial = sceneryMaterial(look, shared);
-  const reach = SUMO.pickup.radius;
-  const beam = mergeGeometries([
-    new CylinderGeometry(reach * 0.8, reach * 0.8, BEAM_TALL, 24, 1, true).translate(
-      0,
-      BEAM_TALL / 2,
-      0,
-    ),
-    new CircleGeometry(0.75, 32)
-      .rotateX(Math.PI / 2)
-      // The material shows back sides, so this one faces down.
-      .translate(0, 0.03, 0),
-  ]);
-  const make = (kind: PickupKind) => ({
-    item: PICKUPS[kind].build(),
-    light: beamMaterial(shared, PICKUPS[kind].beam),
-  });
-  const kinds: Record<PickupKind, { item: BufferGeometry; light: Material }> = {
-    giant: make("giant"),
-    shockwave: make("shockwave"),
-    spikes: make("spikes"),
-    ice: make("ice"),
-  };
-  /** At most two are out, plus those just taken and shrinking away. */
-  const slots = Array.from({ length: SUMO.pickup.max * 2 }, () => {
-    const holder = new Group();
-    const item = new Mesh<BufferGeometry, Material>(kinds.giant.item, itemMaterial);
-    item.castShadow = true;
-    const light = new Mesh<BufferGeometry, Material>(beam, kinds.giant.light);
-    light.renderOrder = 3;
-    holder.add(item, light);
-    holder.visible = false;
-    group.add(holder);
-    return { holder, item, light, id: -1, shown: 0, age: 0 };
-  });
-  const isOut = (id: number): boolean => {
-    for (const p of match.pickups) {
-      if (p.id === id) {
-        return true;
-      }
-    }
-    return false;
-  };
-
-  const show = (p: Pickup) => {
-    let slot: (typeof slots)[number] | null = null;
-    for (const s of slots) {
-      if (s.id === p.id) {
-        return;
-      }
-      // A free one if there is, else one that is only shrinking away.
-      if (s.shown === 0 || (!slot && !isOut(s.id))) {
-        slot = s;
-      }
-    }
-    if (!slot) {
-      return;
-    }
-    slot.id = p.id;
-    slot.shown = 0;
-    slot.age = 0;
-    slot.holder.position.set(p.pos.x, 0, p.pos.y);
-    slot.item.geometry = kinds[p.kind].item;
-    slot.light.material = kinds[p.kind].light;
-  };
-
-  return {
-    update(events, dt) {
-      for (const e of events) {
-        if (e.type === "round") {
-          for (const slot of slots) {
-            slot.shown = 0;
-            slot.id = -1;
-          }
-        }
-      }
-      for (const p of match.pickups) {
-        show(p);
-      }
-      for (const slot of slots) {
-        slot.age += dt;
-        slot.shown = isOut(slot.id)
-          ? Math.min(1, slot.shown + dt * 3)
-          : Math.max(0, slot.shown - dt * 7);
-        slot.holder.visible = slot.shown > 0;
-        if (!slot.holder.visible) {
-          slot.id = -1;
-          continue;
-        }
-        // Pops up a little too big, then settles.
-        const s = slot.shown * (1 + 0.7 * Math.sin(Math.PI * slot.shown));
-        slot.item.scale.setScalar(s * ITEM_SIZE);
-        slot.item.position.y = 1.45 + 0.14 * Math.sin(slot.age * 2.4);
-        // Leans back to face the camera; turning right round would hide the outline.
-        slot.item.rotation.set(
-          -0.75,
-          0.45 * Math.sin(slot.age * 1.5),
-          0.1 * Math.sin(slot.age * 2),
-        );
-        slot.light.scale.set(slot.shown, slot.shown, slot.shown);
-      }
-    },
-    dispose() {
-      beam.dispose();
-      itemMaterial.dispose();
-      for (const { item, light } of Object.values(kinds)) {
-        item.dispose();
-        light.dispose();
-      }
-    },
-  };
-}
-
-interface IceSlot {
-  mesh: Mesh;
-  left: IUniform<number>;
-  /** How far from the centre of the platform the ice reaches. */
-  edge: IUniform<number>;
-  patch: IcePatch | null;
-  /** Seconds since its floor fell. */
-  lost: number;
-}
-
-function createIce(group: Group, match: SumoMatch, shared: Shared): Part {
-  const disc = new CircleGeometry(1, 64).rotateX(-Math.PI / 2);
-  // All that were out may be taken together, and one more appears before that ice melts.
-  const slots = Array.from({ length: SUMO.pickup.max + 1 }, (): IceSlot => {
-    const left: IUniform<number> = { value: 0 };
-    const edge: IUniform<number> = { value: RINGS[0] };
-    const mesh = new Mesh(disc, iceMaterial(shared, left, edge));
-    mesh.receiveShadow = true;
-    mesh.visible = false;
-    group.add(mesh);
-    const patch: IcePatch | null = null;
-    return { mesh, left, edge, patch, lost: 0 };
-  });
-
-  const show = (patch: IcePatch) => {
-    let free: IceSlot | null = null;
-    for (const slot of slots) {
-      if (slot.patch === patch) {
-        return;
-      }
-      if (!slot.patch) {
-        free = slot;
-      }
-    }
-    if (free) {
-      free.patch = patch;
-      free.lost = 0;
-      free.edge.value = match.radius;
-    }
-  };
-
-  return {
-    update(events, dt) {
-      for (const e of events) {
-        if (e.type === "round") {
-          for (const slot of slots) {
-            slot.patch = null;
-          }
-        }
-      }
-      for (const patch of match.ice) {
-        show(patch);
-      }
-      for (const slot of slots) {
-        const { mesh, patch, left, edge } = slot;
-        if (patch && !match.ice.includes(patch)) {
-          slot.lost += dt;
-        }
-        // Melted, or its floor fell and it has faded since.
-        if (!patch || patch.left <= 0 || slot.lost >= ICE_LOST.fade) {
-          slot.patch = null;
-          mesh.visible = false;
-          continue;
-        }
-        mesh.visible = true;
-        left.value = Math.min(1, patch.left) * (1 - slot.lost / ICE_LOST.fade);
-        if (slot.lost === 0) {
-          edge.value = Math.max(match.radius, edge.value - ICE_LOST.retreat * dt);
-        }
-        // What lost its floor sinks with the last of its chunks, so none covers it.
-        const sunk = 10 * Math.max(0, slot.lost - 0.12) ** 2;
-        mesh.position.set(patch.pos.x, 0.025 - sunk, patch.pos.y);
-        // Spreads out from the spot in a quarter of a second.
-        mesh.scale.setScalar(patch.radius * Math.min(1, 0.2 + (SUMO.ice.time - patch.left) * 3.2));
-      }
     },
   };
 }

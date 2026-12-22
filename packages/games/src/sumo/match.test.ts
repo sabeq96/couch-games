@@ -6,6 +6,7 @@ import type { SumoEvent } from "./match.ts";
 import { SUMO, radiusOf, setMode } from "./sumo.ts";
 import { knockback } from "./meter.ts";
 import { GONG } from "./gong.ts";
+import { BARREL, FISH } from "./barrels.ts";
 import type { Wrestler } from "./sumo.ts";
 
 const STEP = SUMO.step;
@@ -1059,6 +1060,49 @@ describe("the gong in the fight", () => {
     run(m, 0.1);
     expect(m.gong.tilt).toBeNull();
     expect(m.gong.pos).toBeNull();
+  });
+});
+
+/** "a" rolls into a barrel, with "b" standing 8 m beyond the centre line. */
+function opened(ready: (b: Wrestler) => void = () => {}) {
+  const m = fight();
+  m.barrels.barrels = [{ id: 1, pos: { x: 0, y: 0 } }];
+  const b = place(m, "b", 0, 8);
+  ready(b);
+  const a = roll(m, "a", -SUMO.radius - BARREL.radius - 0.2, 0, 0);
+  return { m, a, b, events: run(m, 0.1) };
+}
+
+describe("fish in the fight", () => {
+  it("opens a barrel a roll runs into, and rolls on", () => {
+    const { m, a, events } = opened();
+    expect(ofType(events, "barrel")).toHaveLength(1);
+    expect(ofType(events, "fish")).toEqual([{ type: "fish", by: "a", target: "b" }]);
+    expect(a.mode).toBe("roll");
+    expect(m.barrels.barrels).toEqual([]);
+  });
+
+  it("stuns through a guard, fills the meter and scores for the roller", () => {
+    const { m, b } = opened((b) => {
+      b.heading = -Math.PI / 2;
+    });
+    dash(m, "b", true);
+    const events = run(m, 0.7);
+    expect(ofType(events, "splat")).toMatchObject([{ id: "b" }]);
+    expect(b.mode).toBe("stunned");
+    expect(b.meter).toBeCloseTo(FISH.meter);
+    expect(b.touchedBy).toBe("a");
+  });
+
+  it("stops a walker like a drum", () => {
+    const m = fight();
+    m.barrels.barrels = [{ id: 1, pos: { x: 0, y: 0 } }];
+    const a = place(m, "a", -4, 0, 0);
+    place(m, "b", 0, 9);
+    stick(m, "a", 1, 0);
+    run(m, 2);
+    expect(a.pos.x).toBeLessThanOrEqual(-SUMO.radius - BARREL.radius + 0.01);
+    expect(m.barrels.barrels).toHaveLength(1);
   });
 });
 

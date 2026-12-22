@@ -1,6 +1,7 @@
 import type { GameResult } from "../types.ts";
 import { RINGS, drumsAt, pickLayout, startPose } from "./arena.ts";
 import type { Drum, LayoutId } from "./arena.ts";
+import { BARREL, Barrels, FISH } from "./barrels.ts";
 import { GONG, Gong } from "./gong.ts";
 import { breakGrab, startGrab, stepGrab, throwOff } from "./grab.ts";
 import { addMeter, knockback, stun } from "./meter.ts";
@@ -41,6 +42,10 @@ export type SumoEvent =
   | { type: "gong"; by: string; pos: Vec2; dir: number }
   | { type: "tip"; dir: number }
   | { type: "level" }
+  /** A roll burst a barrel, a fish flew at `target`, and it got `id`. */
+  | { type: "barrel"; id: string; pos: Vec2 }
+  | { type: "fish"; by: string; target: string }
+  | { type: "splat"; id: string; pos: Vec2 }
   | { type: "crack"; ring: number }
   | { type: "drop"; ring: number }
   | { type: "out"; id: string; by: string | null; pos: Vec2 }
@@ -87,6 +92,7 @@ export class SumoMatch {
   cracking: number | null = null;
   drums: Array<Drum> = [];
   readonly gong = new Gong();
+  readonly barrels = new Barrels();
 
   /** Drawing runs up to a step behind and blends the last two: 0 = the one before, 1 = now. */
   fraction = 1;
@@ -201,6 +207,7 @@ export class SumoMatch {
       this.time += dt;
       this.shrink();
       this.ring(dt);
+      this.restock(dt);
     }
     // Nobody walks past the rim limit; whoever was shoved past it may stay, but not go further.
     const limits = new Map(
@@ -215,9 +222,11 @@ export class SumoMatch {
     this.slide(dt);
     this.carry();
     this.collide();
+    this.burst();
     this.hitDrums();
     this.separate(limits);
     if (fighting) {
+      this.pelt(dt);
       this.knockOut();
       this.respawn();
       this.judge();
@@ -234,6 +243,7 @@ export class SumoMatch {
   private ring(dt: number): void {
     const taken = [
       ...this.drums,
+      ...this.barrels.barrels.map((b) => ({ pos: b.pos, radius: BARREL.radius })),
       ...this.solid().map((w) => ({ pos: w.pos, radius: radiusOf(w) })),
     ];
     for (const change of this.gong.step(dt, this.radius, this.random, taken)) {
@@ -244,6 +254,43 @@ export class SumoMatch {
       } else {
         this.events.push({ type: "level" });
       }
+    }
+  }
+
+  private restock(dt: number): void {
+    const { pos } = this.gong;
+    const taken = [...this.drums, ...this.solid(), ...(pos ? [{ pos }] : [])];
+    this.barrels.step(dt, this.radius, taken, this.random);
+  }
+
+  /** A roll runs through a barrel, and out of it comes a fish. */
+  private burst(): void {
+    for (const w of this.solid().filter((x) => x.mode === "roll")) {
+      for (const barrel of this.barrels.barrels) {
+        const gap = Math.hypot(w.pos.x - barrel.pos.x, w.pos.y - barrel.pos.y);
+        if (gap >= radiusOf(w) + BARREL.radius) {
+          continue;
+        }
+        const fish = this.barrels.open(barrel, w.id, this.solid(), this.random);
+        this.events.push({ type: "barrel", id: w.id, pos: { ...barrel.pos } });
+        if (fish) {
+          this.events.push({ type: "fish", by: w.id, target: fish.target });
+        }
+      }
+    }
+  }
+
+  /** Flies the fish; whoever one reaches is stunned, guard or not. */
+  private pelt(dt: number): void {
+    for (const { fish, hit } of this.barrels.fly(dt, this.solid(), this.radius)) {
+      this.interrupt(hit);
+      this.touch(
+        hit,
+        this.wrestlers.find((w) => w.id === fish.by)!,
+      );
+      this.events.push({ type: "splat", id: hit.id, pos: { ...hit.pos } });
+      this.fill(hit, FISH.meter);
+      this.stunned(hit, "fish");
     }
   }
 
@@ -270,7 +317,11 @@ export class SumoMatch {
   /** What stands in the way like a drum does: the drums, and the gong. */
   private posts(): Array<Pick<Drum, "pos" | "radius">> {
     const { pos } = this.gong;
-    return pos ? [...this.drums, { pos, radius: GONG.radius }] : this.drums;
+    return [
+      ...this.drums,
+      ...(pos ? [{ pos, radius: GONG.radius }] : []),
+      ...this.barrels.barrels.map((b) => ({ pos: b.pos, radius: BARREL.radius })),
+    ];
   }
 
   /** Cracks and drops the outer section on time; what stood on it goes. */
@@ -650,7 +701,7 @@ export class SumoMatch {
       Math.min(...others.map((o) => Math.hypot(o.pos.x - p.x, o.pos.y - p.y)), 99);
     const poses = Array.from({ length: 8 }, (_, i) => startPose(i, 8, this.radius / 2)).filter(
       ({ pos }) =>
-        this.drums.every(
+        this.posts().every(
           (d) => Math.hypot(d.pos.x - pos.x, d.pos.y - pos.y) > d.radius + SUMO.radius,
         ),
     );
@@ -689,6 +740,7 @@ export class SumoMatch {
     this.phaseTime = 0;
     this.cracking = null;
     this.gong.stop();
+    this.barrels.fish = [];
     for (const w of this.standing()) {
       if (w.mode === "charge") {
         setMode(w, "walk");

@@ -49,11 +49,27 @@ interface Contact {
   approach: number;
 }
 
+/** Everyone's velocity before this step's contacts changed it. */
+type Speeds = ReadonlyMap<Wrestler, Vec2>;
+
 const SEPARATE_PASSES = 12;
 const PUSHING = 0.01; // m/s into someone; anything slower is rounding
 
 /** Out of control and fast: his contacts shove instead of push. */
 const loose = (w: Wrestler): boolean => w.mode === "roll" || w.knocked > 0;
+
+/**
+ * Whether `w` holds off `other`, who is at unit direction (nx, ny) from him. Spikes only protect:
+ * they do nothing for him when he walks into someone who is not ramming him.
+ */
+function holdsOff(w: Wrestler, other: Wrestler, nx: number, ny: number, vel: Speeds): boolean {
+  if (w.spikes === 0) {
+    return guards(w, nx, ny);
+  }
+  const own = vel.get(w)!.x * nx + vel.get(w)!.y * ny;
+  const others = -(vel.get(other)!.x * nx + vel.get(other)!.y * ny);
+  return own <= PUSHING || (loose(other) && others > own);
+}
 
 export class SumoMatch {
   readonly wrestlers: Array<Wrestler>;
@@ -201,9 +217,10 @@ export class SumoMatch {
     for (const w of this.wrestlers) {
       this.move(w, dt, fighting, limits.get(w)!);
     }
-    this.collide();
+    const speeds = new Map(this.wrestlers.map((w) => [w, { ...w.vel }]));
+    this.collide(speeds);
     this.hitDrums();
-    this.separate(limits);
+    this.separate(limits, speeds);
     if (fighting) {
       this.updatePickups(dt);
       this.knockOut();
@@ -305,16 +322,16 @@ export class SumoMatch {
    * Shoves touching wrestlers apart. Every contact is worked out before any is applied, so the
    * order of the wrestlers does not matter.
    */
-  private collide(): void {
+  private collide(speeds: Speeds): void {
     const plans = this.contacts()
       // The hardest contact last: it gets the credit when several touch him at once.
       .sort((p, q) => p.approach - q.approach)
       .map((c) => {
         const { a, b, nx, ny, approach } = c;
-        const aGuards = guards(a, nx, ny);
-        const bGuards = guards(b, -nx, -ny);
+        const aGuards = holdsOff(a, b, nx, ny, speeds);
+        const bGuards = holdsOff(b, a, -nx, -ny, speeds);
         const shoves = approach > SUMO.shove.minSpeed && (loose(a) || loose(b));
-        const spiked = a.spikes > 0 || b.spikes > 0;
+        const spiked = (aGuards && a.spikes > 0) || (bGuards && b.spikes > 0);
         const bounce = !shoves
           ? 0
           : spiked
@@ -329,7 +346,20 @@ export class SumoMatch {
         const aSpeed = a.vel.x * nx + a.vel.y * ny;
         const bSpeed = -(b.vel.x * nx + b.vel.y * ny);
         const byA = aGuards === bGuards ? aSpeed >= bSpeed : bGuards;
-        return { ...c, aGuards, bGuards, shoves, byA, da: impulse / ma, db: impulse / mb };
+        let da = impulse / ma;
+        let db = impulse / mb;
+        // A push can stop a wrestler with spikes but not move him back: the other one yields.
+        if (a.spikes > 0) {
+          const extra = Math.max(0, da - Math.max(0, aSpeed));
+          da -= extra;
+          db += extra;
+        }
+        if (b.spikes > 0) {
+          const extra = Math.max(0, db - Math.max(0, bSpeed));
+          db -= extra;
+          da += extra;
+        }
+        return { ...c, aGuards, bGuards, shoves, byA, da, db };
       });
 
     for (const { a, b, nx, ny, approach, aGuards, bGuards, shoves, byA, da, db } of plans) {
@@ -407,7 +437,7 @@ export class SumoMatch {
    * Moves overlapping bodies apart, the lighter one more, and all of them out of the drums. Only a
    * shove, or someone else moving into him, takes a wrestler past his limit.
    */
-  private separate(limits: Map<Wrestler, number>): void {
+  private separate(limits: Map<Wrestler, number>, speeds: Speeds): void {
     // Stays carried for the whole step, or a drum beside him would squeeze him into the pusher.
     const carried = new Set<Wrestler>();
     const push = (w: Wrestler, dx: number, dy: number): void => {
@@ -421,8 +451,8 @@ export class SumoMatch {
     for (let pass = 0; pass < SEPARATE_PASSES; pass++) {
       const contacts = this.contacts();
       for (const { a, b, nx, ny, depth } of contacts) {
-        const ma = massOf(a, guards(a, nx, ny));
-        const mb = massOf(b, guards(b, -nx, -ny));
+        const ma = massOf(a, holdsOff(a, b, nx, ny, speeds));
+        const mb = massOf(b, holdsOff(b, a, -nx, -ny, speeds));
         const da = (depth * mb) / (ma + mb);
         const db = depth - da;
         if (a.vel.x * nx + a.vel.y * ny > PUSHING) {

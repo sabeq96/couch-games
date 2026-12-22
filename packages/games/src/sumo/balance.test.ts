@@ -71,9 +71,9 @@ describe("200 rounds between four bots", () => {
   });
 
   // Per seat, as one temper always holds two of the four.
-  it.each(TEMPERS)("let no %s win more than 0.45 rounds per seat", (temper) => {
+  it.each(TEMPERS)("let no %s win more than 0.38 rounds per seat", (temper) => {
     const seats = sum((r) => r.tempers.filter((t) => t === temper).length);
-    expect(sum((r) => (r.winner === temper ? 1 : 0)) / seats).toBeLessThanOrEqual(0.45);
+    expect(sum((r) => (r.winner === temper ? 1 : 0)) / seats).toBeLessThanOrEqual(0.38);
   });
 
   it("are decided by the wrestlers: most falls are somebody's knockout", () => {

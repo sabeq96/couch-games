@@ -1,7 +1,7 @@
 import { NO_COLOR, PLAYER_COLORS } from "../colors.ts";
 import { RINGS } from "./arena.ts";
 import type { SumoMatch } from "./match.ts";
-import { SUMO } from "./sumo.ts";
+import { SUMO, canCharge } from "./sumo.ts";
 import type { Mode, Vec2, Wrestler } from "./sumo.ts";
 
 export type Temper = "bully" | "turtle" | "trickster";
@@ -51,6 +51,10 @@ const BOT = {
   digIn: [0.5, 0.9] as Range,
   /** s it sidesteps for. */
   dodge: 0.5,
+  /** m it plans ahead when it keeps away from spikes. */
+  steps: 3,
+  /** rad it then turns off straight away from them, at the rim. */
+  bend: 1.2,
   /** s: it does not attack where there is room for less. */
   minHold: 0.1,
   /** Share of the way after a bounce it counts on: it never comes off a drum quite as planned. */
@@ -311,6 +315,14 @@ export function createBots(
     return aimAlong(b, bank ?? angleTo(b.me.pos, to));
   };
 
+  /** Walks away from `s`, bending toward the side that leads back from the rim. */
+  const evade = (b: Bot, s: Sight): void => {
+    const away = angleTo(s.pos, b.me.pos);
+    const inward = turnTo(away, angleTo(b.me.pos, CENTRE));
+    const edge = Math.hypot(b.me.pos.x, b.me.pos.y) / floor();
+    b.goal = ahead(b.me.pos, away + Math.sign(inward || 1) * BOT.bend * edge, BOT.steps);
+  };
+
   /** One look: decides what to do until the next. */
   const decide = (b: Bot): void => {
     const { me } = b;
@@ -333,17 +345,26 @@ export function createBots(
       return;
     }
 
+    // Down, sliding or dizzy: nothing to decide until he can act on it.
+    if (me.spikes === 0 && !canCharge(me)) {
+      return;
+    }
+
     const threat = findThreat(b);
+    if (threat && threat.spikes > 0) {
+      evade(b, threat);
+      return;
+    }
     if (!threat) {
       b.judged = null;
     } else if (threat.id !== b.judged) {
       b.judged = threat.id;
       const roll = random();
-      if (roll < style.guard && me.spikes === 0 && threat.spikes === 0) {
+      if (roll < style.guard && canCharge(me)) {
         startCharge(b, aimAlong(b, angleTo(me.pos, threat.pos)), true);
         return;
       }
-      if (roll < style.guard + style.dodge || threat.spikes > 0) {
+      if (roll < style.guard + style.dodge) {
         // To whichever side leads away from the rim.
         const away = angleTo(threat.pos, me.pos);
         const sides = [away + 1.4, away - 1.4].map((a) => ({
@@ -376,10 +397,14 @@ export function createBots(
     }
     if (!target || target.spikes > 0) {
       b.target = chooseTarget(b);
+      const spiked = b.seen.find((s) => s.id === b.target && s.spikes > 0);
+      if (spiked) {
+        evade(b, spiked);
+      }
       return;
     }
     b.goal = target.pos;
-    if (me.spikes === 0 && gap(me.pos, target.pos) < style.range) {
+    if (canCharge(me) && gap(me.pos, target.pos) < style.range) {
       const aim = aimAt(b, target);
       if (aim && safeHold(aim.room) > BOT.minHold) {
         startCharge(b, aim, false);
@@ -491,6 +516,12 @@ function expected(from: Vec2, s: Sight): Vec2 {
   const time = BOT.lead * (gap(from, s.pos) / SUMO.launch.max + BOT.reaction[0]);
   return { x: s.pos.x + s.vel.x * time, y: s.pos.y + s.vel.y * time };
 }
+
+/** The point `distance` m from `from` toward `heading`. */
+const ahead = (from: Vec2, heading: number, distance: number): Vec2 => ({
+  x: from.x + Math.cos(heading) * distance,
+  y: from.y + Math.sin(heading) * distance,
+});
 
 const gap = (a: Vec2, b: Vec2): number => Math.hypot(b.x - a.x, b.y - a.y);
 

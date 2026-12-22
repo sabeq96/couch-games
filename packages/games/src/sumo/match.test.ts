@@ -912,6 +912,67 @@ describe("pickups", () => {
     expect(b.mode).toBe("charge");
   });
 
+  /** How far "b" at the centre ends up after "a" has walked at him from the left for 1.5 s. */
+  const walkInto = (spiked: "a" | "b" | null, push: number, ids = ["a", "b"]) => {
+    const m = fight(ids);
+    const a = place(m, "a", -TOUCHING, 0);
+    const b = place(m, "b", 0, 0, Math.PI);
+    if (spiked) {
+      get(m, spiked).spikes = SUMO.spikes.time;
+    }
+    stick(m, "a", 1, 0);
+    stick(m, "b", push, 0);
+    m.update(1.5);
+    return { a, b };
+  };
+
+  it("spikes: walking into someone pushes no harder than without them", () => {
+    const idle = walkInto(null, 0).b.pos.x;
+    expect(idle).toBeGreaterThan(0.2);
+    expect(walkInto("a", 0).b.pos.x).toBeLessThanOrEqual(idle + 0.01);
+    expect(walkInto("a", 0).b.pos.x).toBeGreaterThan(0.8 * idle);
+    // Whoever pushes back holds him, whichever comes first in the list.
+    expect(Math.abs(walkInto("a", -1).b.pos.x)).toBeLessThan(0.05);
+    expect(Math.abs(walkInto("a", -1, ["b", "a"]).b.pos.x)).toBeLessThan(0.05);
+  });
+
+  it("spikes: walking into someone who slides does not throw him", () => {
+    const after = (spikes: number) => {
+      const m = fight();
+      const a = place(m, "a", -TOUCHING + 0.01, 0);
+      Object.assign(a, { spikes, vel: { x: SUMO.walk.speed, y: 0 } });
+      stick(m, "a", 1, 0);
+      const b = place(m, "b", 0, 0);
+      b.knocked = 1;
+      m.update(STEP);
+      return speed(b);
+    };
+    expect(after(SUMO.spikes.time)).toBeCloseTo(after(0));
+  });
+
+  it("spikes: hold against walkers, and against a ram while walking", () => {
+    for (const giant of [0, 5]) {
+      const m = fight();
+      const a = place(m, "a", 0, 0);
+      a.spikes = SUMO.spikes.time;
+      place(m, "b", 2.5, 0).giant = giant;
+      stick(m, "b", -1, 0);
+      m.update(1.5);
+      expect(Math.abs(a.pos.x)).toBeLessThan(0.05);
+    }
+
+    const m = fight();
+    const a = place(m, "a", 0, 0);
+    a.spikes = SUMO.spikes.time;
+    stick(m, "a", 1, 0);
+    m.update(0.2);
+    const b = roll(m, "b", a.pos.x + TOUCHING + 0.1, 0, Math.PI);
+    const hits = ofType(run(m, 0.1), "hit");
+    expect(hits).toMatchObject([{ by: "b", to: "a", blocked: true }]);
+    expect(b.vel.x).toBeGreaterThan(SUMO.walk.speed);
+    expect(a.vel.x).toBeGreaterThan(0.9 * SUMO.walk.speed);
+  });
+
   it("spikes: end a charge or a roll", () => {
     for (const held of [true, false]) {
       const m = fight();

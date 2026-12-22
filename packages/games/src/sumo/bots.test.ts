@@ -5,6 +5,8 @@ import { botPlayers, createBots } from "./bots.ts";
 import type { Temper } from "./bots.ts";
 import { SumoMatch } from "./match.ts";
 import type { SumoEvent } from "./match.ts";
+import { SUMO } from "./sumo.ts";
+import type { Wrestler } from "./sumo.ts";
 
 const FRAME = 1 / 60;
 
@@ -90,6 +92,35 @@ function log(seed: number): string {
   const all: Array<SumoEvent> = [];
   field(seed).play((events) => all.push(...events));
   return JSON.stringify(all);
+}
+
+const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
+
+/** One bot and "me" alone in a fight that has just begun, the middle free of drums. */
+function duel(seed: number, temper: Temper) {
+  const { match, drive, ids } = field(seed, 1, ["me"], [temper]);
+  match.layout = "gate";
+  const frame = () => {
+    drive(FRAME);
+    match.update(FRAME);
+  };
+  while (match.phase === "countdown") {
+    frame();
+  }
+  const [me, bot] = match.wrestlers;
+  expect(bot.id).toBe(ids[0]);
+  return { match, me, bot, frame };
+}
+
+/** Holds a wrestler where he is told, in the state he is told. */
+function pin(w: Wrestler, x: number, state: Partial<Wrestler> = {}): void {
+  Object.assign(w, { pos: { x, y: 0 }, vel: { x: 0, y: 0 }, heading: 0, modeTime: 0 }, state);
+}
+
+/** How far `w` faces away from `other`, rad. */
+function facingOff(w: Wrestler, other: Wrestler): number {
+  const off = Math.atan2(other.pos.y - w.pos.y, other.pos.x - w.pos.x) - w.heading;
+  return Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
 }
 
 describe("bot players", () => {
@@ -214,6 +245,98 @@ describe("bots", () => {
     }
     expect(dizzy).toBeGreaterThan(0);
     expect(dizzy / launches).toBeLessThan(0.15);
+  });
+
+  it.each(["charge", "roll"] as const)("as a turtle, dig in facing a %s at them", (mode) => {
+    // Too far for an attack of its own, so a charge can only be a guard.
+    const dugIn = SEEDS.filter((seed) => {
+      const { me, bot, frame } = duel(seed, "turtle");
+      pin(bot, 3.2);
+      let facing = Infinity;
+      for (let t = 0; t < 1; t += FRAME) {
+        pin(me, bot.pos.x - 6.5, { mode, vel: { x: mode === "roll" ? 8 : 0, y: 0 } });
+        me.heading = Math.atan2(bot.pos.y, 6.5);
+        frame();
+        if (bot.mode === "charge") {
+          facing = Math.min(facing, facingOff(bot, me));
+        }
+      }
+      return facing < 0.3;
+    });
+    expect(dugIn.length).toBeGreaterThan(0.6 * SEEDS.length);
+  });
+
+  it("as a trickster, aim elsewhere and swing onto the target just before letting go", () => {
+    let launches = 0;
+    let swung = 0;
+    for (const seed of SEEDS) {
+      const { match, me, bot, frame } = duel(seed, "trickster");
+      const offs: Array<number> = [];
+      let launched = false;
+      for (let t = 0; t < 6 && !launched; t += FRAME) {
+        pin(me, -2.5, { mode: "walk", heading: Math.PI });
+        if (bot.mode === "charge") {
+          offs.push(facingOff(bot, me));
+        } else {
+          // Facing "me" already, and too far from every drum for a bank shot.
+          Object.assign(bot, { pos: { x: 2.5, y: 0 }, heading: Math.PI });
+        }
+        frame();
+        launched = match.takeEvents().some((e) => e.type === "launch" && e.id === bot.id);
+      }
+      if (launched) {
+        launches++;
+        // 0.35 s before the end it still faced away.
+        const early = offs.slice(0, -Math.round(0.35 / FRAME));
+        swung += Math.max(0, ...early) > 0.6 && offs[offs.length - 1] < 0.35 ? 1 : 0;
+      }
+    }
+    expect(launches).toBeGreaterThan(0.8 * SEEDS.length);
+    expect(swung / launches).toBeGreaterThan(0.7);
+  });
+
+  it("attack soon after getting their feet back, rather than resting again", () => {
+    for (const seed of SEEDS) {
+      const { me, bot, frame } = duel(seed, "turtle");
+      const helpless = 2.5; // s, longer than any rest
+      let waited = 0;
+      for (let t = 0; t < helpless + 3 && bot.mode !== "charge"; t += FRAME) {
+        pin(me, -2, { mode: "walk", heading: Math.PI });
+        if (t < helpless) {
+          pin(bot, 2, { knocked: 1 });
+        } else {
+          bot.knocked = 0;
+          waited += FRAME;
+        }
+        frame();
+      }
+      // Two looks: one to pick a target, one to go for it.
+      expect(waited).toBeLessThan(1);
+    }
+  });
+
+  it("keep away from someone with spikes instead of waiting for him", () => {
+    let frames = 0;
+    let fleeing = 0;
+    for (const seed of SEEDS) {
+      const { match, me, bot, frame } = duel(seed, "bully");
+      pin(me, -3);
+      pin(bot, 2);
+      for (let t = 0; t < 4; t += FRAME) {
+        me.spikes = 1;
+        const dx = bot.pos.x - me.pos.x;
+        const dy = bot.pos.y - me.pos.y;
+        const d = Math.hypot(dx, dy);
+        match.input(me.id, { stick: { x: dx / d, y: dy / d } });
+        frame();
+        // It needs up to 0.9 s to notice.
+        if (t > 1) {
+          frames++;
+          fleeing += (bot.stick.x * dx + bot.stick.y * dy) / d > 0.2 ? 1 : 0;
+        }
+      }
+    }
+    expect(fleeing / frames).toBeGreaterThan(0.9);
   });
 
   it("have temper: turtles keep to the centre, tricksters use the drums", () => {

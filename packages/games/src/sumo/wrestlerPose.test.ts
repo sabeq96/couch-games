@@ -14,7 +14,7 @@ import {
 } from "./wrestlerPose.ts";
 import type { PoseInput, PoseKind } from "./wrestlerPose.ts";
 
-const KINDS: Array<PoseKind> = ["walk", "charge", "roll", "recover", "dizzy", "out", "skid"];
+const KINDS: Array<PoseKind> = ["walk", "charge", "roll", "recover", "stunned", "out", "skid"];
 const UP = new Vector3(0, 1, 0);
 const SIDE = new Vector3(0, 0, 1);
 

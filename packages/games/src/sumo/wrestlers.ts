@@ -52,6 +52,7 @@ export interface Wrestlers {
   dispose(): void;
 }
 
+const PALE = new Color("#fffbe8");
 const SKIN = ["#eab08c", "#c98760", "#f3c6a5", "#aa7150", "#dc9c74", "#8e5a40"];
 
 /** Seconds to change into each pose. */
@@ -60,7 +61,7 @@ const BLEND: Record<PoseKind, number> = {
   charge: 0.16,
   roll: 0.12,
   recover: 0.3,
-  dizzy: 0.25,
+  stunned: 0.25,
   out: 0.15,
   skid: 0.08,
 };
@@ -661,6 +662,9 @@ export function createWrestlers(
     const flicker = late ? 0.72 + 0.28 * Math.sin(f.clock * GLOW.warn) : 1;
     const glow = w.mode === "charge" ? at.power * at.power * flicker : 0;
     f.dyes.glow.value += (glow - f.dyes.glow.value) * ease(dt, late ? 0.01 : 0.06);
+    // His belt pales toward white as his meter fills, and throbs when it is nearly full.
+    const throb = w.meter > 0.75 ? 0.15 * (1 + Math.sin(f.clock * GLOW.warn)) : 0;
+    f.dyes.belt.copy(f.color).lerp(PALE, Math.min(1, w.meter * w.meter + throb));
 
     f.root.updateMatrixWorld(true);
     // Head over heels he rests on whatever is lowest; once he falls there is no floor to rest on.
@@ -698,7 +702,7 @@ export function createWrestlers(
       pointers.setColorAt(i, tint.copy(f.color).multiplyScalar(1 + 0.5 * f.dyes.glow.value));
     }
 
-    f.stars += ((w.mode === "dizzy" ? 1 : 0) - f.stars) * ease(dt, 0.08);
+    f.stars += ((w.mode === "stunned" ? 1 : 0) - f.stars) * ease(dt, 0.08);
     for (let k = 0; k < STARS.count; k++) {
       const slot = i * STARS.count + k;
       if (f.stars < 0.02) {
@@ -718,15 +722,15 @@ export function createWrestlers(
 
   const update = (events: Array<SumoEvent>, dt: number) => {
     events.forEach(onEvent);
-    let dizzy = false;
+    let stunned = false;
     match.wrestlers.forEach((w, i) => {
       const f = figures.get(w.id)!;
       drawnAt(match, w, at);
       move(w, f, dt);
       place(w, f, i, dt);
-      dizzy ||= f.stars >= 0.02;
+      stunned ||= f.stars >= 0.02;
     });
-    stars.visible = dizzy;
+    stars.visible = stunned;
     for (const mesh of marks) {
       mesh.instanceMatrix.needsUpdate = true;
     }

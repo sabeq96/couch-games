@@ -237,7 +237,7 @@ const POSES: Record<PoseKind, (p: Pose, i: PoseInput) => void> = {
     hands(p, 0.42 - 0.22 * up, 0.5 + 0.36 * up, 0.62 + 0.28 * up);
   },
 
-  dizzy(p, { clock }) {
+  stunned(p, { clock }) {
     const s = Math.sin(clock * DIZZY_RATE);
     const c = Math.cos(clock * DIZZY_RATE);
     p.hipX = 0.1 * c;

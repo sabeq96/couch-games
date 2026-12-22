@@ -368,7 +368,7 @@ export function createBots(
       return;
     }
 
-    // Down, sliding or dizzy: nothing to decide until he can act on it.
+    // Down, sliding or stunned: nothing to decide until he can act on it.
     if (!canCharge(me)) {
       return;
     }
@@ -433,7 +433,7 @@ export function createBots(
       return;
     }
     if (charge) {
-      // Knocked out of it, or dizzy.
+      // Knocked out of it, or stunned.
       b.charge = null;
       relax(b);
     }

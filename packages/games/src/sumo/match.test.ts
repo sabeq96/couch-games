@@ -4,6 +4,7 @@ import type { LayoutId } from "./arena.ts";
 import { SumoMatch } from "./match.ts";
 import type { SumoEvent } from "./match.ts";
 import { SUMO, radiusOf } from "./sumo.ts";
+import { knockback } from "./meter.ts";
 import type { Wrestler } from "./sumo.ts";
 
 const STEP = SUMO.step;
@@ -327,18 +328,18 @@ describe("dash", () => {
     expect(w.power).toBeLessThan(0.1);
   });
 
-  it("makes him dizzy when held too long, for a while", () => {
+  it("makes him stunned when held too long, for a while", () => {
     const m = fight();
     const w = get(m, "a");
     dash(m, "a", true);
     m.update(SUMO.charge.dizzyAfter - 0.05);
     expect(w.mode).toBe("charge");
     m.update(0.1);
-    expect(w.mode).toBe("dizzy");
-    expect(ofType(m.takeEvents(), "dizzy")).toEqual([{ type: "dizzy", id: "a" }]);
+    expect(w.mode).toBe("stunned");
+    expect(ofType(m.takeEvents(), "stun")).toEqual([{ type: "stun", id: "a", cause: "charge" }]);
     dash(m, "a", false);
-    expect(w.mode).toBe("dizzy");
-    m.update(SUMO.dizzy);
+    expect(w.mode).toBe("stunned");
+    m.update(SUMO.stun.time);
     expect(w.mode).toBe("walk");
   });
 
@@ -386,13 +387,13 @@ const hitAt = (power: number) => {
 };
 
 describe("shoves", () => {
-  it("push a walking wrestler 5 to 7 m at full charge and 1 to 2 m for a tap", () => {
+  it("push an unbattered walker 3.5 to 5 m at full charge and about 1 m for a tap", () => {
     const full = pushed(fight());
-    expect(full).toBeGreaterThan(5);
-    expect(full).toBeLessThan(7);
+    expect(full).toBeGreaterThan(3.5);
+    expect(full).toBeLessThan(5);
     const tap = pushed(fight(), undefined, 0);
-    expect(tap).toBeGreaterThan(1);
-    expect(tap).toBeLessThan(2);
+    expect(tap).toBeGreaterThan(0.6);
+    expect(tap).toBeLessThan(1.5);
   });
 
   it("report the hit, stronger when faster", () => {
@@ -404,6 +405,7 @@ describe("shoves", () => {
   it("carry a wrestler near the rim over it, crediting the attacker", () => {
     const m = fight(["a", "b", "c"]);
     const b = place(m, "b", 0, 13);
+    b.meter = 0.5;
     place(m, "c", 0, -8);
     roll(m, "a", 0, 10.5, Math.PI / 2).vel.y = 12;
     const events = run(m, 2);
@@ -420,9 +422,9 @@ describe("shoves", () => {
     });
   });
 
-  it("push a dizzy wrestler further", () => {
-    const dizzy = pushed(fight(), (b) => (b.mode = "dizzy"));
-    expect(dizzy).toBeGreaterThan(1.2 * pushed(fight()));
+  it("push a stunned wrestler further", () => {
+    const stunned = pushed(fight(), (b) => (b.mode = "stunned"));
+    expect(stunned).toBeGreaterThan(1.2 * pushed(fight()));
   });
 
   it("credit the hardest of several at once, whoever comes first in the match", () => {
@@ -762,8 +764,64 @@ describe("the match", () => {
     const m = fight();
     dash(m, "b", true);
     fell(m, "b", null);
-    run(m, SUMO.match.respawn + SUMO.charge.dizzyAfter + SUMO.dizzy + 0.3);
+    run(m, SUMO.match.respawn + SUMO.charge.dizzyAfter + SUMO.stun.time + 0.3);
     expect(["walk", "charge"]).toContain(get(m, "b").mode);
+  });
+});
+
+/** A roll at "b" in the middle, who has `meter`; returns him just after the hit. */
+function struck(meter: number, fast = SUMO.launch.max) {
+  const m = fight(["a", "b", "c"], "gate");
+  const b = place(m, "b", 0, 0);
+  b.meter = meter;
+  place(m, "c", 0, -8);
+  roll(m, "a", -2.6, 0, 0).vel.x = fast;
+  const events = run(m, 1, () => speed(b) > 0.5);
+  return { m, b, events };
+}
+
+describe("the meter", () => {
+  it("fills for the one hit, more for a harder hit", () => {
+    const hard = struck(0);
+    expect(hard.b.meter).toBeGreaterThan(struck(0, 9).b.meter);
+    expect(hard.b.meter).toBeGreaterThan(0.2);
+    expect(get(hard.m, "a").meter).toBe(0);
+  });
+
+  it("throws a battered wrestler further", () => {
+    expect(speed(struck(0.6).b) / speed(struck(0).b)).toBeCloseTo(knockback(0.6) / knockback(0), 1);
+  });
+
+  it("clears the platform from the middle with a full charge into a full meter", () => {
+    const { m, b } = struck(0.99);
+    run(m, 3);
+    expect(b.mode).toBe("out");
+    expect(m.points.get("a")).toBe(1);
+  });
+
+  it("stuns for a while when it fills, sliding but not steering", () => {
+    const { m, b, events } = struck(0.9, 8);
+    expect(b.mode).toBe("stunned");
+    expect(ofType(events, "stun")).toEqual([{ type: "stun", id: "b", cause: "meter" }]);
+    stick(m, "b", 0, 1);
+    m.update(SUMO.stun.time - 0.1);
+    expect(b.mode).toBe("stunned");
+    expect(b.pos.y).toBeCloseTo(0);
+    m.update(0.2);
+    expect(b.mode).toBe("walk");
+  });
+
+  it("empties on a knockout and stays after a fall of one's own", () => {
+    for (const [by, left] of [
+      ["a", 0],
+      [null, 0.7],
+    ] as const) {
+      const m = fight();
+      get(m, "b").meter = 0.7;
+      fell(m, "b", by);
+      run(m, SUMO.match.respawn + 0.1);
+      expect(get(m, "b").meter).toBe(left);
+    }
   });
 });
 

@@ -3,7 +3,7 @@ export interface Vec2 {
   y: number;
 }
 
-export type Mode = "walk" | "charge" | "roll" | "recover" | "dizzy" | "out";
+export type Mode = "walk" | "charge" | "roll" | "recover" | "stunned" | "out";
 
 export interface Wrestler {
   id: string;
@@ -19,6 +19,8 @@ export interface Wrestler {
   /** Latest input. */
   stick: Vec2;
   dash: boolean;
+  /** 0…1: how much he has taken; the fuller, the further every hit sends him. */
+  meter: number;
   /** Seconds of poor grip left after a shove. */
   knocked: number;
   /** 0 on the platform, negative once falling. */
@@ -51,13 +53,18 @@ export const SUMO = {
   /** Any speed after a shove or a bounce. */
   maxSpeed: 22,
   walk: { speed: 4, turn: 10 },
-  /** `full` = s to full power; held past `dizzyAfter` he gets dizzy. */
+  /** `full` = s to full power; held past `dizzyAfter` he is stunned. */
   charge: { creep: 0.6, turn: 5, full: 1, dizzyAfter: 1.5 },
   launch: { min: 8, max: 18 },
   roll: { drag: 11, endSpeed: 3.5 },
   recover: 0.45,
-  dizzy: 1.2,
-  dizzyMass: 0.6,
+  /** `mass` = how hard a stunned wrestler is to push. */
+  stun: { time: 2, mass: 0.6 },
+  /**
+   * `hit` = what the hardest hit adds. A hit sends him `base` + `gain` × meter times as fast; a full
+   * meter stuns and drops to `after`.
+   */
+  meter: { hit: 0.3, base: 0.8, gain: 1.2, after: 0.5 },
   /** Hits from within `angle` of a charging wrestler's heading are blocked. */
   guard: { angle: (70 * Math.PI) / 180, mass: 8, bounce: 0.5 },
   /** How fast (m/s²) feet can change the velocity: normally, after a shove. */
@@ -84,6 +91,7 @@ export function newWrestler(id: string): Wrestler {
     power: 0,
     stick: { x: 0, y: 0 },
     dash: false,
+    meter: 0,
     knocked: 0,
     height: 0,
     fallSpeed: 0,
@@ -134,7 +142,7 @@ export function guards(w: Wrestler, nx: number, ny: number): boolean {
 
 /** How hard `w` is to push; `guarding` as told by `guards`. */
 export function massOf(w: Wrestler, guarding: boolean): number {
-  return (w.mode === "dizzy" ? SUMO.dizzyMass : 1) * (guarding ? SUMO.guard.mass : 1);
+  return (w.mode === "stunned" ? SUMO.stun.mass : 1) * (guarding ? SUMO.guard.mass : 1);
 }
 
 /** Applies a shove: caps the speed, breaks an unguarded charge, and takes his grip while he slides. */

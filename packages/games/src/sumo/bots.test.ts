@@ -273,7 +273,7 @@ describe("bots", () => {
     let launches = 0;
     for (let seed = 1; seed <= 60; seed++) {
       field(seed).play((events) => {
-        dizzy += events.filter((e) => e.type === "dizzy").length;
+        dizzy += events.filter((e) => e.type === "stun" && e.cause === "charge").length;
         launches += events.filter((e) => e.type === "launch").length;
       });
     }

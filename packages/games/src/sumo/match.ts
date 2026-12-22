@@ -1,6 +1,7 @@
 import type { GameResult } from "../types.ts";
 import { RINGS, drumsAt, pickLayout, startPose } from "./arena.ts";
 import type { Drum, LayoutId } from "./arena.ts";
+import { addMeter, knockback, stun } from "./meter.ts";
 import {
   SUMO,
   canCharge,
@@ -19,6 +20,8 @@ import {
 } from "./sumo.ts";
 import type { Vec2, Wrestler } from "./sumo.ts";
 
+export type StunCause = "meter" | "charge" | "guard" | "slap" | "fish";
+
 export type SumoEvent =
   | { type: "fight" }
   | { type: "launch"; id: string; power: number }
@@ -26,7 +29,7 @@ export type SumoEvent =
   | { type: "hit"; by: string; to: string; pos: Vec2; force: number; blocked: boolean }
   /** `drum` = its index in `drums` at that moment. */
   | { type: "drum"; id: string; drum: number; pos: Vec2 }
-  | { type: "dizzy"; id: string }
+  | { type: "stun"; id: string; cause: StunCause }
   | { type: "crack"; ring: number }
   | { type: "drop"; ring: number }
   | { type: "out"; id: string; by: string | null; pos: Vec2 }
@@ -240,12 +243,11 @@ export class SumoMatch {
     if (w.mode === "charge") {
       w.power = Math.min(1, w.modeTime / SUMO.charge.full);
       if (w.modeTime > SUMO.charge.dizzyAfter) {
-        setMode(w, "dizzy");
-        this.events.push({ type: "dizzy", id: w.id });
+        this.stunned(w, "charge");
       }
     } else if (
       (w.mode === "recover" && w.modeTime >= SUMO.recover) ||
-      (w.mode === "dizzy" && w.modeTime >= SUMO.dizzy)
+      (w.mode === "stunned" && w.modeTime >= SUMO.stun.time)
     ) {
       setMode(w, "walk");
     }
@@ -329,12 +331,31 @@ export class SumoMatch {
       if (b.mode === "roll" && aGuards) {
         setMode(b, "recover");
       }
-      shove(a, -nx * da, -ny * da, aGuards);
-      shove(b, nx * db, ny * db, bGuards);
       const [by, to] = byA ? [a, b] : [b, a];
+      const blocked = byA ? bGuards : aGuards;
+      // Only the one hit flies further for what he has taken before; the other just recoils.
+      const far = blocked ? 1 : knockback(to.meter);
+      const forA = byA ? 1 : far;
+      const forB = byA ? far : 1;
+      shove(a, -nx * da * forA, -ny * da * forA, aGuards);
+      shove(b, nx * db * forB, ny * db * forB, bGuards);
       const reach = radiusOf(a);
       const pos = { x: a.pos.x + nx * reach, y: a.pos.y + ny * reach };
-      this.hit(by, to, pos, approach, byA ? bGuards : aGuards);
+      this.hit(by, to, pos, approach, blocked);
+      if (!blocked) {
+        this.fill(to, SUMO.meter.hit * Math.min(1, approach / SUMO.launch.max));
+      }
+    }
+  }
+
+  private stunned(w: Wrestler, cause: StunCause): void {
+    stun(w);
+    this.events.push({ type: "stun", id: w.id, cause });
+  }
+
+  private fill(w: Wrestler, amount: number): void {
+    if (addMeter(w, amount)) {
+      this.stunned(w, "meter");
     }
   }
 
@@ -448,7 +469,9 @@ export class SumoMatch {
         continue;
       }
       const { pos, heading } = this.freshSpot();
-      Object.assign(w, newWrestler(w.id), { pos, heading, stick: w.stick, dash: w.dash });
+      // A knockout empties the meter; jumping off is no way to recover.
+      const meter = w.touchedBy === null ? w.meter : 0;
+      Object.assign(w, newWrestler(w.id), { pos, heading, meter, stick: w.stick, dash: w.dash });
       remember(w); // nobody is drawn on the way there
       this.events.push({ type: "back", id: w.id });
     }

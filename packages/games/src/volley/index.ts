@@ -2,7 +2,7 @@ import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import { createHud } from "./hud.ts";
 import { VolleyMatch } from "./match.ts";
-import { isBigMoment, paceOf } from "./pace.ts";
+import { PACE, isDeciding, paceOf } from "./pace.ts";
 import { createRenderer } from "./render.ts";
 
 const MAX_DT = 1 / 20; // s of real time; a stalled tab resumes without a huge step
@@ -45,14 +45,14 @@ function create(ctx: GameContext): GameInstance {
     const real = last === null ? 0 : Math.min((now - last) / 1000, MAX_DT);
     last = now;
     sinceBig += real;
+    if (sinceBig >= PACE.slowFor && isDeciding(match)) {
+      sinceBig = 0;
+    }
     const dt = real * paceOf(calm ? Infinity : sinceBig);
 
     driveBots(dt);
     match.update(dt);
     const events = match.takeEvents();
-    if (isBigMoment(events, match.crossings)) {
-      sinceBig = 0;
-    }
     renderer.update(events, dt);
     hud.update(events, real);
     if (events.some((e) => e.type === "end")) {

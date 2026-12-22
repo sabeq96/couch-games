@@ -4,7 +4,7 @@ import { BALL, clearingTime, hurry, launch, stepBall, stretch } from "./ball.ts"
 import type { Ball, Vec3 } from "./ball.ts";
 import { isIn, serveSpot, sideOf, startSpot } from "./court.ts";
 import type { Team } from "./court.ts";
-import { Crab } from "./crab.ts";
+import { CRAB, Crab } from "./crab.ts";
 import { HOOKS, ODD, flightFactor, worthOf } from "./hooks.ts";
 import type { Kind } from "./hooks.ts";
 import { DIVE, STILL_STICK, dive, jump, knockDown, newPlayer, stepPlayer } from "./player.ts";
@@ -193,8 +193,9 @@ export class VolleyMatch {
         stepPlayer(p, dt);
       }
     }
-    // It only trips anyone while the ball is in play.
-    for (const id of this.crab.step(dt, this.phase === "rally" ? this.players : [])) {
+    // It only trips anyone once the serve has had its time to arrive.
+    const trips = this.phase === "rally" && this.phaseTime >= CRAB.grace;
+    for (const id of this.crab.step(dt, trips ? this.players : [])) {
       this.events.push({ type: "trip", id });
     }
     this.answer();

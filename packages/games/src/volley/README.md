@@ -16,8 +16,8 @@ Two against two on a beach court, for 1–4 players. Bots take the free places. 
 - **Hot ball:** shots over the net get faster each time the ball crosses it; passes keep their arc. From the 6th crossing it glows and the point is worth 2.
 - **Final rush:** in the last 30 s every point is worth 2. A point is never worth more.
 - **Odd balls:** after every 4 to 6 points one rally is played with a balloon (floats, drifts) or a coconut (heavy, drops fast), called before the serve. Aimed shots still land where aimed.
-- **Crab:** walks up one half, then down the other. In a rally it trips whoever on the sand it runs into, for 0.8 s; then it leaves them alone until 2 s after the trip.
-- **Slow motion:** on the winning point and on the point ending a hot rally. Off with reduced motion.
+- **Crab:** walks up one half, then down the other. In a rally, from 2.5 s after the serve, it trips whoever on the sand it runs into, for 0.8 s; then it leaves them alone until 2 s after the trip.
+- **Slow motion:** as the ball comes down where nobody stands for it, if that point wins the match or ends a hot rally. Off with reduced motion.
 
 ## Features
 

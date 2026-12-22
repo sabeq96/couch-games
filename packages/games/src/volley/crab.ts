@@ -5,9 +5,10 @@ import type { Player } from "./player.ts";
 
 /**
  * It walks `speed` m/s along the middle of a half, `x` m from the net, and trips a player within
- * `radius` m for `trip` s; then it leaves that one alone until `immune` s after the trip.
+ * `radius` m for `trip` s; then it leaves that one alone until `immune` s after the trip. It trips
+ * nobody for the first `grace` s of a rally: they stand waiting for the serve.
  */
-export const CRAB = { x: 4, speed: 1.2, radius: 0.6, trip: 0.8, immune: 2 };
+export const CRAB = { x: 4, speed: 1.2, radius: 0.6, trip: 0.8, immune: 2, grace: 2.5 };
 
 /** Its round, in order: up the left half, under the net, down the right half and back. */
 const CORNERS: ReadonlyArray<Spot> = [

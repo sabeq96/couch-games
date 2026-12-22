@@ -68,7 +68,7 @@ describe("crab", () => {
     expect(crab.step(MATCH.step, [away])).toEqual([]);
   });
 
-  it("trips in a rally only, saying who", () => {
+  it("trips in a rally only, after the serve has had its time, saying who", () => {
     const m = new VolleyMatch(["a", "b", "c"], () => 0.5);
     const c = m.players[2]; // on the left, where the crab starts
     const trips = (seconds: number) => {
@@ -82,7 +82,24 @@ describe("crab", () => {
     };
     expect(trips(1)).toEqual([]);
     m.input("a", { button: "a", down: true });
-    expect(trips(0.1)).toEqual([{ type: "trip", id: "c" }]);
+    Object.assign(m.ball.pos, { x: -7, y: 40, z: 0 }); // kept up
+    expect(trips(CRAB.grace - 0.1)).toEqual([]);
+    expect(trips(0.2)).toEqual([{ type: "trip", id: "c" }]);
     expect(c.mode).toBe("down");
+  });
+
+  it("leaves a receiver on their feet while the serve flies to them", () => {
+    const m = new VolleyMatch(["a", "b", "c", "d"], () => 0.5);
+    const receiver = m.players[1];
+    m.input("a", { button: "a", down: true });
+    m.takeEvents();
+    let flown = 0;
+    for (; flown < CRAB.grace - 0.1 && m.touches.team === "left"; flown += MATCH.step) {
+      Object.assign(m.crab.pos, receiver.pos);
+      m.update(MATCH.step);
+      expect(m.takeEvents().map((e) => e.type)).not.toContain("trip");
+      expect(receiver.mode).toBe("stand");
+    }
+    expect(flown).toBeGreaterThan(1.5); // the whole flight of the serve
   });
 });

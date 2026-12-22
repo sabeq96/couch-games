@@ -30,7 +30,7 @@ const FLOOR = { shadow: 0.03, ring: 0.04 };
 const TAG = { wide: 2.4, tall: 0.6, above: 0.45, pixels: 128 };
 
 const UP = new Vector3(0, 1, 0);
-const BALLS = { ball: PALETTE.cream, balloon: PALETTE.brick, coconut: PALETTE.wood };
+const BALLS = { ball: PALETTE.cream, balloon: PALETTE.blush, coconut: PALETTE.wood };
 
 /** A name in the player's colour that always faces the camera. */
 function nameTag(name: string, color: string): Sprite {

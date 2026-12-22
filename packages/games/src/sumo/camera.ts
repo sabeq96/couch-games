@@ -1,10 +1,14 @@
 import { PerspectiveCamera } from "three";
 import { RINGS } from "./arena.ts";
+import { drawnAt, newDrawn } from "./drawn.ts";
 import type { SumoMatch } from "./match.ts";
+import { PACE } from "./pace.ts";
 import { SUMO } from "./sumo.ts";
 
+/** Share of the screen's height the players' cards take at the top. */
+export const CARDS = 0.11;
 /** The platform and everyone on it stay between these edges of the picture (−1…1). */
-export const FRAME = { side: 0.96, bottom: -0.94, top: 0.78 };
+export const FRAME = { side: 0.96, bottom: -0.94, top: 1 - 2 * CARDS };
 
 const VIEW = {
   fov: 40,
@@ -38,6 +42,7 @@ const LOST = -8;
 export class ArenaCamera {
   readonly camera = new PerspectiveCamera(VIEW.fov, 1, VIEW.near, VIEW.far);
   private radius: number = RINGS[0];
+  private readonly at = newDrawn();
   private leanX = 0;
   private leanZ = 0;
 
@@ -54,7 +59,11 @@ export class ArenaCamera {
 
   /** `dt` in real seconds: slow motion does not slow the camera. */
   update(match: SumoMatch, dt: number): void {
-    const want = Math.max(VIEW.smallest, match.radius);
+    // Once the last fall has been seen it backs out, so the next round starts in full view.
+    const slow = PACE.slow * PACE.slowFor;
+    const closeUp =
+      match.phase === "fight" || (match.phase === "roundEnd" && match.phaseTime < slow);
+    const want = closeUp ? Math.max(VIEW.smallest, match.radius) : RINGS[0];
     const tau = want < this.radius ? VIEW.closer : VIEW.back;
     this.radius += (want - this.radius) * (1 - Math.exp(-dt / tau));
 
@@ -62,9 +71,10 @@ export class ArenaCamera {
     let z = 0;
     let n = 0;
     for (const w of match.wrestlers) {
-      if (w.height > LOST) {
-        x += w.pos.x;
-        z += w.pos.y;
+      const { height, x: wx, y: wz } = drawnAt(match, w, this.at);
+      if (height > LOST) {
+        x += wx;
+        z += wz;
         n++;
       }
     }

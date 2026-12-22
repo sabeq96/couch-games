@@ -6,7 +6,7 @@ import { SumoMatch } from "./match.ts";
 import { paceOf } from "./pace.ts";
 import { createRenderer } from "./render.ts";
 
-const MAX_DT = 1 / 20; // s; a stalled tab resumes without a huge step
+const MAX_DT = 1 / 20; // s of real time; a stalled tab resumes without a huge step
 const FILL_TO = 4; // wrestlers; bots take the free places
 const STANDINGS = 4000; // ms the final standings stay
 
@@ -32,7 +32,7 @@ export const sumo: GameDefinition = {
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const colors = Object.fromEntries(entrants.map((e) => [e.id, e.color]));
     const renderer = createRenderer(ctx.container, match, colors, setting, calm);
-    const hud = createHud(ctx.container, match, entrants, people);
+    const hud = createHud(ctx.container, match, entrants, people, calm);
 
     /** The final order, with names for the bots. */
     const result = () => ({
@@ -50,7 +50,7 @@ export const sumo: GameDefinition = {
       const real = last === null ? 0 : Math.min((now - last) / 1000, MAX_DT);
       last = now;
       sinceLastOut += real;
-      const dt = Math.min(real * paceOf(match, people, calm ? Infinity : sinceLastOut), MAX_DT);
+      const dt = real * paceOf(match, people, calm ? Infinity : sinceLastOut);
 
       driveBots(dt);
       match.update(dt);

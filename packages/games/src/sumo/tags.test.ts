@@ -55,4 +55,18 @@ describe("placeTags", () => {
     settle(tags, 80);
     expect(tags[0].y - tags[0].lift - tags[0].h).toBeGreaterThanOrEqual(80 - 0.01);
   });
+
+  it.each([
+    [[at(100, 70), at(110, 74)]],
+    [[at(100, 85), at(110, 90), at(120, 95), at(60, 140)]],
+    [[at(100, 104), at(110, 104), at(130, 104)]],
+  ])("keeps them apart where the cards leave no room to move up", (tags) => {
+    settle(tags, 80);
+    tags.forEach((a, i) => {
+      expect(a.y - a.lift - a.h).toBeGreaterThanOrEqual(80 - 0.01);
+      for (const b of tags.slice(i + 1)) {
+        expect(overlap(a, b)).toBe(false);
+      }
+    });
+  });
 });

@@ -20,7 +20,7 @@ import {
 } from "three";
 import type { IUniform, Material, Scene } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { RINGS } from "./arena.ts";
+import { RINGS, drumsAt } from "./arena.ts";
 import type { Drum } from "./arena.ts";
 import type { Setting } from "./conditions.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
@@ -581,6 +581,8 @@ function createDrums(group: Group, match: SumoMatch, look: Look, shared: Shared)
           nearest.hit = 0;
         }
       }
+      // Slots keep the order of the layout.
+      const drawn = drumsAt(match.layout, match.drawnTime);
       for (let i = 0; i < slots.length; i++) {
         const slot = slots[i];
         if (!slot.used || slot.fall > FALL_SHOWN) {
@@ -592,8 +594,8 @@ function createDrums(group: Group, match: SumoMatch, look: Look, shared: Shared)
           let stands = false;
           for (const { pos } of match.drums) {
             if (Math.hypot(pos.x - slot.x, pos.y - slot.z) < 0.8) {
-              slot.x = pos.x;
-              slot.z = pos.y;
+              slot.x = drawn[i].pos.x;
+              slot.z = drawn[i].pos.y;
               stands = true;
               break;
             }

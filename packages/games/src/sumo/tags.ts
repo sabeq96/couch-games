@@ -20,9 +20,20 @@ export function newTag(): Tag {
 
 const order: Array<Tag> = [];
 
+/** Whether two tags will be closer than `GAP` once they are where they are going. */
+function overlap(a: Tag, b: Tag): boolean {
+  const low = a.y - a.goal;
+  const other = b.y - b.goal;
+  return (
+    Math.abs(a.x - b.x) < (a.w + b.w) / 2 + GAP &&
+    low > other - b.h - GAP + 0.01 &&
+    low - a.h < other + GAP - 0.01
+  );
+}
+
 /**
  * Stacks tags that would cover each other: the front wrestler's stays at his head, the ones behind
- * move up. None goes above `top`.
+ * move up. None goes above `top`: where there is no room left, the rest moves down.
  */
 export function placeTags(tags: ReadonlyArray<Tag>, top: number, dt: number): void {
   order.length = 0;
@@ -41,18 +52,28 @@ export function placeTags(tags: ReadonlyArray<Tag>, top: number, dt: number): vo
       moved = false;
       for (let k = 0; k < i; k++) {
         const o = order[k];
-        const beside = Math.abs(t.x - o.x) >= (t.w + o.w) / 2 + GAP;
-        const low = o.y - o.goal;
-        const mine = t.y - t.goal;
-        if (!beside && mine > low - o.h - GAP + 0.01 && mine - t.h < low + GAP) {
-          t.goal = t.y - (low - o.h - GAP);
+        if (overlap(t, o)) {
+          t.goal = t.y - (o.y - o.goal - o.h - GAP);
+          moved = true;
+        }
+      }
+    }
+  });
+  order.sort((a, b) => a.y - a.goal - (b.y - b.goal));
+  order.forEach((t, i) => {
+    t.goal = Math.min(t.goal, t.y - t.h - top);
+    for (let moved = true; moved;) {
+      moved = false;
+      for (let k = 0; k < i; k++) {
+        const low = order[k].y - order[k].goal;
+        if (overlap(t, order[k])) {
+          t.goal = t.y - t.h - (low + GAP);
           moved = true;
         }
       }
     }
   });
   for (const t of order) {
-    t.goal = Math.min(t.goal, t.y - t.h - top);
     t.lift += (t.goal - t.lift) * (1 - Math.exp(-dt / EASE));
   }
 }

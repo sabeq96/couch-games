@@ -15,11 +15,12 @@ import {
 import type { Blending, IUniform, Scene } from "three";
 import { RINGS } from "./arena.ts";
 import type { Setting } from "./conditions.ts";
+import { drawnAt, newDrawn } from "./drawn.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
 import type { PickupKind } from "./pickups.ts";
 import { CLOUD_LEVEL, LOOKS } from "./settings.ts";
 import { SUMO, radiusOf } from "./sumo.ts";
-import type { Vec2, Wrestler } from "./sumo.ts";
+import type { Moment, Wrestler } from "./sumo.ts";
 import { BODY } from "./wrestlerModel.ts";
 
 export interface Fx {
@@ -367,13 +368,13 @@ class Trails {
     this.lines[line].used = 0;
   }
 
-  /** Lays the ribbon of one wrestler up to where he is now. */
-  update(line: number, w: Wrestler, now: number): void {
+  /** Lays the ribbon of one wrestler up to where he is drawn now. */
+  update(line: number, w: Wrestler, drawn: Moment, now: number): void {
     const l = this.lines[line];
     const { points } = TRAIL;
     if (w.mode === "roll") {
       const n = l.used;
-      const moved = n < 2 || Math.hypot(w.pos.x - l.x[n - 2], w.pos.y - l.z[n - 2]) > TRAIL.gap;
+      const moved = n < 2 || Math.hypot(drawn.x - l.x[n - 2], drawn.y - l.z[n - 2]) > TRAIL.gap;
       if (moved && n === points) {
         l.x.copyWithin(0, 1);
         l.z.copyWithin(0, 1);
@@ -383,8 +384,8 @@ class Trails {
       }
       // The last point stays with him.
       const last = l.used - 1;
-      l.x[last] = w.pos.x;
-      l.z[last] = w.pos.y;
+      l.x[last] = drawn.x;
+      l.z[last] = drawn.y;
       l.born[last] = now;
     }
     const wide = TRAIL.wide * radiusOf(w);
@@ -676,12 +677,13 @@ export function createFx(
     }
   };
 
+  const drawn = newDrawn();
+
   /** Dust from feet, slides and rolls, and the hole in the clouds where someone went through. */
-  const follow = (w: Wrestler, i: number) => {
+  const follow = (w: Wrestler, pos: Moment, i: number) => {
     const path = paths[i];
-    const pos: Vec2 = w.pos;
     if (w.mode === "out") {
-      if (!path.sunk && w.height < CLOUD_LEVEL + 1) {
+      if (!path.sunk && pos.height < CLOUD_LEVEL + 1) {
         path.sunk = true;
         puffs(cloud, pos.x, pos.y, 14, 5, 1.5, CLOUD_LEVEL + 1.6);
       }
@@ -697,8 +699,8 @@ export function createFx(
       const back = (w.mode === "roll" ? 0.7 : 0.3) * BODY;
       puffs(
         clay,
-        pos.x - Math.cos(w.heading) * back,
-        pos.y - Math.sin(w.heading) * back,
+        pos.x - Math.cos(pos.heading) * back,
+        pos.y - Math.sin(pos.heading) * back,
         w.mode === "roll" || sliding ? 2 : 1,
         0.9,
         w.giant > 0 ? 0.65 : 0.36,
@@ -711,8 +713,9 @@ export function createFx(
       time.value += dt;
       events.forEach(onEvent);
       match.wrestlers.forEach((w, i) => {
-        follow(w, i);
-        trails.update(i, w, time.value);
+        drawnAt(match, w, drawn);
+        follow(w, drawn, i);
+        trails.update(i, w, drawn, time.value);
       });
     },
     dispose() {

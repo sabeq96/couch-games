@@ -23,6 +23,7 @@ import {
 import type { IUniform, Scene, BufferGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { NO_COLOR } from "../colors.ts";
+import { drawnAt, newDrawn } from "./drawn.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
 import { addRimLight } from "./rimLight.ts";
 import { SUMO } from "./sumo.ts";
@@ -382,6 +383,8 @@ function reset(f: Figure, w: Wrestler): void {
 
 // Scratch, so nothing is allocated per frame.
 const input = newPoseInput();
+/** How the wrestler in hand is drawn. */
+const at = newDrawn();
 const yaw = new Quaternion();
 const q = new Quaternion();
 const matrix = new Matrix4();
@@ -598,12 +601,13 @@ export function createWrestlers(
 
   const move = (w: Wrestler, f: Figure, dt: number) => {
     f.clock += dt;
-    const dx = w.pos.x - f.last.x;
-    const dz = w.pos.y - f.last.y;
-    f.last.x = w.pos.x;
-    f.last.y = w.pos.y;
-    const cos = Math.cos(w.heading);
-    const sin = Math.sin(w.heading);
+    // His steps and rolls follow the way he is drawn, not the raw one.
+    const dx = at.x - f.last.x;
+    const dz = at.y - f.last.y;
+    f.last.x = at.x;
+    f.last.y = at.y;
+    const cos = Math.cos(at.heading);
+    const sin = Math.sin(at.heading);
     const speed = Math.hypot(w.vel.x, w.vel.y);
 
     // What he does, and how far he is into it.
@@ -632,8 +636,8 @@ export function createWrestlers(
     f.strandX.v -= clamp(df, 8) * STRANDS.lag;
     f.strandZ.v += clamp(ds, 8) * STRANDS.lag;
 
-    input.modeTime = w.modeTime;
-    input.power = w.power;
+    input.modeTime = Math.max(0, w.modeTime - (1 - match.fraction) * SUMO.step);
+    input.power = at.power;
     input.phase = f.phase;
     input.stride = f.stride;
     input.clock = f.clock;
@@ -662,7 +666,7 @@ export function createWrestlers(
     f.size.x += size;
 
     // The ball rolls true to the floor; afterwards he comes undone rolling on until upright.
-    yaw.setFromAxisAngle(UP, -w.heading);
+    yaw.setFromAxisAngle(UP, -at.heading);
     if (w.mode === "roll") {
       // From how he was last drawn: his heading may already have bounced off something.
       f.tuck = Math.min(1, f.tuck + dt / TUCK);
@@ -685,7 +689,7 @@ export function createWrestlers(
   const place = (w: Wrestler, f: Figure, i: number, dt: number) => {
     const visible = w.height > SUMO.fall.gone;
     f.root.visible = f.mesh.visible = visible;
-    f.root.position.set(w.pos.x, w.height, w.pos.y);
+    f.root.position.set(at.x, at.height, at.y);
     const wide = BODY * f.size.x;
     f.root.scale.setScalar(wide);
     const s = clamp(f.squash.x, SQUASH.max);
@@ -697,7 +701,7 @@ export function createWrestlers(
     // Straining: glows, and flickers just before he loses it.
     const late = w.mode === "charge" && w.modeTime > SUMO.charge.full;
     const flicker = late ? 0.72 + 0.28 * Math.sin(f.clock * GLOW.warn) : 1;
-    const glow = w.mode === "charge" ? w.power * w.power * flicker : 0;
+    const glow = w.mode === "charge" ? at.power * at.power * flicker : 0;
     f.dyes.glow.value += (glow - f.dyes.glow.value) * ease(dt, late ? 0.01 : 0.06);
 
     f.studSize += ((w.spikes > 0 ? 1 : 0) - f.studSize) * ease(dt, 0.07);
@@ -717,25 +721,25 @@ export function createWrestlers(
     f.root.updateMatrixWorld(true);
     f.head.set(0, RIG.top + 0.12, 0).applyMatrix4(f.bones.head.matrixWorld);
     // A name circling a rolling ball would be unreadable: it waits above.
-    const above = w.height + 2 * SUMO.radius * f.size.x + 0.2 * wide;
+    const above = at.height + 2 * SUMO.radius * f.size.x + 0.2 * wide;
     const tucked = smooth(f.tuck);
-    f.head.x += (w.pos.x - f.head.x) * tucked;
+    f.head.x += (at.x - f.head.x) * tucked;
     f.head.y += (above - f.head.y) * tucked;
-    f.head.z += (w.pos.y - f.head.z) * tucked;
+    f.head.z += (at.y - f.head.z) * tucked;
 
     if (w.mode === "out") {
       rings.setMatrixAt(i, HIDDEN);
       pointers.setMatrixAt(i, HIDDEN);
     } else {
-      matrix.compose(from.set(w.pos.x, RING.y, w.pos.y), yaw, scale.setScalar(wide));
+      matrix.compose(from.set(at.x, RING.y, at.y), yaw, scale.setScalar(wide));
       rings.setMatrixAt(i, matrix);
       const reach = (RING.inner + 0.05) * wide;
       from.set(
-        w.pos.x + Math.cos(w.heading) * reach,
+        at.x + Math.cos(at.heading) * reach,
         RING.y - 0.012, // its tail goes under the ring
-        w.pos.y + Math.sin(w.heading) * reach,
+        at.y + Math.sin(at.heading) * reach,
       );
-      const long = RING.tail + (w.mode === "charge" ? w.power * RING.reach : 0);
+      const long = RING.tail + (w.mode === "charge" ? at.power * RING.reach : 0);
       // It grows with the charge itself, and only shrinks back softly.
       f.pointer = Math.max(long, f.pointer + (long - f.pointer) * ease(dt, 0.06));
       pointers.setMatrixAt(i, matrix.compose(from, yaw, scale.set(f.pointer * wide, 1, wide)));
@@ -766,6 +770,7 @@ export function createWrestlers(
     let dizzy = false;
     match.wrestlers.forEach((w, i) => {
       const f = figures.get(w.id)!;
+      drawnAt(match, w, at);
       move(w, f, dt);
       place(w, f, i, dt);
       dizzy ||= f.stars >= 0.02;

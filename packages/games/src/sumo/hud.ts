@@ -1,5 +1,6 @@
 import { awards } from "./awards.ts";
 import { RINGS } from "./arena.ts";
+import { CARDS } from "./camera.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
 import { paceOf } from "./pace.ts";
 import type { Spot } from "./render.ts";
@@ -14,6 +15,7 @@ const RING_NAMES = ["Outer ring", "Next ring", "Next ring"];
 /** m a wrestler is wide and tall on the screen, to keep other people's names off him. */
 const BODY = { half: 0.89 * SUMO.radius, tall: 2.11 * SUMO.radius };
 
+// The rail above the cards takes 1.5 of the height the camera leaves free for them.
 // Everything hangs like the split cloth curtains (noren) at a tournament: plain dyed cloth, ink,
 // paper white. Won rounds are white stars, as in real sumo: a white disc for each win.
 const STYLE = `
@@ -28,7 +30,7 @@ const STYLE = `
 .sumo-cards::before { content: ""; position: absolute; top: calc(0.7 * var(--u)); left: 0; right: 0;
   height: calc(1.1 * var(--u)); border-radius: 9em; background: #6b3f24; box-shadow: 0 0.2vh 0 #2f1a12; }
 .sumo-card { position: relative; flex: 0 1 calc(25 * var(--u)); width: calc(25 * var(--u)); min-width: 0; box-sizing: border-box;
-  height: calc(9.6 * var(--u)); padding: calc(0.9 * var(--u)) calc(0.9 * var(--u)) 0; text-align: center;
+  height: calc(${(100 * CARDS - 1.5).toFixed(1)} * var(--u)); padding: calc(0.9 * var(--u)) calc(0.9 * var(--u)) 0; text-align: center;
   border-radius: 0 0 calc(0.7 * var(--u)) calc(0.7 * var(--u)); box-shadow: 0 calc(0.5 * var(--u)) 0 rgba(23,19,31,0.45);
   transform-origin: top; transition: height 0.35s ease-in, background 0.35s; }
 .sumo-card.out { height: calc(5.4 * var(--u)); background: color-mix(in srgb, var(--cloth) 30%, #3a3540);
@@ -57,10 +59,10 @@ const STYLE = `
 .sumo-fuse { position: absolute; left: 0; bottom: 0; height: calc(0.7 * var(--u)); width: 100%; background: var(--paper);
   transform-origin: left; }
 
-.sumo-count { position: absolute; left: 50%; top: 49%; width: calc(18 * var(--u)); height: calc(18 * var(--u));
-  margin: calc(-9 * var(--u)); border-radius: 50%; background: var(--red); display: grid; place-items: center;
-  font-size: calc(14 * var(--u)); line-height: 1; box-shadow: 0 0 0 calc(0.9 * var(--u)) var(--paper); }
-.sumo-count.go { font-size: calc(8.5 * var(--u)); }
+.sumo-count { position: absolute; left: 50%; top: 48%; width: calc(15 * var(--u)); height: calc(15 * var(--u));
+  margin: calc(-7.5 * var(--u)); border-radius: 50%; background: var(--red); display: grid; place-items: center;
+  font-size: calc(12 * var(--u)); line-height: 1; box-shadow: 0 0 0 calc(0.9 * var(--u)) var(--paper); }
+.sumo-count.go { font-size: calc(7 * var(--u)); }
 
 .sumo-news { position: absolute; left: calc(2.2 * var(--u)); bottom: calc(2.4 * var(--u)); display: flex; flex-direction: column;
   align-items: flex-start; gap: calc(0.9 * var(--u)); font-size: calc(3 * var(--u)); }
@@ -114,12 +116,13 @@ function dye(el: HTMLElement, color: string): void {
 const RED = "#d5321f";
 const INDIGO = "#1d2447";
 
-/** Drawn as HTML over the 3D picture. `people` = ids that are not bots. */
+/** Drawn as HTML over the 3D picture. `people` = ids that are not bots, `calm` = nothing swells. */
 export function createHud(
   container: HTMLElement,
   match: SumoMatch,
   entrants: ReadonlyArray<{ id: string; name: string; color: string }>,
   people: Array<string>,
+  calm: boolean,
 ): SumoHud {
   const root = div(container, "sumo-hud");
   const style = document.createElement("style");
@@ -135,6 +138,7 @@ export function createHud(
     );
   };
 
+  const count = div(root, "sumo-count"); // first, so no name is ever under it
   const tagLayer = div(root, "");
   const tagEls = entrants.map((e) => {
     const el = div(tagLayer, "sumo-tag sumo-name", e.name);
@@ -154,7 +158,6 @@ export function createHud(
   const news = div(root, "sumo-news");
   const lines: Array<{ el: HTMLElement; left: number }> = [];
   const call = div(root, "sumo-call");
-  const count = div(root, "sumo-count");
 
   // Sizes are read only when they may have changed, never in the middle of a frame.
   let ceiling = 0;
@@ -291,7 +294,7 @@ export function createHud(
       count.style.display = text === "" ? "none" : "";
     }
     if (text !== "") {
-      count.style.transform = `scale(${size.toFixed(3)})`;
+      count.style.transform = calm ? "" : `scale(${size.toFixed(3)})`;
       count.style.opacity = opacity.toFixed(3);
     }
   };

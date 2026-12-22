@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { RINGS } from "./arena.ts";
 import { ArenaCamera, FRAME } from "./camera.ts";
 import { SumoMatch } from "./match.ts";
+import { paceOf } from "./pace.ts";
 import { SUMO } from "./sumo.ts";
 
 const SCREENS = [
@@ -13,7 +14,9 @@ const SCREENS = [
 /** A giant, topknot included. */
 const TALL = 2.34 * SUMO.radius * SUMO.giant.scale;
 
-const newMatch = () => new SumoMatch(["a", "b", "c", "d"], () => 0.5);
+/** In a fight: only then does the camera go closer. */
+const newMatch = () =>
+  Object.assign(new SumoMatch(["a", "b", "c", "d"], () => 0.5), { phase: "fight" as const });
 
 /** A camera that has watched `match` until it stopped moving. */
 function settled(match: SumoMatch, width: number, height: number): ArenaCamera {
@@ -89,6 +92,38 @@ describe("ArenaCamera", () => {
       last = y;
     }
     expect(last).toBeLessThan(far * 0.75);
+  });
+
+  it.each([60, 30])("has the whole platform in view when a new round starts, at %s fps", (fps) => {
+    const match = newMatch();
+    const [first, ...others] = match.wrestlers;
+    first.pos = { x: 0, y: 0 };
+    others.forEach((w, i) => {
+      w.pos = { x: 20, y: 5 * i };
+    });
+    match.radius = RINGS[3];
+    const view = settled(match, 1920, 1080);
+    let sinceLastOut = Infinity;
+    for (let i = 0; i < 1000 && match.round === 1; i++) {
+      match.update(paceOf(match, ["a"], sinceLastOut) / fps);
+      sinceLastOut += 1 / fps;
+      if (match.takeEvents().some((e) => e.type === "out" && e.last)) {
+        sinceLastOut = 0;
+      }
+      view.update(match, 1 / fps);
+    }
+    expect(match.round).toBe(2);
+    view.camera.updateMatrixWorld();
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * 2 * Math.PI;
+      for (const y of [0, TALL]) {
+        const p = new Vector3(Math.cos(a) * RINGS[0], y, Math.sin(a) * RINGS[0]);
+        p.project(view.camera);
+        expect(Math.abs(p.x)).toBeLessThanOrEqual(1);
+        expect(p.y).toBeGreaterThanOrEqual(-1);
+        expect(p.y).toBeLessThanOrEqual(FRAME.top + 0.01);
+      }
+    }
   });
 
   it("leans toward the fight, only a little", () => {

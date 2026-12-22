@@ -15,6 +15,7 @@ import {
   massOf,
   newWrestler,
   radiusOf,
+  remember,
   setMode,
   shove,
 } from "./sumo.ts";
@@ -90,6 +91,10 @@ export class SumoMatch {
   pickups: Array<Pickup> = [];
   ice: Array<IcePatch> = [];
 
+  /** Drawing runs up to a step behind and blends the last two: 0 = the one before, 1 = now. */
+  fraction = 1;
+  private timeBefore = 0;
+
   private random: () => number;
   private events: Array<SumoEvent> = [];
   /** Time not yet stepped. */
@@ -148,6 +153,12 @@ export class SumoMatch {
       this.pending -= SUMO.step;
       this.step(SUMO.step);
     }
+    this.fraction = Math.min(1, Math.max(0, this.pending / SUMO.step));
+  }
+
+  /** `time` as it is to be drawn. */
+  get drawnTime(): number {
+    return this.timeBefore + (this.time - this.timeBefore) * this.fraction;
   }
 
   takeEvents(): Array<SumoEvent> {
@@ -172,7 +183,7 @@ export class SumoMatch {
     this.round++;
     this.phase = "countdown";
     this.phaseTime = 0;
-    this.time = 0;
+    this.time = this.timeBefore = 0;
     this.radius = RINGS[0];
     this.cracking = null;
     this.dropped = 0;
@@ -186,11 +197,14 @@ export class SumoMatch {
       // Seats turn by one each round, so nobody keeps a good one. Held input carries over.
       const pose = startPose((i + this.round - 1) % count, count);
       Object.assign(w, newWrestler(w.id), pose, { stick: w.stick, dash: w.dash });
+      remember(w); // nobody is drawn on the way to his seat
     });
     this.events.push({ type: "round", round: this.round, layout: this.layout });
   }
 
   private step(dt: number): void {
+    this.timeBefore = this.time;
+    this.wrestlers.forEach(remember);
     this.phaseTime += dt;
     if (this.phase === "countdown") {
       this.drums = drumsAt(this.layout, 0);

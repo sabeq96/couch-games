@@ -30,6 +30,17 @@ export interface Wrestler {
   /** Who gets the credit if he falls, and for how many more seconds. */
   touchedBy: string | null;
   touchedLeft: number;
+  /** How he was one step ago; only for drawing. */
+  before: Moment;
+}
+
+/** What is drawn of a wrestler's motion; (x, y) is his position. */
+export interface Moment {
+  x: number;
+  y: number;
+  height: number;
+  heading: number;
+  power: number;
 }
 
 export interface Stats {
@@ -101,11 +112,21 @@ export function newWrestler(id: string): Wrestler {
     fallSpeed: 0,
     touchedBy: null,
     touchedLeft: 0,
+    before: { x: 0, y: 0, height: 0, heading: 0, power: 0 },
   };
 }
 
 export function radiusOf(w: Wrestler): number {
   return SUMO.radius * (w.giant > 0 ? SUMO.giant.scale : 1);
+}
+
+/** Keeps how `w` is now as the moment before the next step. */
+export function remember(w: Wrestler): void {
+  w.before.x = w.pos.x;
+  w.before.y = w.pos.y;
+  w.before.height = w.height;
+  w.before.heading = w.heading;
+  w.before.power = w.power;
 }
 
 export function setMode(w: Wrestler, mode: Mode): void {
@@ -249,7 +270,7 @@ export function fall(w: Wrestler, dt: number): void {
 }
 
 /** Shortest turn from angle `a` to angle `b`. */
-function angleDelta(a: number, b: number): number {
+export function angleDelta(a: number, b: number): number {
   const d = (b - a) % (2 * Math.PI);
   return d > Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d;
 }

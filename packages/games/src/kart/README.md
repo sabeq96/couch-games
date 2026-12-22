@@ -1,0 +1,66 @@
+# Kart
+
+A three-lap kart race for 1–4 players in split screen, against bots. What every game shares: [games](../../README.md). Shared words: [glossary](../../../../GLOSSARY.md).
+
+## Features
+
+- **Race.** As a player I want a 1–4 player kart race on one track in split screen (the whole screen for 1, side by side for 2, quarters for 3–4, with an overview of the track in the spare quarter for 3), with a 3-2-1-GO countdown, 3 laps, my name, place, lap and held item in my view with a border in my colour, and banners for laps, falls, wrong way and my finish, so that I always know how I'm doing; when every player has finished, or 30 s after the first player to finish, the finishing order is the result.
+- **Controller.** As a player I want to steer my kart by tilting my phone like a steering wheel (it turns the kart relative to itself, gentler at top speed), hold the big A button for gas and B to brake (at a stop B reverses) and press X to use my item, so that I can drive without looking at my phone.
+- **Bots.** As a player I want bots with their own names and unused player colours to fill the grid to 8 karts, starting in front of me, using items and pads, and staying near the players, so that the track is never empty and I can race alone; nobody waits for a bot to finish.
+- **Items.** As a player I want mystery boxes that give me one item at a time — banana (dropped behind, spins out whoever hits it), bomb (dropped behind, blows whoever hits it several metres away in a tumble, costing most of their speed), rocket (homes on the kart one place ahead and spins it out), shield (blocks the next hit for a few seconds), speed (short boost) — each equally likely whatever my place, so that the boxes stay a surprise.
+- **Catch-up.** As a player I want my kart to get slightly faster on the road for each place I am behind, up to three, so that I can catch up and the race stays close.
+- **Bumps.** As a player I want karts to bump each other apart, and fences along both sides of the track to bump me back onto it, so that contact is fun and nobody leaves the track; trees and buildings outside the fence are only scenery.
+- **Jump.** As a player I want one big jump on the back straight, a tall ramp launching karts over a wide gorge, where enough speed carries me over (I keep my speed in the air, even when bumped) and too little drops me in and restarts me just after it from a standstill, so that taking it fast is the high point of the lap.
+- **Boost pads.** As a player I want glowing arrow pads on the straights that give me a one-second boost when I drive over them, so that picking my line through the lap pays off.
+- **Place labels.** As a player I want to see the place, in the kart's colour, above the nearest karts in my view so that I know who I am fighting.
+- **Day or night.** As a player I want each race to be randomly by day or by night (moonlight, headlights and lamps along the track) so that races look different.
+- **Settings.** As a player I want each race to be randomly set in a meadow, a desert, snow or a city, each with its own plants, buildings and monuments, so that races look different.
+- **Weather.** As a player I want drifting clouds and randomly clear, overcast or wet races (rain, or snowfall in the snow; never in the desert) that don't change how my kart drives, so that races have different moods.
+- **Hills.** As a player I want the road to climb and drop over hills that don't change how my kart drives, so that the track feels less flat.
+- **Surfaces.** As a player I want the road and the ground to look like real materials (worn asphalt, puddles in the rain, drifted snow and sand, grass, pavement) so that the track isn't plain.
+
+## Controls
+
+Layout `tilt-abx`, read in `Race.input`.
+
+| Control | Does                                   |
+| ------- | -------------------------------------- |
+| Tilt    | Steers                                 |
+| A       | Gas while held                         |
+| B       | Brake while held; reverses from a stop |
+| X       | Uses the held item                     |
+
+## Architecture
+
+| Part                       | Modules                                                                                      |
+| -------------------------- | -------------------------------------------------------------------------------------------- |
+| Rules, pure                | `race.ts` (laps, places, items in play), `kart.ts` (driving), `track.ts`, `items.ts`         |
+| Bots                       | `bots.ts`, through the same input as players                                                 |
+| What is where, pure        | `conditions.ts`, `terrain.ts`, `decor.ts`, `pose.ts`                                         |
+| Drawing: the world         | `world.ts` with `surface.ts`, `weather.ts`, `jump.ts`, `pads.ts`, `decorParts.ts`, `mesh.ts` |
+| Drawing: karts and effects | `actors.ts`, `kartModel.ts`, `blast.ts`                                                      |
+| Views and HUD              | `views.ts`, `labels.ts`, `hud.ts`                                                            |
+| Wiring                     | `index.ts`                                                                                   |
+
+The rules see a flat 2D track. Hills, the ramp's shape, settings, weather and time of day are only drawn, so they never change how a kart drives.
+
+## Glossary
+
+| Term            | Meaning                                                                                                                                                                                                                 |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Mystery box** | Spinning "?" cube in rows across the kart track. Driving through one gives a random item if the kart holds none; it comes back after a few seconds.                                                                     |
+| **Item**        | What a kart holds from a mystery box, one at a time: banana, bomb, rocket, shield or speed. All five are equally likely.                                                                                                |
+| **Lap**         | One trip round the kart track, counted when a kart crosses the start/finish line after passing every checkpoint in order. A race is 3 laps.                                                                             |
+| **Checkpoint**  | One of the ordered marks along the kart track a kart must pass for a lap to count, so cutting the infield or reversing over the line doesn't.                                                                           |
+| **Fence**       | Barrier along both sides of the kart track, a little outside the road edge. A kart that hits it bounces back inward; scenery outside it can't be reached.                                                               |
+| **Jump**        | The ramp on the kart back straight and the hole right after its lip, drawn as a gorge through the land. Crossing the lip forward launches the kart; air time grows with speed, and the kart keeps its speed in the air. |
+| **Fall**        | Dropping into the jump's hole: a kart that is on the ground over the hole falls for 1 s, then respawns.                                                                                                                 |
+| **Respawn**     | After a fall, the kart is put back on the road just after the hole, facing forward, from a standstill.                                                                                                                  |
+| **Wrong way**   | Banner a kart's view shows after it has driven backwards along the track faster than a crawl for over 1 s; it clears as soon as the kart moves forward again.                                                           |
+| **Setting**     | The surroundings of a race, picked at random: meadow, desert, snow or city. Drawn only.                                                                                                                                 |
+| **Weather**     | Clear, overcast or wet (rain, or snowfall in the snow setting), picked at random. Drawn only.                                                                                                                           |
+| **Hill**        | A rise in the kart road. Drawn only: the race rules treat the track as flat.                                                                                                                                            |
+| **Catch-up**    | Extra top speed a kart gets on the road for each place it is behind first place, up to three.                                                                                                                           |
+| **Boost pad**   | Glowing arrows on a straight of the kart track. Driving over them on the ground gives one second of boost, the same extra speed as the speed item.                                                                      |
+| **Grid**        | The starting places. Bots fill it up to `RACE.karts` (8).                                                                                                                                                               |
+| **Place label** | The place (1st, 2nd…) shown above the nearest other karts in a player's view.                                                                                                                                           |

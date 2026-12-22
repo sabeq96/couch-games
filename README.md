@@ -1,8 +1,12 @@
 # couch-games
 
-Couch party games: a launcher on a laptop/TV, phones as gamepads (WebRTC via PeerJS). First game: tilt-controlled Pong.
+Couch party games: a launcher on a laptop/TV, phones as gamepads (WebRTC via PeerJS).
 
-See `GLOSSARY.md`, `ARCHITECTURE.md`, `FEATURES.md`.
+## Find your way
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): the workspaces, their boundaries, and where each kind of thing is written.
+- [FEATURES.md](FEATURES.md) and [GLOSSARY.md](GLOSSARY.md): what the whole system does and the words it uses.
+- [Launcher](apps/launcher/README.md), [gamepad](apps/gamepad/README.md), [net](packages/net/README.md) and [games](packages/games/README.md): each workspace, with a README per game.
 
 ## Run
 

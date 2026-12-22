@@ -38,11 +38,11 @@ GitHub Actions (`actions/setup-node`, `npm ci`, `npx vp`) on push to `main` buil
 
 ## Where things are written
 
-| Level     | Where                                                                  | What belongs there                                                                                    |
-| --------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Repo      | `ARCHITECTURE.md`, `FEATURES.md`, `GLOSSARY.md`                        | What needs more than one workspace: boundaries, features and words they share. No game is named here. |
-| Workspace | `README.md` in `apps/*` and `packages/*`                               | Its own features, how it works inside, and its own words.                                             |
-| Game      | `README.md` in [`packages/games/src/<game>`](packages/games/README.md) | Its features, its controls, how its code is laid out, and its words.                                  |
+| Level     | Where                                                                  | What belongs there                                                                                              |
+| --------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Repo      | `ARCHITECTURE.md`, `FEATURES.md`, `GLOSSARY.md`, `DESIGN.md`           | What needs more than one workspace: boundaries, features, words and the look they share. No game is named here. |
+| Workspace | `README.md` in `apps/*` and `packages/*`                               | Its own features, how it works inside, and its own words.                                                       |
+| Game      | `README.md` in [`packages/games/src/<game>`](packages/games/README.md) | Its features, its controls, how its code is laid out, and its words.                                            |
 
 - Write a thing once, at the lowest level that owns it. The level above links to it and does not repeat it.
 - A README may use words from the levels above it, never from a neighbour: a game's README does not mention another game.

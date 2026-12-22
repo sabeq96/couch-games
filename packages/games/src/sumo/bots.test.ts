@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { PLAYER_COLORS } from "../colors.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import type { Temper } from "./bots.ts";
+import { startGrab } from "./grab.ts";
 import { SumoMatch } from "./match.ts";
 import type { SumoEvent } from "./match.ts";
 import { SUMO } from "./sumo.ts";
@@ -76,7 +77,10 @@ function habits(temper: Temper) {
     const { match, play, ids } = field(seed, 4, [], [temper, "bully", "bully", "bully"]);
     const me = match.wrestlers[0];
     play((events) => {
-      drums += events.filter((e) => e.type === "drum" && e.id === ids[0]).length;
+      // Only off a roll: walkers are kicked by drums too.
+      if (me.mode === "roll") {
+        drums += events.filter((e) => e.type === "drum" && e.id === ids[0]).length;
+      }
       if (match.phase === "fight" && me.mode !== "out") {
         distance += fromCentre(me);
         frames++;
@@ -281,25 +285,6 @@ describe("bots", () => {
     expect(dizzy / launches).toBeLessThan(0.15);
   }, 30_000);
 
-  it.each(["charge", "roll"] as const)("as a turtle, dig in facing a %s at them", (mode) => {
-    // Too far for an attack of its own, so a charge can only be a guard.
-    const dugIn = SEEDS.filter((seed) => {
-      const { me, bot, frame } = duel(seed, "turtle");
-      pin(bot, 3.2);
-      let facing = Infinity;
-      for (let t = 0; t < 1; t += FRAME) {
-        pin(me, bot.pos.x - 6.5, { mode, vel: { x: mode === "roll" ? 8 : 0, y: 0 } });
-        me.heading = Math.atan2(bot.pos.y, 6.5);
-        frame();
-        if (bot.mode === "charge") {
-          facing = Math.min(facing, facingOff(bot, me));
-        }
-      }
-      return facing < 0.3;
-    });
-    expect(dugIn.length).toBeGreaterThan(0.6 * SEEDS.length);
-  });
-
   it("as a trickster, aim elsewhere and swing onto the target just before letting go", () => {
     let launches = 0;
     let swung = 0;
@@ -352,6 +337,146 @@ describe("bots", () => {
   it("have temper: turtles keep to the centre, tricksters use the drums", () => {
     const [bully, turtle, trickster] = (["bully", "turtle", "trickster"] as const).map(habits);
     expect(turtle.distance).toBeLessThan(bully.distance - 0.5);
-    expect(trickster.drums).toBeGreaterThan(2 * bully.drums);
+    expect(trickster.drums).toBeGreaterThan(1.5 * bully.drums);
   }, 60_000);
+});
+
+/** Share of the seeds in which `happens` comes true. */
+const share = (happens: (seed: number) => boolean) => SEEDS.filter(happens).length / SEEDS.length;
+
+/** Runs a duel for `seconds`, or until an event satisfies `until`. */
+function watch(
+  d: ReturnType<typeof duel>,
+  seconds: number,
+  until: (e: SumoEvent) => boolean,
+  each = () => {},
+) {
+  for (let t = 0; t < seconds; t += FRAME) {
+    each();
+    d.frame();
+    if (d.match.takeEvents().some(until)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** How often a bot's guard stuns "me" rolling at it. */
+const guarded = (temper: Temper) =>
+  share((seed) => {
+    const d = duel(seed, temper);
+    pin(d.bot, 0);
+    const at = { ...d.bot.pos };
+    const from = { x: -9, y: 0 };
+    Object.assign(d.me, { pos: from, mode: "roll", modeTime: 0, vel: { x: 14, y: 0 } });
+    return watch(
+      d,
+      1,
+      (e) => e.type === "stun" && e.cause === "guard" && e.id === "me",
+      () => {
+        if (d.me.mode === "roll") {
+          Object.assign(d.bot, { pos: { ...at }, vel: { x: 0, y: 0 } });
+        }
+      },
+    );
+  });
+
+describe("bots with the new moves", () => {
+  it("walk uphill during a tilt", () => {
+    const d = duel(1, "bully");
+    pin(d.me, 0, { pos: { x: 8, y: 8 } });
+    pin(d.bot, -8);
+    d.match.gong.tilt = { dir: Math.PI, warn: 0, left: 5, by: "me" };
+    watch(d, 1.5, () => false);
+    expect(d.bot.pos.x).toBeGreaterThan(-7);
+  });
+
+  it("aim their throw at the nearest edge", () => {
+    const d = duel(1, "bully");
+    pin(d.bot, 6, { heading: Math.PI });
+    pin(d.me, 4, { mode: "stunned" });
+    startGrab(d.bot, d.me);
+    expect(watch(d, 1.2, (e) => e.type === "throw")).toBe(true);
+    expect(Math.cos(d.bot.heading)).toBeGreaterThan(0.9);
+  });
+
+  it("roll into a stunned wrestler to grab them", () => {
+    expect(
+      share((seed) => {
+        const d = duel(seed, "bully");
+        pin(d.bot, 1);
+        const got = watch(
+          d,
+          3,
+          (e) => e.type === "grab",
+          () => {
+            if (d.me.mode === "stunned" || d.me.mode === "walk") {
+              pin(d.me, -4, { mode: "stunned" });
+            }
+          },
+        );
+        return got;
+      }),
+    ).toBeGreaterThan(0.8);
+  });
+
+  it("step aside from a fish", () => {
+    expect(
+      share((seed) => {
+        const d = duel(seed, "bully");
+        pin(d.me, 0, { pos: { x: -8, y: 8 } });
+        pin(d.bot, 0);
+        const pos = { x: 14, y: 0 };
+        d.match.barrels.fish.push({
+          id: 1,
+          by: "me",
+          target: d.bot.id,
+          pos,
+          vel: { x: -10, y: 0 },
+        });
+        return !watch(d, 1.6, (e) => e.type === "splat");
+      }),
+    ).toBeGreaterThan(0.6);
+  });
+
+  it("guard late enough that it holds when the roll lands, turtles most", () => {
+    const turtle = guarded("turtle");
+    expect(turtle).toBeGreaterThan(0.45);
+    expect(guarded("bully")).toBeLessThan(turtle - 0.2);
+  });
+
+  it("slap whoever charges within reach", () => {
+    expect(
+      share((seed) => {
+        const d = duel(seed, "bully");
+        pin(d.bot, 0);
+        return watch(
+          d,
+          2,
+          (e) => e.type === "slap" && e.id === d.bot.id,
+          () => {
+            pin(d.me, -2.8, { mode: "charge" });
+            // Held where he is, so that it stays within reach; he may turn.
+            Object.assign(d.bot, { pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 } });
+          },
+        );
+      }),
+    ).toBeGreaterThan(0.7);
+  });
+
+  it("burst a barrel when the way is clear, as a trickster", () => {
+    expect(
+      share((seed) => {
+        const d = duel(seed, "trickster");
+        d.match.barrels.barrels = [{ id: 99, pos: { x: 0, y: 0 } }];
+        pin(d.bot, -5);
+        return watch(
+          d,
+          8,
+          (e) => e.type === "barrel",
+          () => pin(d.me, 0, { pos: { x: 7, y: 7 } }),
+        );
+      }),
+    ).toBeGreaterThan(0.5);
+  });
 });

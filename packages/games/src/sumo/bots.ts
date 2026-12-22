@@ -1,6 +1,8 @@
 import { NO_COLOR, PLAYER_COLORS } from "../colors.ts";
 import { RINGS } from "./arena.ts";
 import type { SumoMatch } from "./match.ts";
+import { FISH } from "./barrels.ts";
+import { angleTo, bankShot, gap, isClear, offLine, roomAhead, wayRound } from "./botSteering.ts";
 import { SUMO, angleDelta, canCharge } from "./sumo.ts";
 import type { Mode, Vec2, Wrestler } from "./sumo.ts";
 
@@ -55,16 +57,19 @@ const BOT = {
   threatSight: 7,
   /** rad off its own direction within which a roll or charge counts as a threat. */
   threatAngle: 0.45,
-  /** s it digs in for. */
-  digIn: [0.5, 0.9] as Range,
+  /**
+   * s before a roll lands at which it decides whether to guard and turns to face it, at which it
+   * puts up its guard, and how long it then holds.
+   */
+  faceAt: 0.6,
+  guardAt: 0.22,
+  guardHold: 0.4,
+  /** m from which it goes for a stunned one. */
+  grabSight: 11,
   /** s it sidesteps for. */
   dodge: 0.5,
-  /** m from touching a drum in its way at which it starts to walk round it. */
-  bypass: 1.8,
   /** s: it does not attack where there is room for less. */
   minHold: 0.25,
-  /** Share of the way after a bounce it counts on: it never comes off a drum quite as planned. */
-  trust: 0.7,
   /** m of room it pretends to have on the core, where nobody can attack safely. */
   lastStand: 8,
   /** rad off within which it lets go. */
@@ -86,9 +91,11 @@ interface Style {
   miss: number;
   /** m within which anyone facing it is a threat, even just walking. */
   wary: number;
-  /** Chances to dig in against a threat, else to sidestep; else it does not notice. */
+  /** Chances to guard a roll that is about to land, and to sidestep a threat seen coming. */
   guard: number;
   dodge: number;
+  /** Chance to go for a gong or barrel rather than a wrestler. */
+  strike: number;
   /** m from the centre it prowls. */
   roam: number;
   /** How far from the best target it may stray, m. */
@@ -102,8 +109,9 @@ const STYLES: Record<Temper, Style> = {
     range: 7,
     miss: 0.65,
     wary: 0,
-    guard: 0.1,
+    guard: 0.15,
     dodge: 0.25,
+    strike: 0.2,
     roam: 6,
     whim: 1,
   },
@@ -113,8 +121,9 @@ const STYLES: Record<Temper, Style> = {
     range: 5,
     miss: 0.8,
     wary: 3,
-    guard: 0.85,
+    guard: 0.6,
     dodge: 0.1,
+    strike: 0.15,
     roam: 2.5,
     whim: 4,
   },
@@ -124,8 +133,9 @@ const STYLES: Record<Temper, Style> = {
     range: 7,
     miss: 0.16,
     wary: 0,
-    guard: 0.1,
+    guard: 0.15,
     dodge: 0.5,
+    strike: 0.6,
     roam: 6,
     whim: 4,
   },
@@ -146,8 +156,12 @@ interface Aim {
   room: number;
 }
 
-/** A charge under way. */
+/**
+ * A charge under way: at a wrestler to push them, at a stunned one to grab them, at a gong or
+ * barrel, or held for a moment as a guard.
+ */
 interface Charge {
+  kind: "hunt" | "grab" | "strike" | "guard";
   heading: number;
   /** s it holds Dash: `wish`, or less where there is no room for that. */
   hold: number;
@@ -157,7 +171,6 @@ interface Charge {
   /** rad off: always, and until just before it lets go. */
   error: number;
   feint: number;
-  guard: boolean;
 }
 
 interface Bot {
@@ -179,6 +192,9 @@ interface Bot {
   judged: string | null;
   /** Seconds of sidestepping left. */
   dodging: number;
+  /** The roll it has already decided whether to guard, and whether it will. */
+  braced: string | null;
+  bracing: boolean;
 }
 
 export interface BotPlayer {
@@ -225,6 +241,8 @@ export function createBots(
       charge: null,
       judged: null,
       dodging: 0,
+      braced: null,
+      bracing: false,
     };
   });
 
@@ -273,34 +291,134 @@ export function createBots(
   const point = (b: Bot, charge: Charge, aim: Aim): void => {
     const care = match.cracking === null ? charge.care : Math.min(1, charge.care);
     const longest = safeHold(aim.room * care);
-    if (charge.guard) {
-      charge.feint = 0;
-    }
-    if (longest > (charge.guard ? charge.wish : 0)) {
+    if (longest > 0) {
       charge.heading = aim.heading;
       charge.hold = Math.min(charge.wish, longest);
       return;
     }
     const inward = aimAlong(b, angleTo(b.me.pos, CENTRE));
     charge.heading = inward.heading;
-    if (charge.guard) {
-      charge.hold = Math.max(0, Math.min(charge.wish, safeHold(inward.room * care)));
-      charge.feint = angleDelta(inward.heading, aim.heading);
-    } else {
-      charge.hold = 0;
+    charge.hold = 0;
+  };
+
+  /** A charge with one purpose, held just so long. */
+  const lunge = (b: Bot, kind: Charge["kind"], heading: number, hold: number): void => {
+    const error = kind === "guard" ? 0 : either(BOT.aim);
+    b.charge = { kind, heading, hold, wish: hold, care: 1, error, feint: 0 };
+  };
+
+  /** The hold for a roll that gets `distance` m, and a little further. */
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- it belongs with the moves below
+  const holdFor = (distance: number): number =>
+    Math.max(BOT.minHold, Math.min(SUMO.charge.full, safeHold(distance + 1.5)));
+
+  /** A gong or a barrel it can roll into from where it stands. */
+  const strike = (b: Bot): boolean => {
+    const { pos } = b.me;
+    const things = [
+      ...(match.gong.pos ? [{ at: match.gong.pos, stops: true }] : []),
+      ...match.barrels.barrels.map((x) => ({ at: x.pos, stops: false })),
+    ];
+    for (const { at, stops } of things) {
+      const distance = gap(pos, at);
+      const heading = angleTo(pos, at);
+      // Through a barrel it rolls on, so there has to be floor behind it.
+      const room = stops || roomAhead(pos, heading, floor(), match.drums) > distance + 1.5;
+      if (distance < STYLES[b.temper].range + 2 && room && isClear(pos, at, match.drums)) {
+        lunge(b, "strike", heading, holdFor(distance));
+        return true;
+      }
+    }
+    return false;
+  };
+
+  /** Out of the way of a fish that is coming for it. */
+  const fleeFish = (b: Bot): void => {
+    const { pos } = b.me;
+    for (const fish of match.barrels.fish) {
+      const dx = pos.x - fish.pos.x;
+      const dy = pos.y - fish.pos.y;
+      const along = (dx * fish.vel.x + dy * fish.vel.y) / FISH.speed;
+      const across = (fish.vel.x * dy - fish.vel.y * dx) / FISH.speed;
+      if (fish.by !== b.me.id && along > 0 && Math.abs(across) < FISH.radius + SUMO.radius + 0.3) {
+        // Further off the line, on the side it is already on.
+        const side = (across < 0 ? -3 : 3) / Math.hypot(fish.vel.x, fish.vel.y);
+        b.goal = { x: pos.x - fish.vel.y * side, y: pos.y + fish.vel.x * side };
+        b.dodging = BOT.dodge;
+      }
     }
   };
 
-  const startCharge = (b: Bot, aim: Aim, guard: boolean): void => {
+  /** Taps A at whoever is charging within reach; true if it saw one, facing them or not yet. */
+  const slap = (b: Bot): boolean => {
+    const { me } = b;
+    const reach = 2 * SUMO.radius + SUMO.slap.reach - 0.2;
+    const open = b.seen.find((s) => s.mode === "charge" && gap(me.pos, s.pos) < reach);
+    if (!open) {
+      return false;
+    }
+    if (Math.abs(angleDelta(me.heading, angleTo(me.pos, open.pos))) < SUMO.slap.angle * 0.8) {
+      match.input(me.id, { button: "a", down: true });
+      match.input(me.id, { button: "a", down: false });
+    } else {
+      b.goal = open.pos;
+    }
+    return true;
+  };
+
+  /**
+   * Puts up the guard, or not, just before a roll lands; true while it is busy turning to face one.
+   */
+  const brace = (b: Bot): boolean => {
+    const { me } = b;
+    let left = BOT.faceAt;
+    let coming: Wrestler | null = null;
+    for (const w of match.wrestlers) {
+      if (w === me || w.mode !== "roll") {
+        continue;
+      }
+      const speed = Math.hypot(w.vel.x, w.vel.y);
+      const soon = (gap(me.pos, w.pos) - 2 * SUMO.radius) / speed;
+      const end = { x: w.pos.x + w.vel.x, y: w.pos.y + w.vel.y };
+      const nearer = gap(me.pos, end) < gap(me.pos, w.pos) + speed;
+      if (soon < left && nearer && offLine(me.pos, w.pos, end) < 2 * SUMO.radius) {
+        left = soon;
+        coming = w;
+      }
+    }
+    if (!coming || !canCharge(me)) {
+      b.braced = coming ? b.braced : null;
+      b.bracing = false;
+      return false;
+    }
+    if (coming.id !== b.braced) {
+      b.braced = coming.id;
+      b.bracing = random() < STYLES[b.temper].guard;
+    }
+    if (!b.bracing) {
+      return false;
+    }
+    const heading = angleTo(me.pos, coming.pos);
+    if (left < BOT.guardAt) {
+      b.bracing = false;
+      lunge(b, "guard", heading, BOT.guardHold);
+      return false;
+    }
+    match.input(me.id, { button: "a", down: false });
+    match.input(me.id, { stick: { x: Math.cos(heading), y: Math.sin(heading) } });
+    return true;
+  };
+
+  const startCharge = (b: Bot, aim: Aim): void => {
     const side = random() < 0.5 ? -1 : 1;
     b.charge = {
+      kind: "hunt",
       heading: 0,
       hold: 0,
-      wish: between(guard ? BOT.digIn : STYLES[b.temper].hold),
+      wish: between(STYLES[b.temper].hold),
       care: between(BOT.care),
-      error: either(guard ? BOT.aim : STYLES[b.temper].miss),
-      feint: !guard && b.temper === "trickster" ? side * BOT.feint : 0,
-      guard,
+      error: either(STYLES[b.temper].miss),
+      feint: b.temper === "trickster" ? side * BOT.feint : 0,
     };
     point(b, b.charge, aim);
     if (random() < BOT.carriedAway) {
@@ -354,10 +472,11 @@ export function createBots(
 
     if (me.mode === "charge" && b.charge) {
       const { charge } = b;
-      const at = charge.guard ? b.seen.find((s) => s.id === b.judged) : target;
-      const aim = !at ? null : charge.guard ? aimAlong(b, angleTo(me.pos, at.pos)) : aimAt(b, at);
-      if (charge.wish !== BOT.tooLong) {
+      if (charge.kind === "hunt" && charge.wish !== BOT.tooLong) {
+        const aim = target ? aimAt(b, target) : null;
         point(b, charge, aim ?? aimAlong(b, charge.heading));
+      } else if (charge.kind === "grab" && target) {
+        charge.heading = angleTo(me.pos, target.pos);
       }
       return;
     }
@@ -373,17 +492,25 @@ export function createBots(
       return;
     }
 
+    const prey = b.seen.find((s) => s.mode === "stunned");
+    if (prey) {
+      b.target = prey.id;
+      const distance = gap(me.pos, prey.pos);
+      if (distance < BOT.grabSight && isClear(me.pos, prey.pos, match.drums)) {
+        lunge(b, "grab", angleTo(me.pos, prey.pos), holdFor(distance));
+      } else {
+        b.goal = prey.pos;
+      }
+      return;
+    }
+    fleeFish(b);
+
     const threat = findThreat(b);
     if (!threat) {
       b.judged = null;
     } else if (threat.id !== b.judged) {
       b.judged = threat.id;
-      const roll = random();
-      if (roll < style.guard && canCharge(me)) {
-        startCharge(b, aimAlong(b, angleTo(me.pos, threat.pos)), true);
-        return;
-      }
-      if (roll < style.guard + style.dodge) {
+      if (random() < style.dodge) {
         // To whichever side leads away from the rim.
         const away = angleTo(threat.pos, me.pos);
         const sides = [away + 1.4, away - 1.4].map((a) => ({
@@ -397,13 +524,16 @@ export function createBots(
         b.dodging = BOT.dodge;
       }
     }
-    if (b.dodging > 0) {
+    if (slap(b) || b.dodging > 0) {
       return;
     }
     if (b.rest > 0) {
       return;
     }
     if (!target) {
+      if (random() < style.strike && strike(b)) {
+        return;
+      }
       b.target = chooseTarget(b);
       return;
     }
@@ -411,14 +541,37 @@ export function createBots(
     if (dropsIn() > BOT.hush && canCharge(me) && gap(me.pos, target.pos) < style.range) {
       const aim = aimAt(b, target);
       if (aim && safeHold(aim.room) > BOT.minHold) {
-        startCharge(b, aim, false);
+        startCharge(b, aim);
       }
     }
   };
 
+  /** Where to get to while the platform is tipped, unless it is high enough up already. */
+  const climb = (pos: Vec2): Vec2 | null => {
+    const { tilt } = match.gong;
+    if (!tilt) {
+      return null;
+    }
+    const x = Math.cos(tilt.dir);
+    const y = Math.sin(tilt.dir);
+    const high = 0.5 * floor();
+    return pos.x * x + pos.y * y > -0.8 * high ? { x: -x * high, y: -y * high } : null;
+  };
+
   /** Holds the stick and Dash the way it decided, for one frame. */
   const act = (b: Bot): void => {
-    const { me, charge } = b;
+    const { me } = b;
+    // Swinging someone round: let them fly at the nearest edge.
+    if (me.mode === "grab") {
+      const out = Math.atan2(me.pos.y, me.pos.x);
+      match.input(me.id, { button: "a", down: false });
+      match.input(me.id, { stick: { x: Math.cos(out), y: Math.sin(out) } });
+      return;
+    }
+    if (brace(b)) {
+      return;
+    }
+    const { charge } = b;
     if (charge && (me.mode === "charge" || (!me.dash && me.mode === "walk" && me.knocked === 0))) {
       const pretends = me.mode !== "charge" || me.modeTime < charge.hold - BOT.turn;
       const heading = charge.heading + charge.error + (pretends ? charge.feint : 0);
@@ -439,11 +592,13 @@ export function createBots(
     }
     match.input(me.id, { button: "a", down: false });
     const helpless = me.mode !== "walk" || me.knocked > 0;
-    const goal = helpless ? CENTRE : within(b.goal, safe());
+    const uphill = climb(me.pos);
+    const goal = uphill ?? (helpless ? CENTRE : within(b.goal, safe()));
     const near = gap(me.pos, goal) < 0.3;
-    const heading = helpless
-      ? angleTo(me.pos, goal)
-      : wayRound(me.pos, angleTo(me.pos, goal), gap(me.pos, goal), match.drums);
+    const heading =
+      helpless || uphill
+        ? angleTo(me.pos, goal)
+        : wayRound(me.pos, angleTo(me.pos, goal), gap(me.pos, goal), match.drums);
     match.input(me.id, {
       stick: near ? { x: 0, y: 0 } : { x: Math.cos(heading), y: Math.sin(heading) },
     });
@@ -527,127 +682,5 @@ function within(p: Vec2, limit: number): Vec2 {
   return { x: p.x * share, y: p.y * share };
 }
 
-const gap = (a: Vec2, b: Vec2): number => Math.hypot(b.x - a.x, b.y - a.y);
-
-const angleTo = (from: Vec2, to: Vec2): number => Math.atan2(to.y - from.y, to.x - from.x);
-
 /** Whether he is on his feet and hardly moving. */
 const isStill = (s: Sight): boolean => s.mode === "walk" && Math.hypot(s.vel.x, s.vel.y) < 1;
-
-interface Round {
-  pos: Vec2;
-  radius: number;
-}
-
-/** Where a roll from `from` toward `heading` first meets one of `drums`, and how it leaves it. */
-function bounceAhead(
-  from: Vec2,
-  heading: number,
-  drums: ReadonlyArray<Round>,
-): { drum: Round; touch: Vec2; way: number; heading: number } | null {
-  const ux = Math.cos(heading);
-  const uy = Math.sin(heading);
-  let first: ReturnType<typeof bounceAhead> = null;
-  for (const drum of drums) {
-    const dx = drum.pos.x - from.x;
-    const dy = drum.pos.y - from.y;
-    const reach = drum.radius + SUMO.radius;
-    const along = dx * ux + dy * uy;
-    const inside = reach ** 2 - (dx ** 2 + dy ** 2 - along ** 2);
-    if (along <= 0 || inside <= 0) {
-      continue;
-    }
-    const way = Math.max(0, along - Math.sqrt(inside));
-    if (!first || way < first.way) {
-      const touch = { x: from.x + ux * way, y: from.y + uy * way };
-      const normal = angleTo(drum.pos, touch);
-      first = { drum, touch, way, heading: 2 * normal + Math.PI - heading };
-    }
-  }
-  return first;
-}
-
-/** How far a roll may go before it leaves a floor of radius `floor`, bouncing off a drum once. */
-function roomAhead(
-  from: Vec2,
-  heading: number,
-  floor: number,
-  drums: ReadonlyArray<Round>,
-): number {
-  const bounce = bounceAhead(from, heading, drums);
-  if (bounce) {
-    // A roll's way grows with the square of its speed, so the way after a bounce counts for what it
-    // would take at the speed before it.
-    const after = roomAhead(bounce.touch, bounce.heading, floor, []);
-    return bounce.way + (BOT.trust * after) / SUMO.drum.bounce ** 2;
-  }
-  const along = from.x * Math.cos(heading) + from.y * Math.sin(heading);
-  const inside = floor ** 2 - from.x ** 2 - from.y ** 2;
-  return Math.sqrt(Math.max(0, along ** 2 + inside)) - along;
-}
-
-/** m between a point and the line from `from` to `to`. */
-function offLine(p: Vec2, from: Vec2, to: Vec2): number {
-  const length = gap(from, to) || 1;
-  const dx = (to.x - from.x) / length;
-  const dy = (to.y - from.y) / length;
-  const along = (p.x - from.x) * dx + (p.y - from.y) * dy;
-  const t = Math.max(0, Math.min(length, along));
-  return Math.hypot(p.x - from.x - dx * t, p.y - from.y - dy * t);
-}
-
-/** Whether a wrestler can roll from one point to the other without hitting a drum. */
-function isClear(from: Vec2, to: Vec2, drums: ReadonlyArray<Round>): boolean {
-  return drums.every((d) => offLine(d.pos, from, to) > d.radius + SUMO.radius);
-}
-
-/** Bends `heading` round a drum in the way. */
-function wayRound(
-  pos: Vec2,
-  heading: number,
-  distance: number,
-  drums: ReadonlyArray<Round>,
-): number {
-  for (const d of drums) {
-    const to = gap(pos, d.pos);
-    const off = angleDelta(heading, angleTo(pos, d.pos));
-    const touch = d.radius + SUMO.radius;
-    const wide = Math.asin(Math.min(1, (touch + 0.1) / to));
-    if (to < touch + BOT.bypass && to < distance + d.radius && Math.abs(off) < wide) {
-      return heading + off + (off > 0 ? -wide : wide);
-    }
-  }
-  return heading;
-}
-
-/** Headings it tries per drum, the longest way it takes, and how far off the target may be, m. */
-const BANK = { tries: 24, reach: 11, miss: 0.6 };
-
-/** Direction of the shortest way from `from` that bounces off a drum into `to`, or null. */
-function bankShot(from: Vec2, to: Vec2, drums: ReadonlyArray<Round>): number | null {
-  let best: number | null = null;
-  let shortest = BANK.reach;
-  for (const drum of drums) {
-    const middle = angleTo(from, drum.pos);
-    const wide = Math.asin(Math.min(1, (drum.radius + SUMO.radius) / gap(from, drum.pos)));
-    for (let i = 0; i < BANK.tries; i++) {
-      const heading = middle + wide * ((2 * i + 1) / BANK.tries - 1);
-      const bounce = bounceAhead(from, heading, drums);
-      if (bounce?.drum !== drum) {
-        continue;
-      }
-      const { touch, way } = bounce;
-      const on = gap(touch, to);
-      const end = {
-        x: touch.x + Math.cos(bounce.heading) * on,
-        y: touch.y + Math.sin(bounce.heading) * on,
-      };
-      const others = drums.filter((o) => o !== drum);
-      if (way + on < shortest && gap(end, to) < BANK.miss && isClear(touch, to, others)) {
-        best = heading;
-        shortest = way + on;
-      }
-    }
-  }
-  return best;
-}

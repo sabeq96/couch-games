@@ -194,11 +194,11 @@ export function createHud(container: HTMLElement, match: PirateMatch, entrants: 
 export function drawnAt(match: PirateMatch, ship: Ship, out: { x: number; y: number; heading: number }): void;
 ```
 
-- [ ] **Step 1:** Failing test: `drawnAt` halfway through a step is halfway between `before` and now, and a heading from 179° to -179° goes the short way.
-- [ ] **Step 2:** Implement with plain shapes: flat water, cylinders for islands, a hull with a clear bow in the player colour, balls for shots. A fixed camera looks down at about 60° and always shows the whole sea. While A is held, draw both side wedges and a line at `fireAngle`. Each ship shows 5 health pips and its ram bar. The HUD has names and a countdown. Until Task 6, spare places up to four ships sail in slow circles.
-- [ ] **Step 3:** Tests and check pass. Start the launcher and gamepad, join from a gamepad page, and see sailing, aiming, ramming, sinking and Quit work with no console errors. Quit and restart five times: one canvas each time.
-- [ ] **Step 4:** Commit: `Pirates: rough playable version`.
-- [ ] **Step 5:** Play it yourself with a gamepad page, tune `PIRATES` and the layout where it feels wrong, record changes in the spec, and go on.
+- [x] **Step 1:** Failing test: `drawnAt` halfway through a step is halfway between `before` and now, and a heading from 179° to -179° goes the short way.
+- [x] **Step 2:** Implement with plain shapes: flat water, cylinders for islands, a hull with a clear bow in the player colour, balls for shots. A fixed camera looks down at about 60° and always shows the whole sea. While A is held, draw both side wedges and a line at `fireAngle`. Each ship shows 5 health pips and its ram bar. The HUD has names and a countdown. Until Task 6, spare places up to four ships sail in slow circles.
+- [x] **Step 3:** Tests and check pass. Start the launcher and gamepad, join from a gamepad page, and see sailing, aiming, ramming, sinking and Quit work with no console errors. Quit and restart five times: one canvas each time.
+- [x] **Step 4:** Commit: `Pirates: rough playable version`.
+- [x] **Step 5:** Play it yourself with a gamepad page, tune `PIRATES` and the layout where it feels wrong, record changes in the spec, and go on.
 
 ### Task 4: Chests, score and the end
 

@@ -21,7 +21,8 @@ const CHEST_HEIGHT: Record<ChestKind, number> = {
   big: 0.8 * CHEST_SCALE.big,
 };
 const TOP = 2.1; // m above the water where a stack begins: over the sails, which would hide it
-const HOP = 4; // m a chest flies up when it scatters, and a ship when the whale throws it
+const HOP = 4; // m a ship flies up when the whale throws it, and a chest when it scatters
+const HOP_FAR = 0.12; // m a chest flies higher per m it goes
 
 /** How high the chests of ship `id` are stacked, m; only those bigger than `above` if given. */
 export function stackHeight({ chests }: PirateMatch, id: string, above?: Chest): number {
@@ -43,7 +44,8 @@ export function chestAt(match: PirateMatch, chest: Chest, out: Drawn): void {
   out.x = chest.from.x + (chest.pos.x - chest.from.x) * k;
   out.y = chest.from.y + (chest.pos.y - chest.from.y) * k;
   out.heading = 0;
-  out.height = TOP * (1 - k) + HOP * 4 * k * (1 - k);
+  const far = Math.hypot(chest.pos.x - chest.from.x, chest.pos.y - chest.from.y);
+  out.height = TOP * (1 - k) + (HOP + HOP_FAR * far) * 4 * k * (1 - k);
 }
 
 /** The shape of the wave, m: it rises from `ahead` of its front to its `peak`, and is flat by `end`. */

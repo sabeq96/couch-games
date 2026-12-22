@@ -1,7 +1,7 @@
 import { Color, CylinderGeometry, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial } from "three";
 import type { Scene } from "three";
 import { CHESTS } from "./chests.ts";
-import { chestAt, drawnAt } from "./drawn.ts";
+import { drawnAt } from "./drawn.ts";
 import type { PirateMatch } from "./match.ts";
 
 /** m: the light round a loose chest, round a ship with treasure, and what each point adds to that. */
@@ -100,8 +100,8 @@ export function createTreasureLight(
       });
       match.chests.forEach((chest, i) => {
         loose[i].visible = chest.holder === null;
-        chestAt(match, chest, at);
-        loose[i].position.set(at.x, ON_WATER, at.y);
+        // While it still flies, where it will land.
+        loose[i].position.set(chest.pos.x, ON_WATER, chest.pos.y);
         loose[i].scale.setScalar(HALO.loose);
       });
     },

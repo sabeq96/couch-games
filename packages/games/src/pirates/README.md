@@ -9,7 +9,7 @@ Toy pirate ships fight over treasure chests, for 1–6 players on one shared scr
 - **Fire:** drag A to aim and release to fire. Ships fire only from their sides, never from the front or back.
 - **Ram:** hold B. The longer you hold, the faster you go and the more of the ram bar you use.
 - **Hits:** shots and rams do damage and bump ships. A sunk ship reappears in the middle.
-- **Chests:** small, medium and big fill the bar at different speeds. The more you hold, the slower you sail. When you sink, they scatter.
+- **Chests:** small, medium and big fill the bar at different speeds. The more you hold, the slower you sail. When you sink, they fly to random places on the map.
 - **Islands:** they stop shots, and ships bounce off them like a ball off a wall.
 - **Sea:** a current carries ships, a wave sweeps in from a random side, and a whale throws ships into the air.
 - **Settings:** bath, tropic or arctic, each with its own look and islands.
@@ -22,7 +22,7 @@ Toy pirate ships fight over treasure chests, for 1–6 players on one shared scr
 - **Ramming.** As a player I want to hold B to speed up and hit harder the longer I hold, paid from a bar that refills, and see a bow wave go from white to gold to red with the damage it would do, so that I pick my moment.
 - **Bumps.** As a player I want hits to bump ships without ever taking my steering away for more than half a second, so that a fight is a tumble and not a wait.
 - **Coming back.** As a player whose ship sank I want it back in the middle after 2 seconds, whole, so that I am never out for long.
-- **Chests.** As a player I want small, medium and big chests that slow me down as much as they are worth, and that scatter when a ship sinks, so that being rich is also a risk.
+- **Chests.** As a player I want small, medium and big chests that slow me down as much as they are worth, and that fly to random places when a ship sinks, with a glow where each will land, so that being rich is a risk and everybody has a race to pick.
 - **Islands.** As a player I want islands to stop shots and to bounce my ship like a ball off a wall, so that I can hide behind them and bank off them on purpose.
 - **The sea.** As a player I want a current to ride, a wave from a side I am warned about, and a whale that throws up whoever is above it, so that the map is part of the plan. None of them does damage.
 - **Who has the treasure.** As a player I want golden rays round the ship that holds chests, a beam of light in its colour over it, a trail of glitter behind it and the same chests on its card, so that I can tell from the sofa.
@@ -58,17 +58,17 @@ The rules run in fixed steps with a random source passed in, so a match can be r
 
 ## Glossary
 
-| Term        | Meaning                                                                                                                |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
-| **Ship**    | What a player or a bot sails, with sails and trim in their colour. **Afloat** unless it sank and is waiting to return. |
-| **Bar**     | A ship's score, filled by the chests it holds. The first full bar wins.                                                |
-| **Ram bar** | What holding B uses up. A press takes at least a quarter of it.                                                        |
-| **Ram**     | Speeding up with B held, and the hit when the bow meets another ship. The rammer goes back a little.                   |
-| **Shot**    | A cork fired from a side of the ship. It never leaves toward the bow or the stern.                                     |
-| **Stunned** | Sliding without steering, for up to half a second after a bump.                                                        |
-| **Chest**   | Treasure: small, medium or big. **Loose** when nobody holds it.                                                        |
-| **Scatter** | The chests of a sunk ship hopping away in different directions. They can be taken once they land.                      |
-| **Current** | A lane that carries ships along it.                                                                                    |
-| **Wave**    | Crosses the whole map from one side after a warning and carries ships with it.                                         |
-| **Breach**  | The whale coming up. Ships above it fly for a second, steering nowhere and out of reach.                               |
-| **Setting** | Bath, tropic or arctic. Each has its own look, islands and current; the rules are the same.                            |
+| Term        | Meaning                                                                                                                           |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| **Ship**    | What a player or a bot sails, with sails and trim in their colour. **Afloat** unless it sank and is waiting to return.            |
+| **Bar**     | A ship's score, filled by the chests it holds. The first full bar wins.                                                           |
+| **Ram bar** | What holding B uses up. A press takes at least a quarter of it.                                                                   |
+| **Ram**     | Speeding up with B held, and the hit when the bow meets another ship. The rammer goes back a little.                              |
+| **Shot**    | A cork fired from a side of the ship. It never leaves toward the bow or the stern.                                                |
+| **Stunned** | Sliding without steering, for up to half a second after a bump.                                                                   |
+| **Chest**   | Treasure: small, medium or big. **Loose** when nobody holds it.                                                                   |
+| **Scatter** | The chests of a sunk ship flying to random places on the map, away from it and from each other. They can be taken once they land. |
+| **Current** | A lane that carries ships along it.                                                                                               |
+| **Wave**    | Crosses the whole map from one side after a warning and carries ships with it.                                                    |
+| **Breach**  | The whale coming up. Ships above it fly for a second, steering nowhere and out of reach.                                          |
+| **Setting** | Bath, tropic or arctic. Each has its own look, islands and current; the rules are the same.                                       |

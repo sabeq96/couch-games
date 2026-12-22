@@ -10,8 +10,23 @@ import {
 import type { Scene } from "three";
 import { drawnAt } from "./drawn.ts";
 import type { PirateEvent, PirateMatch } from "./match.ts";
-import { NOISE } from "./shader.ts";
 import { PIRATES, ramDamage } from "./ship.ts";
+
+/** GLSL: smooth random values, 0…1. */
+const NOISE = /* glsl */ `
+float hash(vec2 c) {
+  return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5);
+}
+float noise(vec2 p) {
+  vec2 c = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash(c), hash(c + vec2(1.0, 0.0)), f.x),
+    mix(hash(c + vec2(0.0, 1.0)), hash(c + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}`;
 
 /** The colour of a ram by the damage it would do. */
 const HEAT = ["#ffffff", "#ffc928", "#ff5a1f"].map((c) => new Color(c));

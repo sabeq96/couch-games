@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { scatter } from "./chests.ts";
+import { START_AREA, SUNK_AREA, scatter } from "./chests.ts";
 import { LAYOUTS, LAYOUT_IDS, SEA } from "./sea.ts";
 import type { Island } from "./sea.ts";
 import { PIRATES } from "./ship.ts";
@@ -25,14 +25,14 @@ it("lands every chest where a ship can reach it, from anywhere", () => {
       beside(islands[i % islands.length]),
       { x: (random() * 2 - 1) * x, y: (random() * 2 - 1) * y },
     ][i % 3];
-    const spots = scatter(from, 3, islands, [], random);
+    const spots = scatter(from, SUNK_AREA, 3, islands, [], random);
     expect(spots).toHaveLength(3);
     for (const p of spots) {
       const open =
         Math.abs(p.x) <= SEA.width / 2 - 3 &&
         Math.abs(p.y) <= SEA.height / 2 - 3 &&
         islands.every((o) => apart(o.pos, p) >= o.radius + 2);
-      if (!open || apart(p, from) < 7 - 1e-9 || apart(p, from) > 14 + 1e-9) {
+      if (!open || apart(p, from) < SUNK_AREA.near) {
         bad++;
       }
     }
@@ -43,12 +43,28 @@ it("lands every chest where a ship can reach it, from anywhere", () => {
 it("keeps chests too far apart to sweep up together in open sea", () => {
   for (let seed = 0; seed < 200; seed++) {
     const taken = [{ x: 9, y: 0 }];
-    const spots = scatter({ x: 0, y: 0 }, 2, [], taken, seeded(seed));
+    const spots = scatter({ x: 0, y: 0 }, SUNK_AREA, 2, [], taken, seeded(seed));
     const all = [...taken, ...spots];
     all.forEach((p, i) => {
       for (const q of all.slice(i + 1)) {
-        expect(apart(p, q)).toBeGreaterThanOrEqual(8);
+        expect(apart(p, q)).toBeGreaterThanOrEqual(SUNK_AREA.apart);
       }
     });
   }
+});
+
+it("starts them round the middle, but lands those of a sunk ship on both halves of the sea", () => {
+  const middle = { x: 0, y: 0 };
+  const corner = { x: -30, y: -15 };
+  const sunk: Array<Vec2> = [];
+  for (let seed = 0; seed < 100; seed++) {
+    const { islands } = LAYOUTS[LAYOUT_IDS[seed % 3]];
+    for (const p of scatter(middle, START_AREA, 3, islands, [], seeded(seed))) {
+      expect(apart(p, middle)).toBeLessThanOrEqual(START_AREA.far);
+    }
+    sunk.push(...scatter(corner, SUNK_AREA, 3, islands, [], seeded(seed)));
+  }
+  const right = sunk.filter((p) => p.x > 0).length / sunk.length;
+  expect(right).toBeGreaterThan(0.4);
+  expect(right).toBeLessThan(0.75);
 });

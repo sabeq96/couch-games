@@ -47,7 +47,12 @@ it("draws held chests stacked on the ship, and scattered ones hopping to where t
   expect(stacked[1]).toBeGreaterThan(stacked[2]);
 
   const [chest] = m.chests;
-  Object.assign(chest, { holder: null, from: { x: 0, y: 0 }, pos: { x: 10, y: 0 }, landing: 0.5 });
+  Object.assign(chest, {
+    holder: null,
+    from: { x: 0, y: 0 },
+    pos: { x: 10, y: 0 },
+    landing: PIRATES.land / 2,
+  });
   chestAt(m, chest, at);
   expect(at.x).toBeCloseTo(5);
   expect(at.height).toBeGreaterThan(3);

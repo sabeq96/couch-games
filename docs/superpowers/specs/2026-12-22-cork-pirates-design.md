@@ -104,9 +104,10 @@ With the first numbers a full table took over seven minutes and chests changed h
 
 - The sea is 72 × 42 m instead of 56 × 30, for room to run. 60 bot matches: median 213 s with 4 ships, 319 s with 6.
 - Aiming shows the arc of the cork as running dots, with a mark on what it would hit, instead of a line.
-- The wave is a shader: it swells at the edge as a warning, then rolls across.
+- The wave is a shader: it swells at the edge as a warning, then rolls across. Smooth water with one band of foam, no finer detail.
 - Whoever has chests stands in golden rays under a beam of light in their colour. Ships have no coloured rings; sails and trim are enough.
 - A ram pushes a bow wave that goes white, gold, red with the damage it would do, and ends in a shock ring.
+- The chests of a sunk ship land anywhere on the map, at least 12 m from it and 14 m apart, after 1.6 s, with a glow where each will land. Whoever sinks a ship gets no head start on the loot. 60 bot matches: median 228 s with 4 ships, 350 s with 6; a chest stays 8.6 s and 6.1 s.
 - Every setting is a tub on a tiled floor, with the tap that feeds its current.
 
 ## Constraints

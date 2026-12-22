@@ -4,7 +4,6 @@ import { SWELL } from "./drawn.ts";
 import { LOOKS } from "./look.ts";
 import type { PirateMatch } from "./match.ts";
 import { SEA, WAVE_WAY, crossing } from "./sea.ts";
-import { NOISE } from "./shader.ts";
 import { PIRATES } from "./ship.ts";
 
 /** m the water is drawn ahead of the front and behind it. */
@@ -20,11 +19,11 @@ varying vec3 vWave; // m behind the front, m along it, height 0…1
 varying vec2 vSea;
 // Where the water at p is; p.x = m ahead of the front, p.y = m along it.
 vec3 surf(vec2 p) {
-  float behind = -p.x + 0.45 * sin(p.y * 0.55 + uTime * 1.6) + 0.2 * sin(p.y * 1.7 - uTime * 2.3);
+  float behind = -p.x + 0.4 * sin(p.y * 0.4 + uTime * 1.4);
   float h = smoothstep(${(-SWELL.ahead).toFixed(2)}, ${SWELL.peak.toFixed(2)}, behind)
     * (1.0 - smoothstep(${SWELL.peak.toFixed(2)}, ${SWELL.end.toFixed(2)}, behind));
-  float tall = uRise * (0.88 + 0.12 * sin(p.y * 0.8 - uTime * 1.1));
-  float curl = 0.9 * uRise * pow(h, 5.0);
+  float tall = uRise * (0.92 + 0.08 * sin(p.y * 0.5 - uTime));
+  float curl = 0.4 * uRise * pow(h, 5.0);
   return vec3(p.x + curl, ${SWELL.crest.toFixed(2)} * h * tall, p.y);
 }`;
 
@@ -71,7 +70,7 @@ export function createWave(scene: Scene, match: PirateMatch) {
         uniform vec2 uHalf;
         varying vec3 vWave;
         varying vec2 vSea;
-        ${NOISE}`,
+`,
       )
       .replace(
         "#include <color_fragment>",
@@ -79,22 +78,12 @@ export function createWave(scene: Scene, match: PirateMatch) {
         if (abs(vSea.x) > uHalf.x || abs(vSea.y) > uHalf.y) discard;
         float behind = vWave.x;
         float h = vWave.z;
-        float front = 1.0 - smoothstep(${(SWELL.peak - 0.4).toFixed(2)}, ${(SWELL.peak + 0.4).toFixed(2)}, behind);
-        // Dark at the foot, and light shining through where it is thin.
-        diffuseColor.rgb = mix(uDeep, diffuseColor.rgb, smoothstep(0.1, 0.85, h));
-        diffuseColor.rgb += 0.18 * front * smoothstep(0.35, 0.8, h);
-        float grain = noise(vec2(vWave.y * 1.6, behind * 1.6 - uTime * 2.2));
-        float fine = noise(vec2(vWave.y * 4.0, behind * 3.0 + uTime * 3.0));
-        float lip = smoothstep(0.7, 0.86, h + 0.28 * (grain - 0.5));
-        // Water drawn up the face in streaks.
-        float streaks = front * smoothstep(0.62, 0.8, noise(vec2(vWave.y * 2.6, behind * 0.7 + uTime * 2.6)))
-          * smoothstep(0.1, 0.4, h);
-        float foot = smoothstep(-1.7, -0.9, behind + 0.7 * grain) * (1.0 - smoothstep(-0.4, 0.4, behind));
-        float lace = smoothstep(0.1, 0.0, abs(grain - 0.5)) + smoothstep(0.72, 0.8, fine);
-        float trail = smoothstep(${SWELL.peak.toFixed(2)}, 2.2, behind) * (1.0 - smoothstep(4.0, 10.5, behind)) * min(1.0, lace);
-        float foam = clamp(max(max(lip, 0.75 * streaks), max(foot * step(0.35, fine), 0.8 * trail)), 0.0, 1.0);
+        // Dark at the foot, light where it is thin, and one soft band of foam on top.
+        diffuseColor.rgb = mix(uDeep, diffuseColor.rgb, smoothstep(0.0, 0.8, h));
+        float wobble = 0.05 * sin(vWave.y * 1.1 + uTime * 2.0) + 0.03 * sin(vWave.y * 2.3 - uTime * 1.5);
+        float foam = smoothstep(0.8, 0.87, h + wobble) * smoothstep(0.2, 0.6, uRise);
         diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, foam);
-        diffuseColor.a = max(0.94 * smoothstep(0.02, 0.3, h), foam * smoothstep(0.0, 0.3, uRise));`,
+        diffuseColor.a = 0.9 * smoothstep(0.02, 0.4, h);`,
       );
   };
 

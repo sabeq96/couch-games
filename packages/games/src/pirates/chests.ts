@@ -23,34 +23,45 @@ export interface Chest {
   landing: number;
 }
 
-// m. `apart` = more than one ship can sweep up at once.
-const SCATTER = { near: 7, far: 14, edge: 3, island: 2, apart: 8 };
-const TRIES = { directions: 24, each: 3 };
+/** m from where chests come to where they may land, and between them. */
+interface Area {
+  near: number;
+  far: number;
+  apart: number;
+}
+/** A match starts with them round the middle; those of a sunk ship land anywhere but near it. */
+export const START_AREA: Area = { near: 7, far: 14, apart: 8 };
+export const SUNK_AREA: Area = { near: 12, far: Infinity, apart: 14 };
 
-/** `count` places around `from` where a ship can reach a chest, clear of the `taken` ones. */
+const CLEAR = { edge: 3, island: 2 }; // m
+const TRIES = 400;
+
+/** `count` random places in `area` where a ship can reach a chest, clear of the `taken` ones. */
 export function scatter(
   from: Vec2,
+  area: Area,
   count: number,
   islands: ReadonlyArray<Island>,
   taken: ReadonlyArray<Vec2>,
   random: () => number,
 ): Array<Vec2> {
-  // Tried all the way round, so that some are in open water even from a corner.
-  const open = Array.from({ length: TRIES.directions * TRIES.each }, (_, i): Vec2 => {
-    const angle = ((i + random()) / TRIES.directions) * 2 * Math.PI;
-    const far = SCATTER.near + (SCATTER.far - SCATTER.near) * random();
-    return { x: from.x + Math.cos(angle) * far, y: from.y + Math.sin(angle) * far };
-  }).filter(
-    (p) =>
-      Math.abs(p.x) <= SEA.width / 2 - SCATTER.edge &&
-      Math.abs(p.y) <= SEA.height / 2 - SCATTER.edge &&
-      islands.every((i) => Math.hypot(p.x - i.pos.x, p.y - i.pos.y) >= i.radius + SCATTER.island),
-  );
+  const place = (size: number) => (random() - 0.5) * (size - 2 * CLEAR.edge);
+  const open = Array.from({ length: TRIES }, (): Vec2 => ({
+    x: place(SEA.width),
+    y: place(SEA.height),
+  })).filter((p) => {
+    const far = Math.hypot(p.x - from.x, p.y - from.y);
+    return (
+      far >= area.near &&
+      far <= area.far &&
+      islands.every((i) => Math.hypot(p.x - i.pos.x, p.y - i.pos.y) >= i.radius + CLEAR.island)
+    );
+  });
   const spots: Array<Vec2> = [];
   while (spots.length < count) {
     const others = [...taken, ...spots];
     const room = (p: Vec2) => Math.min(...others.map((o) => Math.hypot(p.x - o.x, p.y - o.y)));
-    const free = open.filter((p) => room(p) >= SCATTER.apart);
+    const free = open.filter((p) => room(p) >= area.apart);
     spots.push(
       free.length > 0
         ? free[Math.floor(random() * free.length)]

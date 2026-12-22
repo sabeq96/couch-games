@@ -1,5 +1,5 @@
 import type { GameResult } from "../types.ts";
-import { CHESTS, CHEST_KINDS, scatter } from "./chests.ts";
+import { CHESTS, CHEST_KINDS, START_AREA, SUNK_AREA, scatter } from "./chests.ts";
 import type { Chest, ChestKind } from "./chests.ts";
 import {
   LAYOUTS,
@@ -119,7 +119,14 @@ export class PirateMatch {
       return ship;
     });
     const middle = { x: 0, y: 0 };
-    const spots = scatter(middle, CHEST_KINDS.length, LAYOUTS[layout].islands, [], random);
+    const spots = scatter(
+      middle,
+      START_AREA,
+      CHEST_KINDS.length,
+      LAYOUTS[layout].islands,
+      [],
+      random,
+    );
     this.chests = CHEST_KINDS.map((kind, i) => ({
       kind,
       holder: null,
@@ -395,7 +402,7 @@ export class PirateMatch {
     }
   }
 
-  /** Makes the chests of a sunk ship hop away from it. */
+  /** Sends the chests of a sunk ship to random places. */
   private scatterFrom(ship: Ship): void {
     const held = this.chests.filter((c) => c.holder === ship.id);
     if (held.length === 0) {
@@ -403,7 +410,7 @@ export class PirateMatch {
     }
     const taken = this.chests.filter((c) => c.holder === null).map((c) => c.pos);
     const { islands } = this.sea;
-    const spots = scatter(ship.pos, held.length, islands, taken, this.random);
+    const spots = scatter(ship.pos, SUNK_AREA, held.length, islands, taken, this.random);
     held.forEach((chest, i) => {
       chest.holder = null;
       chest.from = { ...ship.pos };

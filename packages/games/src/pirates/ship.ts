@@ -43,7 +43,7 @@ export const PIRATES = {
   /** Points that fill the bar. */
   goal: 300,
   /** s a chest hops before it can be taken. */
-  land: 1,
+  land: 1.6,
   radius: 1.2,
   health: 6,
   /** Until a sunk ship is back. */

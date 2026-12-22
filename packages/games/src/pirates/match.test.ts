@@ -319,7 +319,7 @@ describe("chests", () => {
       place(m, "a", 25, -12);
       const c = place(m, "c", chest.pos.x, chest.pos.y);
       m.takeEvents();
-      expect(ofType(run(m, 0.9), "take")).toEqual([]);
+      expect(ofType(run(m, PIRATES.land - 0.1), "take")).toEqual([]);
       place(m, "c", chest.pos.x, chest.pos.y); // the current may have carried it off
       expect(ofType(run(m, 0.2), "take")[0]).toMatchObject({ id: "c" });
       expect(c.id).toBe(chest.holder);

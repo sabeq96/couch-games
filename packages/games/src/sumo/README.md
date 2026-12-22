@@ -2,6 +2,17 @@
 
 A sumo match for 1–6 players on one shared platform. Shove everyone else off. What every game shares: [games](../../README.md). Shared words: [glossary](../../../../GLOSSARY.md).
 
+## Summary
+
+- **Goal:** shove everyone else off the platform. A round won is a point, and the first to 3 wins the match.
+- **Walk:** use the stick. Walking alone never takes you over the edge.
+- **Dash:** hold A to charge and release to roll. Charge too long and you get dizzy.
+- **Guard:** while charging you send back whoever hits you from the front, but you are open from behind.
+- **Platform:** the outer rings crack and fall, then the core crumbles, so every round ends.
+- **Drums:** a roll bounces off them at full speed.
+- **Pickups:** giant, shockwave, spikes and ice work as soon as you touch them.
+- **Settings:** sunset temple, lantern-lit night or snowy peak, each only a different look.
+
 ## Features
 
 - **Match.** As a player I want a 1–6 player sumo match on one shared screen, where shoving everyone else off a floating platform wins the round and the first to 3 rounds wins the match, so that the whole couch plays at once and nobody is out for long.

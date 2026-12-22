@@ -2,6 +2,15 @@
 
 A three-lap kart race for 1–4 players in split screen, against bots. What every game shares: [games](../../README.md). Shared words: [glossary](../../../../GLOSSARY.md).
 
+## Summary
+
+- **Goal:** finish 3 laps first. 1–4 players race bots in split screen, on a grid of 8 karts.
+- **Drive:** tilt the phone like a steering wheel. Hold A for gas and B to brake or reverse.
+- **Items:** drive through a mystery box to get a banana, bomb, rocket, shield or speed boost, and press X to use it.
+- **Track:** boost pads on the straights, fences that bump you back, and a big jump over a gorge that you need speed to clear.
+- **Catch-up:** the further behind you are, the slightly faster you go.
+- **Settings:** meadow, desert, snow or city, by day or night, with changing weather. None of it changes how karts drive.
+
 ## Features
 
 - **Race.** As a player I want a 1–4 player kart race on one track in split screen (the whole screen for 1, side by side for 2, quarters for 3–4, with an overview of the track in the spare quarter for 3), with a 3-2-1-GO countdown, 3 laps, my name, place, lap and held item in my view with a border in my colour, and banners for laps, falls, wrong way and my finish, so that I always know how I'm doing; when every player has finished, or 30 s after the first player to finish, the finishing order is the result.

@@ -2,6 +2,14 @@
 
 Neon Pong for two, each looking from behind their own paddle. What every game shares: [games](../../README.md). Shared words: [glossary](../../../../GLOSSARY.md).
 
+## Summary
+
+- **Goal:** get the ball past the other paddle. The first to 5 points wins.
+- **Move:** tilt the phone left or right. Each player looks from behind their own paddle.
+- **Spin:** a moving paddle curves the ball.
+- **Smash:** press A just before the ball arrives to send it back faster, and faster still if you time it perfectly.
+- **Speed:** the ball gets faster the longer a point lasts.
+
 ## Features
 
 - **Tilt to move paddle.** As a player I want to tilt my phone left/right so that my Pong paddle moves left/right in my view.

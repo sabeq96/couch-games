@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @plugin "daisyui";
+@import "@couch/theme/theme.css";
 
 /* Room around a game's controls: clear of notches and the home bar, no long-press menu. */
 .pad {

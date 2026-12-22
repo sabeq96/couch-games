@@ -1,10 +1,8 @@
 import {
   CanvasTexture,
   Color,
-  DirectionalLight,
   ExtrudeGeometry,
   Group,
-  HemisphereLight,
   Mesh,
   MeshStandardMaterial,
   Path,
@@ -15,6 +13,7 @@ import {
   SphereGeometry,
 } from "three";
 import type { BufferGeometry, Scene } from "three";
+import { createLights } from "../look.ts";
 import { LOOKS } from "./look.ts";
 import type { PirateMatch } from "./match.ts";
 import { join, loadModel, roundScale } from "./models.ts";
@@ -75,13 +74,10 @@ export function createWorld(scene: Scene, match: PirateMatch, setting: LayoutId)
     return m;
   };
 
-  const sun = new DirectionalLight(look.sun.color, look.sun.strength);
+  const { sun, sky } = createLights(look);
   sun.position.set(...look.sun.from);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.normalBias = 0.05;
   Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 32, bottom: -32, far: 90 });
-  group.add(new HemisphereLight(look.sky.above, look.sky.below, look.sky.strength), sun);
+  group.add(sky, sun);
 
   const water = createWater(look.water, islands);
   const sea = mesh(new PlaneGeometry(SEA.width, SEA.height).rotateX(-Math.PI / 2), water.material);

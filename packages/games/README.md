@@ -25,7 +25,7 @@ The contract also names the controller layouts and what they send:
 
 ### Rules every game follows
 
-- A game imports only its own folder and what games share: `../types.ts`, `../colors.ts`, `../stl.ts`, `../sound/`, and for its preview `../preview.ts` and `../freeCamera.ts`. Never another game.
+- A game imports only its own folder and what games share: `../types.ts`, `../colors.ts`, `../stl.ts`, `../look.ts`, `../hudKit.ts`, `@couch/theme`, `../sound/`, and for its preview `../preview.ts` and `../freeCamera.ts`. Never another game.
 - Its rules are pure TypeScript modules with unit tests. Three.js is a thin drawing layer over them.
 - Rules report what happened as plain events, which the drawing takes each frame to drive effects.
 - Input comes from outside, so a game ignores what it does not understand.

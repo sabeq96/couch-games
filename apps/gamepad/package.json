@@ -12,6 +12,7 @@
   "dependencies": {
     "@couch/games": "^0.0.0",
     "@couch/net": "^0.0.0",
+    "@couch/theme": "^0.0.0",
     "@tailwindcss/vite": "^4.3.5",
     "daisyui": "^5.8.3",
     "tailwindcss": "^4.3.5",

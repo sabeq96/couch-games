@@ -46,14 +46,7 @@ const SKY_FRAGMENT = /* glsl */ `
   varying vec3 vDir;
 
   float puffs(vec2 p) {
-    float sum = 0.0;
-    float amp = 0.5;
-    for (int i = 0; i < 5; i++) {
-      sum += amp * sNoise(p);
-      p = p * 2.03 + 17.0;
-      amp *= 0.5;
-    }
-    return sum;
+    return 0.65 * sNoise(p) + 0.25 * sNoise(p * 2.03 + 17.0) + 0.1 * sNoise(p * 4.1 + 51.0);
   }
 
   void main() {
@@ -61,6 +54,8 @@ const SKY_FRAGMENT = /* glsl */ `
     float up = max(dir.y, 0.0);
     float near = max(dot(dir, sunDir), 0.0);
     vec3 col = mix(hazeAlong(dir, skyColor), zenith, pow(smoothstep(0.0, 0.7, up), 0.7));
+    // A little deeper below the horizon, so the edge of the playset stands out.
+    col = mix(col, zenith, 0.4 * smoothstep(0.0, 0.3, -dir.y));
 
     #ifdef NIGHT
       vec2 grid = dir.xz / (up + 0.35) * 60.0;
@@ -77,29 +72,30 @@ const SKY_FRAGMENT = /* glsl */ `
           float band = far.y * (k == 0 ? 1.0 : -1.0) - 0.9 + 1.1 * (bend - 0.5);
           float ray = 0.45 + 0.55 * sNoise(vec2(far.x * 11.0 + float(k) * 9.0, surfaceTime * 0.25));
           float curtain = exp(-abs(band) * (band > 0.0 ? 2.2 : 7.0)) * ray * smoothstep(0.02, 0.25, up);
-          col += mix(vec3(0.05, 0.75, 0.42), vec3(0.42, 0.18, 0.8), smoothstep(0.2, 0.7, up)) * curtain * 0.55;
+          col += mix(vec3(0.05, 0.6, 0.36), vec3(0.36, 0.18, 0.65), smoothstep(0.2, 0.7, up)) * curtain * 0.4;
         }
       #endif
-      // A moon with darker seas.
+      // A round cream moon with a soft halo.
       float disc = smoothstep(0.99885, 0.999, near);
-      vec3 moon = vec3(1.7, 1.75, 1.85) * (0.72 + 0.4 * sFbm(dir.xy * 60.0));
-      col = mix(col, moon, disc * clear);
-      col += hazeGlow * clear * (0.5 * pow(near, 220.0) + 0.22 * pow(near, 14.0));
+      col = mix(col, vec3(1.0, 0.93, 0.74), disc * clear);
+      col += hazeGlow * clear * (0.35 * pow(near, 220.0) + 0.18 * pow(near, 14.0));
     #else
-      col += sunColor * clear * (3.0 * smoothstep(0.9988, 0.9993, near) + 0.22 * pow(near, 260.0));
-      col += hazeGlow * clear * 0.28 * pow(near, 9.0);
+      // A painted sun: a disc in a soft halo.
+      col = mix(col, vec3(1.0, 0.86, 0.5), clear * smoothstep(0.9988, 0.9993, near));
+      col += hazeGlow * clear * (0.25 * pow(near, 260.0) + 0.12 * pow(near, 9.0));
     #endif
 
-    // Clouds on a flat layer overhead: they shrink and crowd toward the horizon.
-    vec2 p = dir.xz / (up + 0.14) * 1.15 + vec2(surfaceTime * 0.018, surfaceTime * 0.007);
+    // Clouds on flat layers overhead and far below: they shrink and crowd toward the horizon.
+    vec2 p = dir.xz / (abs(dir.y) + 0.14) * 1.15 + vec2(surfaceTime * 0.018, surfaceTime * 0.007);
     float n = puffs(p);
-    float mask = smoothstep(1.0 - cover, 1.13 - cover, n) * smoothstep(0.01, 0.1, up);
+    float mask = smoothstep(1.0 - cover, 1.1 - cover, n) * smoothstep(0.01, 0.1, abs(dir.y));
     // Thick where the cloud goes on toward the sun: that side is in its own shade.
     float thick = smoothstep(0.96 - cover, 1.32 - cover, puffs(p + normalize(sunDir.xz) * 0.13));
     vec3 body = mix(cloud, shade, thick);
     body += hazeGlow * clear * pow(near, 5.0) * (1.0 - thick) * 0.7;
-    col = mix(col, mix(body, hazeAlong(dir, skyColor), 0.55 * smoothstep(0.3, 0.0, up)), mask * 0.94);
+    col = mix(col, mix(body, hazeAlong(dir, skyColor), 0.55 * smoothstep(0.3, 0.0, abs(dir.y))), mask * 0.9);
     gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
@@ -142,6 +138,7 @@ const FALL_FRAGMENT = /* glsl */ `
     float a = (1.0 - smoothstep(0.4, 1.0, length(c))) * opacity * vFade;
     if (a < 0.01) discard;
     gl_FragColor = vec4(color, a);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
@@ -179,7 +176,7 @@ const SNOW: Specks = {
   opacity: 0.9,
   color: "#eef4fc",
 };
-const NIGHT_FALL = "#8fa3d8";
+const NIGHT_FALL = "#b4c4ee";
 
 const DRIFTING = {
   box: new Vector3(44, 13, 44),
@@ -194,8 +191,8 @@ const FIREFLIES: Specks = {
   velocity: new Vector3(0.12, 0.05, 0.08),
   size: new Vector2(0.11, 0.11),
   sway: 1.4,
-  color: "#d8ff5a",
-  bright: 4,
+  color: "#e4ff7a",
+  bright: 1.3,
   pulse: true,
 };
 
@@ -214,7 +211,7 @@ const MOTES: Record<Setting, Record<TimeOfDay, Specks>> = {
       opacity: 0.6,
       color: "#ffdba0",
     },
-    night: { ...FIREFLIES, count: 90, color: "#ffb35a", bright: 3 },
+    night: { ...FIREFLIES, count: 90, color: "#ffc46a", bright: 1.3 },
   },
   snow: {
     day: { ...DRIFTING, count: 700, size: new Vector2(0.06, 0.06), color: "#ffffff" },
@@ -222,7 +219,7 @@ const MOTES: Record<Setting, Record<TimeOfDay, Specks>> = {
   },
   city: {
     day: { ...DRIFTING, count: 200, color: "#f0b04a" },
-    night: { ...FIREFLIES, count: 80, color: "#ffcf80", bright: 2 },
+    night: { ...FIREFLIES, count: 80, color: "#ffd690", bright: 1.2 },
   },
 };
 
@@ -237,8 +234,8 @@ export function buildWeather(
   const night = time === "night";
   const wet = weather === "wet";
   const dull = weather !== "clear";
-  const cloud = new Color(night ? "#3d4a7c" : dull ? "#b9c2cd" : "#ffffff");
-  const shade = new Color(night ? "#151b3a" : dull ? "#6f7c8c" : "#9db6d8");
+  const cloud = new Color(night ? "#7486bc" : dull ? "#e4eeee" : "#fdfaf2");
+  const shade = new Color(night ? "#4a589a" : dull ? "#9ab4c2" : "#bcd8e4");
   if (!dull) {
     // Lit by the low sun on top, by the horizon from below.
     cloud.lerp(look.glow, night ? 0.2 : 0.3);

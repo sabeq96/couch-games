@@ -9,7 +9,6 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   NearestFilter,
   PlaneGeometry,
   PointLight,
@@ -17,7 +16,9 @@ import {
   ShaderMaterial,
   Vector3,
 } from "three";
-import type { MeshStandardMaterialParameters, Texture } from "three";
+import type { MeshStandardMaterial, MeshStandardMaterialParameters, Texture } from "three";
+import { PALETTE } from "@couch/theme";
+import { toyMaterial } from "../look.ts";
 import { canvasTexture } from "./canvas.ts";
 import type { Setting } from "./conditions.ts";
 import { decorFor } from "./decor.ts";
@@ -39,14 +40,14 @@ const SAILS = "windmill/sails";
 const FLOWERS = "flowers/tint";
 
 /** Barrier and kerb colours. */
-export const RED = new Color("#d5281e");
-export const WHITE = new Color("#f2f2f2");
+export const RED = new Color("#c84a32");
+export const WHITE = new Color(PALETTE.cream);
 
 export function checkerTexture(): Texture {
   const tex = canvasTexture(14, 2, (g) => {
     for (let x = 0; x < 14; x++) {
       for (let y = 0; y < 2; y++) {
-        g.fillStyle = (x + y) % 2 === 0 ? "#ffffff" : "#111111";
+        g.fillStyle = (x + y) % 2 === 0 ? PALETTE.cream : PALETTE.wood;
         g.fillRect(x, y, 1, 1);
       }
     }
@@ -60,7 +61,7 @@ type Place = (base: Matrix4, parts: (add: AddPart) => void) => void;
 
 /** Fence segments along both sides: red/white barrier blocks on curves, posts and rails on straights. */
 function fenceParts(place: Place, setting: Setting): void {
-  const wood = new Color(setting === "snow" ? "#7a5a40" : "#a87a48");
+  const wood = new Color(setting === "snow" ? PALETTE.bark : PALETTE.timber);
   const steps = Math.ceil(TRACK_LENGTH / FENCE_STEP);
   for (const s of [-1, 1]) {
     for (let i = 0; i < steps; i++) {
@@ -189,17 +190,14 @@ const PLACED = {
   `,
 };
 
-/** Walls, wood and stone: uneven paint, darker where they meet the ground, a bright edge. */
+/** Walls, wood and stone: one colour a part, a little darker where they meet the ground. */
 const SOLID: Chunks = {
   ...PLACED,
-  color: /* glsl */ `
-    float wear = sFbm(vWorld.xz * 1.1 + vWorld.y * vec2(0.9, 1.7));
-    diffuseColor.rgb *= (0.84 + 0.32 * wear) * mix(0.72, 1.0, smoothstep(0.0, 0.4, vRise));
-  `,
+  color: "diffuseColor.rgb *= mix(0.82, 1.0, smoothstep(0.0, 0.4, vRise));",
   light: RIM,
 };
 
-/** Leaves: dark inside and below, bright on top, swaying, with the sun shining through. */
+/** Leaves: deeper below, warm and bright on top, swaying, with the sun shining through. */
 const LEAVES: Chunks = {
   head: PLACED.head,
   vertexHead: `${PLACED.vertexHead}\nuniform float surfaceTime;`,
@@ -215,8 +213,7 @@ const LEAVES: Chunks = {
     ${PLACED.vertex}
   `,
   color: /* glsl */ `
-    float tuft = sFbm(vWorld.xz * 1.9 + vWorld.y * vec2(1.3, 2.1));
-    diffuseColor.rgb *= mix(0.5, 1.3, smoothstep(0.0, 1.0, vRise)) * (0.62 + 0.76 * tuft);
+    diffuseColor.rgb *= mix(0.8, 1.2, smoothstep(0.0, 1.0, vRise));
     diffuseColor.rgb *= mix(vec3(0.9, 1.0, 1.08), vec3(1.14, 1.03, 0.78), vRise);
   `,
   light: /* glsl */ `
@@ -226,7 +223,7 @@ const LEAVES: Chunks = {
   `,
 };
 
-/** Glass: mirrors the sky by day; most windows are lit at night. */
+/** Glaze: mirrors the sky by day; most windows are lit at night. */
 const GLASS: Chunks = {
   ...PLACED,
   head: `${PLACED.head}\nuniform float lit;`,
@@ -235,15 +232,15 @@ const GLASS: Chunks = {
     float above = dot(mirrored, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
     outgoingLight += skyColor * smoothstep(-0.2, 0.5, above) * 0.45;
     float home = step(0.25, sHash(floor(vWorld.xz * 0.37 + 100.0)));
-    outgoingLight += vec3(2.1, 1.08, 0.35) * lit * home * (0.75 + 0.5 * vRise);
+    outgoingLight += vec3(1.1, 0.68, 0.26) * lit * home * (0.85 + 0.3 * vRise);
   `,
 };
 
-/** Lamps and signs: shine in their own colour, much more at night. */
+/** Lamps and signs: painted in their own light, more at night. */
 const LAMP: Chunks = {
   ...PLACED,
   head: `${PLACED.head}\nuniform float lit;`,
-  light: "outgoingLight += diffuseColor.rgb * mix(0.35, 3.4, lit);",
+  light: "outgoingLight += diffuseColor.rgb * mix(0.15, 0.7, lit);",
 };
 
 const BLOCK = 110; // m
@@ -312,7 +309,7 @@ function fuse(
 }
 
 const flat = (params: MeshStandardMaterialParameters = {}) =>
-  new MeshStandardMaterial({ flatShading: true, roughness: 0.85, vertexColors: true, ...params });
+  toyMaterial({ flatShading: true, vertexColors: true, ...params });
 
 export function buildScenery(setting: Setting, night: boolean, air: Air): Scenery {
   const geos = shapes();
@@ -323,13 +320,7 @@ export function buildScenery(setting: Setting, night: boolean, air: Air): Scener
     solid: standard,
     leaf: leaves,
     glow: shade(flat(), air, "lamp", LAMP, lit),
-    window: shade(
-      new MeshStandardMaterial({ roughness: 0.2, vertexColors: true }),
-      air,
-      "glass",
-      GLASS,
-      lit,
-    ),
+    window: shade(toyMaterial({ roughness: 0.2, vertexColors: true }), air, "glass", GLASS, lit),
   };
   // By shape and by block of land, so a view only draws the blocks it looks at.
   const lists = new Map<string, { block: string; parts: Array<Part> }>();
@@ -493,6 +484,7 @@ const CONE_FRAGMENT = /* glsl */ `
     float deep = max(dot(normalize(vNormalSeen), normalize(vToEye)), 0.0);
     float near = smoothstep(2.0, 9.0, length(vToEye));
     gl_FragColor = vec4(vec3(1.0, 0.7, 0.34), deep * deep * vDown * vDown * near * 0.3);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
@@ -529,7 +521,7 @@ export function buildLampLight(heads: Array<Head>): LampLight {
         ? h
         : best,
     );
-    const light = new PointLight("#ffd08a", 90, 40, 1.6);
+    const light = new PointLight("#ffd08a", 60, 40, 1.6);
     light.position.copy(head);
     return light;
   });

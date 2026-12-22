@@ -4,12 +4,19 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   PlaneGeometry,
   ShaderMaterial,
   SphereGeometry,
 } from "three";
-import type { BufferGeometry, Material, Object3D, Scene, Texture } from "three";
+import type {
+  BufferGeometry,
+  Material,
+  MeshStandardMaterialParameters,
+  Object3D,
+  Scene,
+  Texture,
+} from "three";
+import { toyMaterial } from "../look.ts";
 import { NO_COLOR } from "../colors.ts";
 import { canvasTexture } from "./canvas.ts";
 import { FUSE_TIP, bananaGeometry, bombGeometry, rocketGeometry } from "./itemModels.ts";
@@ -21,7 +28,7 @@ import type { KartPose } from "./pose.ts";
 import { deckHeight, hopProgress, kartPose } from "./pose.ts";
 import type { Race } from "./race.ts";
 import type { Air } from "./shader.ts";
-import { GLOSS, RIM, shade } from "./shader.ts";
+import { RIM, shade } from "./shader.ts";
 import { ease } from "./views.ts";
 import type { TimeOfDay } from "./conditions.ts";
 import { groundHeight, roadHeight, roadSlope } from "./terrain.ts";
@@ -71,7 +78,8 @@ const SHIELD_FRAGMENT = /* glsl */ `
     vec2 around = vec2(atan(vSpot.z, vSpot.x) * 2.865, vSpot.y * 2.2);
     float comb = smoothstep(0.42, 0.5, cellEdge(around));
     float wave = 0.4 + 0.6 * pow(0.5 + 0.5 * sin(vSpot.y * 3.0 - surfaceTime * 5.0), 3.0);
-    gl_FragColor = vec4(vec3(0.25, 0.85, 1.5), 0.05 + 0.8 * edge + 0.3 * comb * wave);
+    gl_FragColor = vec4(vec3(0.2, 0.7, 1.1), 0.05 + 0.8 * edge + 0.3 * comb * wave);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
@@ -124,8 +132,8 @@ export function createActors(
     geometries.push(g);
     return g;
   };
-  const mat = (params: ConstructorParameters<typeof MeshStandardMaterial>[0], light = RIM) => {
-    const m = shade(new MeshStandardMaterial(params), air, light, { light });
+  const mat = (params: MeshStandardMaterialParameters, light = RIM) => {
+    const m = shade(toyMaterial(params), air, light, { light });
     materials.push(m);
     return m;
   };
@@ -164,7 +172,7 @@ export function createActors(
     const beamMat = new MeshBasicMaterial({
       map: beamTex,
       transparent: true,
-      opacity: 1,
+      opacity: 0.7,
       blending: AdditiveBlending,
       depthWrite: false,
     });
@@ -178,28 +186,17 @@ export function createActors(
     const pose = new Group(); // lifted and pitched over ramps, jumps and pits
     const visual = new Group(); // spins during a spin-out
     const chassis = new Group(); // rolls into turns and pitches on gas and brake
-    // Deeper than the player's colour: bright light and film-like tones pale it back to that.
-    const deep = new Color(colors[i] ?? NO_COLOR);
-    const color = deep.setRGB(deep.r ** 1.5, deep.g ** 1.5, deep.b ** 1.5);
+    const color = new Color(colors[i] ?? NO_COLOR);
     // Own materials per kart so one kart can fade into a pit alone.
     // At night the paint glows a little so each kart stays readable in the dark.
-    const paint = mat(
-      {
-        color,
-        emissive: color,
-        emissiveIntensity: night ? 0.25 : 0.16,
-        roughness: 0.32,
-        metalness: 0.05,
-      },
-      GLOSS,
-    );
-    const trim = mat({ vertexColors: true, roughness: 0.5, metalness: 0.2 }, GLOSS);
-    const tyres = mat({ vertexColors: true, roughness: 0.85 });
-    const tail = mat({ color: "#5a0a0a", emissive: "#ff2010" });
+    const paint = mat({ color, emissive: color, emissiveIntensity: night ? 0.22 : 0.06 });
+    const trim = mat({ vertexColors: true });
+    const tyres = mat({ vertexColors: true });
+    const tail = mat({ color: "#7a2014", emissive: "#ff3a20" });
     const lamp = mat({
       color: "#fffbe6",
       emissive: "#fff2b0",
-      emissiveIntensity: night ? 4 : 0.3,
+      emissiveIntensity: night ? 1.2 : 0.3,
     });
     chassis.add(
       mesh(model.paint, paint),
@@ -254,15 +251,11 @@ export function createActors(
   // Mystery boxes: the model `models/mystery_box/`, its "?" glowing more than the rest.
   const boxParts = [...MODELS.get("mystery_box")].map(([name, { geometry, color }]) => ({
     geometry: geo(geometry.clone()),
-    material: mat(
-      {
-        color,
-        emissive: color,
-        emissiveIntensity: (name === "mark" ? 0.9 : 0.25) * (night ? 2 : 1),
-        roughness: 0.25,
-      },
-      GLOSS,
-    ),
+    material: mat({
+      color,
+      emissive: color,
+      emissiveIntensity: (name === "mark" ? 0.45 : 0.15) * (night ? 1.6 : 1),
+    }),
   }));
   const boxes = race.boxes.map(() => {
     const box = new Group();
@@ -278,12 +271,9 @@ export function createActors(
   const bombGeo = geo(bombGeometry());
   const rocketGeo = geo(rocketGeometry());
   const sparkGeo = geo(new SphereGeometry(0.09, 8, 6));
-  const itemMat = mat({ vertexColors: true, roughness: 0.35 }, GLOSS);
-  const bombMat = mat(
-    { vertexColors: true, roughness: 0.25, emissive: "#ff2a10", emissiveIntensity: 0 },
-    GLOSS,
-  );
-  const sparkMat = new MeshBasicMaterial({ color: new Color("#ffb030").multiplyScalar(6) });
+  const itemMat = mat({ vertexColors: true });
+  const bombMat = mat({ vertexColors: true, emissive: "#ff2a10", emissiveIntensity: 0 });
+  const sparkMat = new MeshBasicMaterial({ color: new Color("#ffc040").multiplyScalar(1.3) });
   materials.push(sparkMat);
 
   const makeTrap = (kind: "banana" | "bomb"): Object3D => {
@@ -366,7 +356,7 @@ export function createActors(
         kv.speed = k.speed;
         kv.roll += (roll - kv.roll) * ease(dt, 0.12);
         kv.pitch += (squat - kv.pitch) * ease(dt, 0.15);
-        kv.tail.emissiveIntensity = k.controls.brake ? 5 : night ? 1.6 : 0.25;
+        kv.tail.emissiveIntensity = k.controls.brake ? 1.8 : night ? 0.7 : 0.15;
         chassis.rotation.set(kv.roll, 0, kv.pitch);
 
         // Fade while falling; blink for a while after the respawn.
@@ -398,7 +388,7 @@ export function createActors(
       for (const t of race.traps) {
         traps.get(t.id)!.position.set(t.pos.x, surfaceAt(t.pos), t.pos.y);
       }
-      bombMat.emissiveIntensity = Math.sin(clock * 10) > 0 ? 0.22 : 0;
+      bombMat.emissiveIntensity = Math.sin(clock * 10) > 0 ? 0.3 : 0;
 
       reconcile(rockets, race.rockets, makeRocket);
       for (const r of race.rockets) {

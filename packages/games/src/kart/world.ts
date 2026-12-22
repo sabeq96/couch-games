@@ -1,18 +1,16 @@
 import {
   Color,
-  DirectionalLight,
   Float32BufferAttribute,
   Fog,
-  HemisphereLight,
   Mesh,
-  MeshStandardMaterial,
   OrthographicCamera,
   PlaneGeometry,
   Vector3,
 } from "three";
-import type { InstancedMesh, Object3D, Scene } from "three";
-import { buildBackdrop } from "./backdrop.ts";
+import type { InstancedMesh, MeshStandardMaterial, Object3D, Scene, DirectionalLight } from "three";
+import { createLights, toyMaterial } from "../look.ts";
 import type { Conditions, Setting } from "./conditions.ts";
+import { buildEdge } from "./edge.ts";
 import { buildGrass } from "./grass.ts";
 import { GROUND_MARGIN, buildGround, groundPaint } from "./ground.ts";
 import { buildJumps } from "./jump.ts";
@@ -46,10 +44,10 @@ const NO_FOG = [1e6, 2e6] as const;
 
 /** Colours of the road and of the cliffs in the gorge. */
 const ROAD: Record<Setting, { road: string; rock: string }> = {
-  meadow: { road: "#454856", rock: "#8a7053" },
-  desert: { road: "#4e5160", rock: "#b5653a" },
-  snow: { road: "#5a6272", rock: "#8496aa" },
-  city: { road: "#454a5a", rock: "#7b7c80" },
+  meadow: { road: "#857c8c", rock: "#b08a66" },
+  desert: { road: "#8d7c80", rock: "#c87448" },
+  snow: { road: "#7f8ca6", rock: "#90a8c2" },
+  city: { road: "#7b7890", rock: "#a89a94" },
 };
 
 /** Along-track ranges with road under them: everything except the jump holes. */
@@ -103,7 +101,7 @@ function buildStartLine(air: Air): WorldMesh {
   const { pos, heading } = pointAt(0);
   const line = new Mesh(
     new PlaneGeometry(TRACK.width, 2),
-    shade(new MeshStandardMaterial({ map: checkerTexture() }), air, "line"),
+    shade(toyMaterial({ map: checkerTexture() }), air, "line"),
   );
   line.rotation.x = -Math.PI / 2;
   // After the X rotation the plane's width runs along Three x; turn it across the road.
@@ -169,9 +167,9 @@ export function buildWorld(scene: Scene, conditions: Conditions): World {
   const sky = buildWeather(conditions, look, air);
 
   const rain = weather === "wet" && setting !== "snow";
-  const asphalt = new Color(ROAD[setting].road).multiplyScalar(rain ? 0.75 : 1);
+  const asphalt = new Color(ROAD[setting].road).multiplyScalar(rain ? 0.85 : 1);
   const surfaces = createSurfaces(conditions, air);
-  const tarmac = surfaces.road({ roughness: rain ? 0.3 : 0.82, ...OVER_GROUND });
+  const tarmac = surfaces.road({ roughness: rain ? 0.45 : 0.75, ...OVER_GROUND });
   const scenery = buildScenery(setting, night, air);
   const grass = buildGrass(conditions, paint, air);
   const meshes: Array<WorldMesh> = [
@@ -184,7 +182,7 @@ export function buildWorld(scene: Scene, conditions: Conditions): World {
     ...buildJumps(paint, new Color(ROAD[setting].rock), surfaces),
     ...scenery.meshes,
     ...grass.meshes,
-    ...buildBackdrop(conditions, look, air),
+    buildEdge(air),
   ];
   const instanced: Array<InstancedMesh> = [...scenery.instanced];
   const lights: Array<Object3D> = [];
@@ -195,10 +193,9 @@ export function buildWorld(scene: Scene, conditions: Conditions): World {
     lights.push(...lamps.lights);
   }
 
-  const hemi = new HemisphereLight(look.fill.sky, look.fill.ground, look.fill.intensity);
-  const sun = new DirectionalLight(look.sun.color, look.sun.intensity);
+  const { sun, sky: fill } = createLights(look);
   // Same place, no light of its own: the shadows of what moves (see `shader.ts`).
-  const moving = new DirectionalLight(look.sun.color, 0);
+  const moving = createLights({ sun: { strength: 0 } }).sun;
   for (const light of [sun, moving]) {
     // Far out, so the fitted shadow box lies wholly in front of it.
     light.position.set(cx, 0, cy).addScaledVector(look.sunDir, 580);
@@ -214,7 +211,7 @@ export function buildWorld(scene: Scene, conditions: Conditions): World {
   sun.shadow.needsUpdate = true;
   moving.shadow.camera.layers.set(SHADOW.moving);
   // The sun first: the shaders count on it.
-  lights.push(hemi, sun, sun.target, moving, moving.target);
+  lights.push(fill, sun, sun.target, moving, moving.target);
 
   scene.add(...meshes, ...lights, ...sky.objects);
 

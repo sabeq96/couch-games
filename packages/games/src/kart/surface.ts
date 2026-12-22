@@ -1,9 +1,17 @@
-import { Color, DoubleSide, MeshStandardMaterial, ShaderMaterial } from "three";
-import type { MeshStandardMaterialParameters } from "three";
+import { Color, DoubleSide, ShaderMaterial } from "three";
+import type { MeshStandardMaterial, MeshStandardMaterialParameters } from "three";
+import { toyMaterial } from "../look.ts";
 import type { Conditions, Setting } from "./conditions.ts";
 import { PIT_DEPTH } from "./pose.ts";
 import type { Air, Chunks } from "./shader.ts";
 import { NOISE, shade } from "./shader.ts";
+
+/** The soft wide stripes of a mown playmat: how much lighter the ground is at p. */
+export const MOWN = /* glsl */ `
+  float sMown(vec2 p) {
+    return 0.95 + 0.11 * smoothstep(-0.3, 0.3, sin(dot(p, vec2(0.36, 0.17))));
+  }
+`;
 
 /** What the surfaces draw with, on top of the shared noise. */
 const DRAW = /* glsl */ `
@@ -18,10 +26,6 @@ const DRAW = /* glsl */ `
   float sInside(float d) {
     float w = max(fwidth(d), 1e-4);
     return 1.0 - smoothstep(-w, w, d);
-  }
-  /** Slow patches of cloud shade drifting over the land. */
-  float sClouds() {
-    return 1.0 - CLOUD_SHADE * smoothstep(0.4, 0.75, sNoise(vSpot * 0.018 + surfaceTime * 0.025));
   }
 `;
 
@@ -49,56 +53,41 @@ const ROAD: Chunks = {
   color: /* glsl */ `
     float lat = abs(vLane.x);
     float asphalt = sInside(lat - 7.0);
-    float tone = sFbm(vSpot * 0.16);
-    float grain = (sNoise(vSpot * 16.0) - 0.5) * sKeep(vSpot * 16.0);
-    diffuseColor.rgb *= 1.0 + 0.45 * (tone - 0.5) + 0.32 * grain;
+    // The one pattern: the pieces the toy track is clipped together from, in two soft tones.
+    diffuseColor.rgb *= 1.0 + 0.1 * smoothstep(-0.15, 0.15, sin(vLane.y * 0.3927)) * asphalt;
 
-    // Rubber laid down by the wheels, in bands that wander and break up along the lap.
-    float wander = (sNoise(vec2(vLane.y * 0.035, 3.0)) - 0.5) * 2.5;
-    float band = min(abs(vLane.x - wander - 1.5), abs(vLane.x - wander + 1.5));
-    float rubber = exp(-band * band * 3.0) * smoothstep(0.2, 0.75, sNoise(vec2(vLane.x, vLane.y * 0.07)));
-    diffuseColor.rgb *= 1.0 - 0.4 * rubber * asphalt;
-
-    float vein = abs(sNoise(vSpot * 0.6 + 0.5 * sNoise(vSpot * 3.0)) - 0.5);
-    float broken = smoothstep(0.62, 0.72, sNoise(vSpot * 0.11 + 40.0));
-    float crack = (1.0 - smoothstep(0.002, 0.012, vein)) * broken * sKeep(vSpot * 5.0);
-    diffuseColor.rgb *= 1.0 - 0.32 * crack * asphalt;
-
-    // Worn paint: a line along both edges and dashes down the middle.
+    // Cream paint: a line along both edges and dashes down the middle.
     float dash = sInside(abs(fract(vLane.y / 9.0) - 0.5) - 0.2);
-    float paint = max(sInside(abs(lat - 6.45) - 0.11), sInside(lat - 0.09) * dash);
-    float worn = smoothstep(0.25, 0.5, sNoise(vSpot * 2.7) + 0.25 * grain);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62) * PAINT_TONE, paint * worn * 0.85);
+    float paint = max(sInside(abs(lat - 6.45) - 0.18), sInside(lat - 0.14) * dash);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.78, 0.58) * PAINT_TONE, paint);
 
     #ifdef DRIFT
-      drift = smoothstep(0.35, 0.75, (lat - 3.2) / 6.0 + 0.9 * (sFbm(vSpot * 0.45) - 0.5));
+      drift = smoothstep(0.45, 0.6, (lat - 3.2) / 6.0 + 0.5 * (sNoise(vSpot * 0.25) - 0.5));
       drift *= DRIFT;
-      diffuseColor.rgb = mix(diffuseColor.rgb, driftColor * (0.92 + 0.3 * grain), drift);
+      diffuseColor.rgb = mix(diffuseColor.rgb, driftColor, drift);
     #endif
     #ifdef RAIN
-      puddle = smoothstep(0.52, 0.6, sFbm(vSpot * vec2(0.17, 0.13) + 9.0)) * asphalt;
-      diffuseColor.rgb *= 1.0 - 0.45 * puddle;
+      puddle = smoothstep(0.55, 0.59, sNoise(vSpot * vec2(0.17, 0.13) + 9.0)) * asphalt;
+      diffuseColor.rgb = mix(diffuseColor.rgb, skyColor * 0.55, 0.6 * puddle);
     #endif
-    diffuseColor.rgb *= sClouds();
   `,
   roughness: /* glsl */ `
     roughnessFactor = mix(roughnessFactor, 0.95, drift);
     #ifdef RAIN
-      roughnessFactor = mix(roughnessFactor + 0.15 * tone, 0.07, puddle);
+      roughnessFactor = mix(roughnessFactor, 0.2, puddle);
     #endif
   `,
   normal: /* glsl */ `
-    vec2 bump = 0.35 * vec2(grain, sNoise(vSpot.yx * 16.0) - 0.5) * sKeep(vSpot * 16.0);
     #ifdef RAIN
-      bump = mix(bump * 0.2, 0.35 * sRipples(vSpot) * sKeep(vSpot * 7.0), puddle);
+      vec2 bump = 0.3 * sRipples(vSpot) * sKeep(vSpot * 7.0) * puddle;
+      normal = normalize(normal + mat3(viewMatrix) * vec3(bump.x, 0.0, bump.y));
     #endif
-    normal = normalize(normal + mat3(viewMatrix) * vec3(bump.x, 0.0, bump.y));
   `,
   light: /* glsl */ `
     #ifdef RAIN
       // The sky mirrored in the water, strongest at a glancing angle.
       float glance = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
-      outgoingLight = mix(outgoingLight, skyColor, glance * (0.2 + 0.65 * puddle));
+      outgoingLight = mix(outgoingLight, skyColor, glance * (0.1 + 0.5 * puddle));
     #endif
   `,
 };
@@ -107,81 +96,37 @@ const ROAD: Chunks = {
 const GROUND: Chunks = {
   head: /* glsl */ `
     float paved = 0.0;
-    /** Small relief of the ground (m-ish), only used to shade it. */
-    float sRelief(vec2 p) {
-      #if defined(SAND)
-        float dune = sNoise(p * 0.09) * 9.0 + sNoise(p * 0.5) * 1.2;
-        return 0.055 * sin(dot(p, vec2(2.3, 1.5)) + dune) + 0.1 * sNoise(p * 0.7);
-      #elif defined(SNOW)
-        return 0.5 * sFbm(p * vec2(0.5, 0.22)) + 0.05 * sNoise(p * 3.0);
-      #else
-        return 0.26 * sNoise(p * 1.7);
-      #endif
-    }
+    ${MOWN}
   `,
   color: /* glsl */ `
-    float tone = sFbm(vSpot * 0.3);
-    float broad = sNoise(vSpot * 0.07 + 11.0);
-    #if defined(SAND) || defined(SNOW) || defined(PAVED)
-      float grain = (sNoise(vSpot * 12.0) - 0.5) * sKeep(vSpot * 12.0);
-    #endif
-    #if defined(SAND)
-      float crest = sin(dot(vSpot, vec2(2.3, 1.5)) + sNoise(vSpot * 0.09) * 9.0 + sNoise(vSpot * 0.5) * 1.2);
-      diffuseColor.rgb *= 1.0 + 0.09 * crest * sKeep(vSpot * 1.2) + 0.3 * (tone - 0.5) + 0.25 * grain;
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.0, 0.72, 0.55), smoothstep(0.5, 0.75, broad) * 0.6);
-    #elif defined(SNOW)
-      diffuseColor.rgb *= mix(vec3(0.84, 0.92, 1.0), vec3(1.0), smoothstep(0.3, 0.65, tone));
-      diffuseColor.rgb *= 1.0 + 0.08 * grain;
+    // One soft, wide pattern a setting: mown stripes, dunes or drifts.
+    #if defined(SAND) || defined(SNOW)
+      float wave = sin(dot(vSpot, vec2(0.42, 0.28)) + 1.8 * sin(vSpot.x * 0.09 - vSpot.y * 0.05));
+      float band = smoothstep(-0.5, 0.5, wave);
+      #ifdef SNOW
+        diffuseColor.rgb *= mix(vec3(0.9, 0.95, 1.0), vec3(1.03), band);
+      #else
+        diffuseColor.rgb *= 0.95 + 0.09 * band;
+      #endif
     #else
-      // Grass: clumps, blades stretched across two directions, dry patches and small flowers.
-      vec2 b1 = vec2(vSpot.x * 7.0 + vSpot.y * 2.0, vSpot.y * 22.0 - vSpot.x * 6.0);
-      vec2 b2 = vec2(vSpot.x * 21.0 - vSpot.y * 7.0, vSpot.y * 6.0 + vSpot.x * 3.0);
-      float blades = (sNoise(b1) - 0.5) * sKeep(b1) + (sNoise(b2) - 0.5) * sKeep(b2);
-      float clumps = sNoise(vSpot * 1.3) - 0.5;
-      diffuseColor.rgb *= 1.0 + 0.6 * (tone - 0.5) + 0.35 * clumps + 0.6 * blades;
-      vec3 dry = diffuseColor.rgb * vec3(1.55, 1.15, 0.75);
-      diffuseColor.rgb = mix(diffuseColor.rgb, dry, 0.6 * smoothstep(0.52, 0.72, broad));
-      vec2 cell = floor(vSpot * 2.5);
-      float pick = sHash(cell + 77.0);
-      vec2 at = fract(vSpot * 2.5) - 0.3 - 0.4 * vec2(sHash(cell + 5.0), sHash(cell + 9.0));
-      float petal = step(0.95, pick) * sInside(length(at) - 0.13) * sKeep(vSpot * 5.0);
-      petal *= smoothstep(0.45, 0.6, sNoise(vSpot * 0.12 + 60.0)) * smoothstep(11.0, 12.0, vLane.x);
-      diffuseColor.rgb = mix(diffuseColor.rgb, pick > 0.975 ? vec3(0.9) : vec3(0.9, 0.65, 0.08), petal);
+      diffuseColor.rgb *= sMown(vSpot);
     #endif
     #ifdef PAVED
-      // Pavement along the road: slabs with joints, each a slightly different grey.
-      vec2 slab = vSpot / 1.5;
+      // Pavement along the road: wide slabs with soft joints.
+      vec2 slab = vSpot / 3.0;
       slab.x += 0.5 * mod(floor(slab.y), 2.0);
       vec2 edge = 0.5 - abs(fract(slab) - 0.5);
-      float joint = sInside(min(edge.x, edge.y) - 0.025) * sKeep(slab * 4.0);
-      vec3 stone = vec3(0.34, 0.335, 0.32) * (0.82 + 0.36 * sHash(floor(slab))) * (1.0 + 0.4 * grain);
+      float joint = sInside(min(edge.x, edge.y) - 0.03) * sKeep(slab * 4.0);
       paved = sInside(vLane.x - 14.5);
-      diffuseColor.rgb = mix(diffuseColor.rgb, stone * (1.0 - 0.45 * joint), paved);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.52, 0.42) * (1.0 - 0.18 * joint), paved);
     #endif
     #ifdef RAIN
-      diffuseColor.rgb *= 0.78;
+      diffuseColor.rgb *= 0.88;
     #endif
-    diffuseColor.rgb *= sClouds();
   `,
   roughness: /* glsl */ `
     #ifdef RAIN
-      roughnessFactor = mix(0.85, 0.4, paved);
-    #endif
-  `,
-  normal: /* glsl */ `
-    const float STEP = 0.12;
-    float here = sRelief(vSpot);
-    vec2 rise = vec2(sRelief(vSpot + vec2(STEP, 0.0)), sRelief(vSpot + vec2(0.0, STEP))) - here;
-    vec2 bump = -rise / STEP * sKeep(vSpot * 2.0) * (1.0 - paved);
-    normal = normalize(normal + mat3(viewMatrix) * vec3(bump.x, 0.0, bump.y));
-  `,
-  light: /* glsl */ `
-    #ifdef SNOW
-      // Glints that come and go as the view moves.
-      vec2 flake = floor(vSpot * 14.0);
-      float spark = step(0.985, sHash(flake)) * sKeep(vSpot * 14.0);
-      float turn = sHash(flake + 13.0) * 6.28 + dot(vViewPosition, vec3(1.7, 2.3, 1.1));
-      outgoingLight += skyColor * spark * pow(max(sin(turn), 0.0), 6.0) * 1.5;
+      roughnessFactor = mix(0.65, 0.4, paved);
     #endif
   `,
 };
@@ -191,51 +136,32 @@ const RAMP_DECK: Chunks = {
   head: "float arrow = 0.0;",
   color: /* glsl */ `
     float lat = abs(vLane.x);
-    // Steel plates with joints and rivets, scuffed by tyres.
-    vec2 plate = vec2(vLane.x / 3.2 + 0.5, vLane.y / 2.0);
-    vec2 inner = (0.5 - abs(fract(plate) - 0.5)) * vec2(3.2, 2.0);
-    float joint = sInside(min(inner.x, inner.y) - 0.03);
-    float rivet = sInside(length(inner - 0.16) - 0.05) * sKeep(vLane * 5.0);
-    float grain = (sNoise(vSpot * 14.0) - 0.5) * sKeep(vSpot * 14.0);
-    float scuff = smoothstep(0.45, 0.8, sNoise(vec2(vLane.x * 2.2, vLane.y * 0.25)));
-    diffuseColor.rgb *= (0.85 + 0.3 * sHash(floor(plate))) * (1.0 + 0.4 * grain) * (1.0 - 0.45 * scuff);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03), joint * 0.8);
-    diffuseColor.rgb += 0.18 * rivet;
-    // Hazard stripes down both edges and across the lip.
+    // Painted planks.
+    float plank = 0.5 - abs(fract(vLane.y / 1.6) - 0.5);
+    diffuseColor.rgb *= 1.0 - 0.22 * sInside(plank - 0.04) * sKeep(vLane * 2.0);
+    // Brick and cream blocks down both edges and across the lip.
     float border = max(1.0 - sInside(lat - 8.5), 1.0 - sInside(vLane.y - 15.2));
-    float stripe = sInside(abs(fract((vLane.x + vLane.y) / 1.6) - 0.5) - 0.25);
-    vec3 hazard = mix(vec3(0.02), vec3(0.95, 0.52, 0.02), stripe) * (1.0 - 0.35 * scuff);
-    diffuseColor.rgb = mix(diffuseColor.rgb, hazard, border);
-    // Light arrows running up to the lip.
+    float stripe = sInside(abs(fract((vLane.x + vLane.y) / 2.4) - 0.5) - 0.25);
+    vec3 warning = mix(vec3(0.39, 0.056, 0.028), vec3(1.0, 0.9, 0.67), stripe);
+    diffuseColor.rgb = mix(diffuseColor.rgb, warning, border);
+    // Gold arrows running up to the lip.
     float run = fract((vLane.y + lat * 0.75) / 4.0 - surfaceTime * 1.1);
     arrow = sInside(abs(run - 0.5) - 0.17) * sInside(lat - 6.4) * (1.0 - border);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.3, 0.02), arrow * 0.8);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.89, 0.54, 0.03), arrow);
   `,
-  roughness: "roughnessFactor = mix(0.5, 0.85, scuff);",
-  normal: /* glsl */ `
-    // Raised tread pattern: short bars in alternating directions.
-    vec2 tread = vec2(vLane.x + vLane.y, vLane.x - vLane.y) * 2.4;
-    float bar = (sin(tread.x * 6.28) * sin(tread.y * 6.28)) * sKeep(tread * 3.0);
-    normal = normalize(normal + 0.16 * bar * mat3(viewMatrix) * vec3(1.0, 0.0, 0.6));
-  `,
-  light: "outgoingLight += vec3(1.0, 0.33, 0.03) * arrow * (0.25 + 0.05 * vLane.y);",
+  light: "outgoingLight += vec3(0.3, 0.17, 0.01) * arrow;",
 };
 
 /** Ramp sides: vLane is (m along the side, m below the deck). */
 const RAMP_PANEL: Chunks = {
-  head: "",
   color: /* glsl */ `
-    float rib = 0.5 + 0.5 * sin(vLane.x * 12.0);
-    float rust = smoothstep(0.5, 0.8, sFbm(vLane * vec2(1.4, 0.6)));
-    diffuseColor.rgb *= 0.7 + 0.4 * mix(0.5, rib, sKeep(vLane * 4.0));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.23, 0.09, 0.03), rust * 0.7);
-    float stripe = sInside(abs(fract((vLane.x + vLane.y) / 1.2) - 0.5) - 0.25);
-    vec3 hazard = mix(vec3(0.02), vec3(0.95, 0.52, 0.02), stripe);
-    diffuseColor.rgb = mix(diffuseColor.rgb, hazard, sInside(vLane.y - 0.55));
+    // Upright boards under a band like the deck's edge.
+    float board = 0.5 - abs(fract(vLane.x / 1.6) - 0.5);
+    diffuseColor.rgb *= 1.0 - 0.25 * sInside(board - 0.04) * sKeep(vLane * 2.0);
+    float stripe = sInside(abs(fract((vLane.x + vLane.y) / 1.8) - 0.5) - 0.25);
+    vec3 warning = mix(vec3(0.39, 0.056, 0.028), vec3(1.0, 0.9, 0.67), stripe);
+    diffuseColor.rgb = mix(diffuseColor.rgb, warning, sInside(vLane.y - 0.6));
   `,
-  roughness: "",
-  normal: "",
-  light: "",
 };
 
 /** Cliffs: vLane is (m along the wall, m below its top). */
@@ -245,20 +171,12 @@ const CLIFF: Chunks = {
     uniform float floorDepth;
   `,
   color: /* glsl */ `
-    // Uneven layers of rock, split by cracks, darker further down.
-    float bend = sFbm(vLane * vec2(0.12, 0.2)) * 3.0;
-    float layer = sNoise(vec2(vLane.x * 0.08, vLane.y * 1.5 + bend));
-    float chip = sFbm(vLane * vec2(0.9, 1.6));
-    float split = smoothstep(0.03, 0.0, abs(sNoise(vLane * vec2(0.7, 0.16)) - 0.5));
-    diffuseColor.rgb *= 0.55 + 0.6 * layer + 0.45 * (chip - 0.5);
-    diffuseColor.rgb *= 1.0 - 0.5 * split;
-    diffuseColor.rgb *= mix(1.0, 0.3, smoothstep(0.0, floorDepth, vLane.y));
+    // Wide wavy layers of rock, darker further down.
+    float layer = sin(vLane.y * 1.7 + 1.3 * sNoise(vLane * vec2(0.14, 0.1)));
+    diffuseColor.rgb *= 0.92 + 0.2 * smoothstep(-0.3, 0.3, layer);
+    diffuseColor.rgb *= mix(1.0, 0.45, smoothstep(0.0, floorDepth, vLane.y));
   `,
-  roughness: "",
-  normal: /* glsl */ `
-    normal = normalize(normal + mat3(viewMatrix) * vec3(chip - 0.5, 1.4 * (layer - 0.5), 0.5 - chip));
-  `,
-  light: "outgoingLight += glow * exp((vLane.y - floorDepth) * 0.3) * (0.6 + 0.6 * chip);",
+  light: "outgoingLight += glow * exp((vLane.y - floorDepth) * 0.3);",
 };
 
 const FLOOR_VERTEX = /* glsl */ `
@@ -277,20 +195,21 @@ const FLOOR_FRAGMENT = /* glsl */ `
   uniform float cover;
   void main() {
     vec2 p = vSpot * 0.35;
-    vec2 warp = vec2(sFbm(p + surfaceTime * 0.12), sFbm(p + 31.0 - surfaceTime * 0.1));
-    float vein = abs(sFbm(p + 1.6 * warp) - 0.5) * 2.0;
+    vec2 warp = vec2(sNoise(p + surfaceTime * 0.12), sNoise(p + 31.0 - surfaceTime * 0.1));
+    float vein = abs(sNoise(p + 1.6 * warp) - 0.5) * 2.0;
     vec3 col = mix(bright, deep, smoothstep(0.0, cover, vein));
     gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
 
 /** What runs along the bottom of the gorge; lava lights the cliffs by itself. */
 const FLOOR: Record<Setting, { deep: string; bright: string; cover: number; glow: number }> = {
-  meadow: { deep: "#1c6f96", bright: "#a5e0ee", cover: 0.28, glow: 0.12 },
-  desert: { deep: "#5a1206", bright: "#ff7a14", cover: 0.26, glow: 0.6 },
-  snow: { deep: "#2f8fc4", bright: "#dff6ff", cover: 0.3, glow: 0.3 },
-  city: { deep: "#1a5f7a", bright: "#8fd0d8", cover: 0.25, glow: 0.12 },
+  meadow: { deep: "#58bccb", bright: "#e4faf6", cover: 0.3, glow: 0.04 },
+  desert: { deep: "#c8481c", bright: "#ffb03a", cover: 0.3, glow: 0.3 },
+  snow: { deep: "#5aaace", bright: "#eef9fb", cover: 0.3, glow: 0.08 },
+  city: { deep: "#4a9cb4", bright: "#c4ecea", cover: 0.3, glow: 0.04 },
 };
 
 /** Shader switches and constants by name. */
@@ -309,7 +228,7 @@ function surface(
   air: Air,
   uniforms: Record<string, { value: unknown }>,
 ): MeshStandardMaterial {
-  const material = new MeshStandardMaterial({ vertexColors: true, ...params });
+  const material = toyMaterial({ vertexColors: true, ...params });
   // The defines are part of three's program key, so each look compiles its own shader.
   Object.assign(material.defines!, defines);
   const head = `uniform vec3 driftColor;\n${DRAW}\n${chunks.head ?? ""}`;
@@ -338,28 +257,26 @@ const KIND: Record<Setting, Defines> = {
 
 /** The road and ground materials of one race. */
 export function createSurfaces({ setting, time, weather }: Conditions, air: Air): Surfaces {
-  // Only a sunny sky throws cloud shadows.
-  const shade = { CLOUD_SHADE: time === "day" && weather === "clear" ? "0.3" : "0.0" };
-  const shared = weather === "wet" && setting !== "snow" ? { ...shade, RAIN: "" } : shade;
-  const road = { ...shared, PAINT_TONE: setting === "desert" ? "0.85" : "1.0" };
+  const shared: Defines = weather === "wet" && setting !== "snow" ? { RAIN: "" } : {};
+  const road = { ...shared, PAINT_TONE: setting === "desert" ? "0.85" : "1.0" } satisfies Defines;
   const drifts: Partial<Record<Setting, [strength: string, color: string]>> = {
-    snow: ["0.85", "#e4edf5"],
-    desert: ["0.7", "#cf9a5a"],
+    snow: ["1.0", "#dde9f6"],
+    desert: ["1.0", "#e3b47a"],
   };
   const drift = drifts[setting];
-  const ground = { ...shared, ...KIND[setting] };
+  const ground = { ...shared, ...KIND[setting] } satisfies Defines;
   const bright = new Color(FLOOR[setting].bright);
   // Water goes dark at night; lava does not.
-  const dim = time === "night" && setting !== "desert" ? 0.25 : 1;
+  const dim = time === "night" && setting !== "desert" ? 0.6 : 1;
   const uniforms = { driftColor: { value: new Color(drift?.[1] ?? "#ffffff") } };
   return {
     road: (params) =>
       surface(ROAD, params, drift ? { ...road, DRIFT: drift[0] } : road, air, uniforms),
     ground: (params) => surface(GROUND, params, ground, air, uniforms),
-    ramp: () => surface(RAMP_DECK, { side: DoubleSide, metalness: 0.2 }, shared, air, uniforms),
-    panel: () => surface(RAMP_PANEL, { side: DoubleSide, roughness: 0.7 }, shared, air, uniforms),
+    ramp: () => surface(RAMP_DECK, { side: DoubleSide }, shared, air, uniforms),
+    panel: () => surface(RAMP_PANEL, { side: DoubleSide }, shared, air, uniforms),
     cliff: () =>
-      surface(CLIFF, { side: DoubleSide, roughness: 1 }, shared, air, {
+      surface(CLIFF, { side: DoubleSide, roughness: 0.85 }, shared, air, {
         ...uniforms,
         floorDepth: { value: PIT_DEPTH },
         glow: { value: bright.clone().multiplyScalar(FLOOR[setting].glow * dim) },

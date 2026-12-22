@@ -4,7 +4,7 @@ A three-lap kart race for 1–4 players in split screen, against bots. What ever
 
 ## Features
 
-- **Race.** As a player I want a 1–4 player kart race on one track in split screen (the whole screen for 1, side by side for 2, quarters for 3–4, with an overview of the track in the spare quarter for 3), with a 3-2-1-GO countdown, 3 laps, my name, place, lap and held item in my view with a border in my colour, and banners for laps, falls, wrong way and my finish, so that I always know how I'm doing; when every player has finished, or 30 s after the first player to finish, the finishing order is the result.
+- **Race.** As a player I want a 1–4 player kart race on one track in split screen (the whole screen for 1, side by side for 2, quarters for 3–4, with an overview of the track in the spare quarter for 3), with a 3-2-1-GO countdown and the controls shown during it, 3 laps, a card at the top left of my view with my name, held item, place and lap, a border in my colour, and banners for laps, falls, wrong way and my finish, so that I always know how I'm doing; when every player has finished, or 30 s after the first player to finish, the finishing order is the result.
 - **Controller.** As a player I want to steer my kart by tilting my phone like a steering wheel (it turns the kart relative to itself, gentler at top speed), hold the big A button for gas and B to brake (at a stop B reverses) and press X to use my item, so that I can drive without looking at my phone.
 - **Bots.** As a player I want bots with their own names and unused player colours to fill the grid to 8 karts, starting in front of me, using items and pads, and staying near the players, so that the track is never empty and I can race alone; nobody waits for a bot to finish.
 - **Items.** As a player I want mystery boxes that give me one item at a time — banana (dropped behind, spins out whoever hits it), bomb (dropped behind, blows whoever hits it several metres away in a tumble, costing most of their speed), rocket (homes on the kart one place ahead and spins it out), shield (blocks the next hit for a few seconds), speed (short boost) — each equally likely whatever my place, so that the boxes stay a surprise.
@@ -13,13 +13,14 @@ A three-lap kart race for 1–4 players in split screen, against bots. What ever
 - **Jump.** As a player I want one big jump on the back straight, a tall ramp launching karts over a wide gorge, where enough speed carries me over (I keep my speed in the air, even when bumped) and too little drops me in and restarts me just after it from a standstill, so that taking it fast is the high point of the lap.
 - **Boost pads.** As a player I want glowing arrow pads on the straights that give me a one-second boost when I drive over them, so that picking my line through the lap pays off.
 - **Place labels.** As a player I want to see the place, in the kart's colour, above the nearest karts in my view so that I know who I am fighting.
-- **Day or night.** As a player I want each race to be randomly by day (a low sun and long shadows) or by night (a moon and stars, headlights, lit windows and lamps along the track) so that races look different.
-- **Settings.** As a player I want each race to be randomly set in a meadow, a desert, snow or a city, each with its own plants, buildings, monuments and horizon, thick with trees, grass that bends in the wind, spectators, stalls and flags, so that races look different.
+- **Day or night.** As a player I want each race to be randomly by day (a warm sun and short shadows) or by a nightlight-bright night (a moon and stars, headlights, lit windows and lamps along the track) so that races look different.
+- **Settings.** As a player I want each race to be randomly set in a meadow, a desert, snow or a city, each with its own plants, buildings, monuments and sky, thick with trees, grass that bends in the wind, spectators, stalls and flags, so that races look different.
+- **Toy race set.** As a player I want the race to look like a toy playset with a wooden rim, standing in a calm sky, so that it looks like the rest of the games ([DESIGN.md](../../../../DESIGN.md)).
 - **Weather.** As a player I want drifting clouds and randomly clear, overcast or wet races (rain, or snowfall in the snow; never in the desert) that don't change how my kart drives, so that races have different moods.
 - **Air.** As a player I want petals, fireflies, sand or snowflakes to drift through the air, and northern lights over the snow on clear nights, so that the world feels alive.
 - **Effects.** As a player I want dust and spray behind wheels, skid marks from tight turns and hard braking, flames while boosting, smoke behind rockets, sparks on bumps and big explosions, so that I see and feel what karts do.
 - **Hills.** As a player I want the road to climb and drop over hills that don't change how my kart drives, so that the track feels less flat.
-- **Surfaces.** As a player I want the road and the ground to look like real materials (worn asphalt, puddles in the rain, drifted snow and sand, grass, pavement) so that the track isn't plain.
+- **Surfaces.** As a player I want the road and the ground to be calm flat colours with one soft wide pattern (track pieces, mown stripes, dunes, drifts, pavement slabs), with puddles in the rain, so that the karts stand out and the track isn't plain.
 
 ## Controls
 
@@ -34,22 +35,22 @@ Layout `tilt-abx`, read in `Race.input`.
 
 ## Architecture
 
-| Part                       | Modules                                                                                                                                                                                     |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rules, pure                | `race.ts` (laps, places, items in play), `kart.ts` (driving), `track.ts`, `items.ts`                                                                                                        |
-| Bots                       | `bots.ts`, through the same input as players                                                                                                                                                |
-| What is where, pure        | `conditions.ts`, `terrain.ts`, `decor.ts`, `pose.ts`                                                                                                                                        |
-| Drawing: light and shaders | `look.ts` (light, sky and haze of a race), `shader.ts` (what every lit material shares), `picture.ts` (all views in one picture, with glow)                                                 |
-| Drawing: the world         | `world.ts` with `ground.ts`, `grass.ts`, `surface.ts`, `scenery.ts`, `decorParts.ts`, `backdrop.ts` (the horizon), `weather.ts` (sky and air), `jump.ts`, `pads.ts`, `mesh.ts`, `canvas.ts` |
-| Drawing: karts and effects | `actors.ts`, `kartModel.ts`, `itemModels.ts`, `effects.ts`, `skids.ts`                                                                                                                      |
-| Models                     | `models.ts` lists `models/<asset>/` (see [games](../../README.md)); only the bomb and the rocket are built in code                                                                          |
-| Views and HUD              | `views.ts`, `labels.ts`, `hud.ts`                                                                                                                                                           |
-| Sound                      | `sound.ts`                                                                                                                                                                                  |
-| Wiring                     | `raceScene.ts` (everything drawn, without cameras and HUD), `index.ts` (the game), `preview.ts` (the dev app's view)                                                                        |
+| Part                       | Modules                                                                                                                                                                                             |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rules, pure                | `race.ts` (laps, places, items in play), `kart.ts` (driving), `track.ts`, `items.ts`                                                                                                                |
+| Bots                       | `bots.ts`, through the same input as players                                                                                                                                                        |
+| What is where, pure        | `conditions.ts`, `terrain.ts`, `decor.ts`, `pose.ts`                                                                                                                                                |
+| Drawing: light and shaders | `look.ts` (light, sky and haze of a race, over the shared `../look.ts`), `shader.ts` (what every lit material shares), `picture.ts` (all views on one canvas)                                       |
+| Drawing: the world         | `world.ts` with `ground.ts`, `grass.ts`, `surface.ts`, `scenery.ts`, `decorParts.ts`, `edge.ts` (the rim round the world), `weather.ts` (sky and air), `jump.ts`, `pads.ts`, `mesh.ts`, `canvas.ts` |
+| Drawing: karts and effects | `actors.ts`, `kartModel.ts`, `itemModels.ts`, `effects.ts`, `skids.ts`                                                                                                                              |
+| Models                     | `models.ts` lists `models/<asset>/` (see [games](../../README.md)); only the bomb and the rocket are built in code                                                                                  |
+| Views and HUD              | `views.ts`, `labels.ts`, `hud.ts`                                                                                                                                                                   |
+| Sound                      | `sound.ts`                                                                                                                                                                                          |
+| Wiring                     | `raceScene.ts` (everything drawn, without cameras and HUD), `index.ts` (the game), `preview.ts` (the dev app's view)                                                                                |
 
 The rules see a flat 2D track. Hills, the ramp's shape, settings, weather and time of day are only drawn, so they never change how a kart drives.
 
-What keeps 4 views fast: all views are drawn into one picture before the glow, scenery and grass are split into blocks so a view skips those it doesn't see or the haze hides, a scenery block further off is drawn as at most two simple meshes instead of in full detail (plus its lit windows and glowing parts), and grass fades out a short way from the camera. The shadows of the still world are drawn once per race, so leaves sway but their shadows don't; only those of karts, items and windmill sails are drawn every frame (`SHADOW` in `mesh.ts`, joined in `shader.ts`).
+What keeps 4 views fast: all views are drawn onto one canvas with no post-processing, scenery and grass are split into blocks so a view skips those it doesn't see or the haze hides, a scenery block further off is drawn as at most two simple meshes instead of in full detail (plus its lit windows and glowing parts), and grass fades out a short way from the camera. The shadows of the still world are drawn once per race, so leaves sway but their shadows don't; only those of karts, items and windmill sails are drawn every frame (`SHADOW` in `mesh.ts`, joined in `shader.ts`).
 
 ## Glossary
 

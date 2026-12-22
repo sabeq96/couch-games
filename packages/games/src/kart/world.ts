@@ -18,7 +18,7 @@ import { GROUND_MARGIN, buildGround, groundPaint } from "./ground.ts";
 import { buildJumps } from "./jump.ts";
 import { lookOf } from "./look.ts";
 import type { WorldMesh } from "./mesh.ts";
-import { OVER_GROUND, Tris, side } from "./mesh.ts";
+import { OVER_GROUND, SHADOW, Tris, side } from "./mesh.ts";
 import { buildPads } from "./pads.ts";
 import { PIT_DEPTH } from "./pose.ts";
 import { RED, WHITE, buildLampLight, buildScenery, checkerTexture } from "./scenery.ts";
@@ -186,7 +186,7 @@ export function buildWorld(scene: Scene, conditions: Conditions): World {
     ...grass.meshes,
     ...buildBackdrop(conditions, look, air),
   ];
-  const instanced: Array<InstancedMesh> = [...scenery.meshes];
+  const instanced: Array<InstancedMesh> = [...scenery.instanced];
   const lights: Array<Object3D> = [];
   if (night) {
     const lamps = buildLampLight(scenery.heads);
@@ -197,15 +197,24 @@ export function buildWorld(scene: Scene, conditions: Conditions): World {
 
   const hemi = new HemisphereLight(look.fill.sky, look.fill.ground, look.fill.intensity);
   const sun = new DirectionalLight(look.sun.color, look.sun.intensity);
-  // Far out, so the fitted shadow box lies wholly in front of it.
-  sun.position.set(cx, 0, cy).addScaledVector(look.sunDir, 580);
-  sun.target.position.set(cx, 0, cy);
-  sun.castShadow = true;
-  fitShadow(sun);
-  sun.shadow.mapSize.set(4096, 4096);
-  sun.shadow.bias = -0.0005;
-  sun.shadow.normalBias = 0.08;
-  lights.push(hemi, sun, sun.target);
+  // Same place, no light of its own: the shadows of what moves (see `shader.ts`).
+  const moving = new DirectionalLight(look.sun.color, 0);
+  for (const light of [sun, moving]) {
+    // Far out, so the fitted shadow box lies wholly in front of it.
+    light.position.set(cx, 0, cy).addScaledVector(look.sunDir, 580);
+    light.target.position.set(cx, 0, cy);
+    light.castShadow = true;
+    fitShadow(light);
+    light.shadow.mapSize.set(4096, 4096);
+    light.shadow.bias = -0.0005;
+    light.shadow.normalBias = 0.08;
+  }
+  sun.shadow.camera.layers.set(SHADOW.still);
+  sun.shadow.autoUpdate = false;
+  sun.shadow.needsUpdate = true;
+  moving.shadow.camera.layers.set(SHADOW.moving);
+  // The sun first: the shaders count on it.
+  lights.push(hemi, sun, sun.target, moving, moving.target);
 
   scene.add(...meshes, ...lights, ...sky.objects);
 
@@ -213,6 +222,7 @@ export function buildWorld(scene: Scene, conditions: Conditions): World {
     air,
     aim(eye) {
       grass.aim(eye);
+      scenery.aim(eye, look.fog[1]);
       [fog.near, fog.far] = eye ? look.fog : NO_FOG;
     },
     update(dt) {
@@ -240,6 +250,7 @@ export function buildWorld(scene: Scene, conditions: Conditions): World {
         m.dispose();
       }
       sun.shadow.dispose();
+      moving.shadow.dispose();
       scene.remove(...meshes, ...lights, ...sky.objects);
       scene.background = null;
       scene.fog = null;

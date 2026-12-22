@@ -1,10 +1,13 @@
 import {
   AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
   Color,
   ConeGeometry,
   DoubleSide,
   InstancedMesh,
   Matrix4,
+  Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   NearestFilter,
@@ -14,12 +17,13 @@ import {
   ShaderMaterial,
   Vector3,
 } from "three";
-import type { BufferGeometry, MeshStandardMaterialParameters, Texture } from "three";
+import type { MeshStandardMaterialParameters, Texture } from "three";
 import { canvasTexture } from "./canvas.ts";
 import type { Setting } from "./conditions.ts";
 import { decorFor } from "./decor.ts";
 import type { AddPart, ShapeName } from "./decorParts.ts";
-import { decorParts, shapes } from "./decorParts.ts";
+import { decorParts, farShapes, shapes } from "./decorParts.ts";
+import { SHADOW } from "./mesh.ts";
 import { RAMP, deckHeight } from "./pose.ts";
 import type { Air, Chunks } from "./shader.ts";
 import { RIM, shade } from "./shader.ts";
@@ -174,9 +178,13 @@ function objectMatrix(x: number, y: number, z: number, heading: number, scale: n
 }
 
 export interface Scenery {
-  meshes: Array<InstancedMesh<BufferGeometry, MeshStandardMaterial>>;
+  meshes: Array<Mesh<BufferGeometry, MeshStandardMaterial>>;
+  /** Those of `meshes` that must also be disposed themselves. */
+  instanced: Array<InstancedMesh>;
   heads: Array<Head>;
   update(dt: number): void;
+  /** Shows full detail near `eye`, simple shapes further off and nothing beyond `reach` m. */
+  aim(eye: Vector3 | null, reach: number): void;
 }
 
 /** White arrowheads on red, pointing right. */
@@ -234,7 +242,14 @@ function facadeTexture(lit: boolean): Texture {
 const PLACED = {
   head: "varying vec3 vWorld;\nvarying float vRise;",
   vertexHead: "attribute float rise;\nvarying vec3 vWorld;\nvarying float vRise;",
-  vertex: "vRise = rise;\nvWorld = (instanceMatrix * vec4(transformed, 1.0)).xyz;",
+  vertex: `
+    vRise = rise;
+    #ifdef USE_INSTANCING
+      vWorld = (instanceMatrix * vec4(transformed, 1.0)).xyz;
+    #else
+      vWorld = transformed;
+    #endif
+  `,
 };
 
 /** Walls, wood and stone: uneven paint, darker where they meet the ground, a bright edge. */
@@ -252,7 +267,11 @@ const LEAVES: Chunks = {
   head: PLACED.head,
   vertexHead: `${PLACED.vertexHead}\nuniform float surfaceTime;`,
   vertex: /* glsl */ `
-    vec3 stem = instanceMatrix[3].xyz;
+    #ifdef USE_INSTANCING
+      vec3 stem = instanceMatrix[3].xyz;
+    #else
+      vec3 stem = position * vec3(0.3, 0.0, 0.3); // far off, any sway will do
+    #endif
     float sway = sin(surfaceTime * 1.4 + stem.x * 0.35 + stem.z * 0.27);
     sway += 0.5 * sin(surfaceTime * 3.7 + stem.x + position.y * 2.0);
     transformed.xz += 0.035 * rise * sway * vec2(1.0, 0.6);
@@ -291,12 +310,77 @@ const LAMP: Chunks = {
 };
 
 const BLOCK = 110; // m
+const DETAIL = 55; // m from the camera within which a block is drawn in full
 
 /** Shapes too thin or small for their shadow to be missed. */
 const FLAT: ReadonlySet<ShapeName> = new Set(["window", "glow", "dots"]);
 
 /** Shapes drawn as leaves instead of solid things. */
 const LEAFY: ReadonlyArray<ShapeName> = ["cones", "blob", "cluster", "frond", "flag"];
+
+interface Part {
+  shape: ShapeName;
+  matrix: Matrix4;
+  color: Color;
+}
+
+/** Everything standing on one square of land, by its middle (m). */
+interface Block {
+  x: number;
+  z: number;
+  /** Drawn in full near the camera, `far` instead of them further off, `always` in both. */
+  near: Array<Mesh>;
+  far: Array<Mesh>;
+  always: Array<Mesh>;
+  /** What the two far meshes are made of. */
+  solid: Array<Part>;
+  leafy: Array<Part>;
+}
+
+const corners = (g: BufferGeometry) => g.index?.count ?? g.getAttribute("position").count;
+
+/** One geometry of all `parts` where they stand: a single draw, however many there are. */
+function fuse(
+  parts: ReadonlyArray<Part>,
+  shapeOf: (shape: ShapeName) => BufferGeometry | null,
+): BufferGeometry {
+  const total = parts.reduce((sum, p) => {
+    const g = shapeOf(p.shape);
+    return g ? sum + corners(g) : sum;
+  }, 0);
+  const positions = new Float32Array(total * 3);
+  const colors = new Float32Array(total * 3);
+  const rises = new Float32Array(total);
+  let at = 0;
+  for (const { shape, matrix, color } of parts) {
+    const g = shapeOf(shape);
+    if (!g) {
+      continue;
+    }
+    const { array: from } = g.getAttribute("position");
+    const { array: rise } = g.getAttribute("rise");
+    const m = matrix.elements;
+    // Written out by hand: this runs for some hundred thousand corners before a race.
+    for (let k = 0, n = corners(g); k < n; k++, at++) {
+      const i = g.index ? g.index.array[k] : k;
+      const x = from[i * 3];
+      const y = from[i * 3 + 1];
+      const z = from[i * 3 + 2];
+      positions[at * 3] = m[0] * x + m[4] * y + m[8] * z + m[12];
+      positions[at * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+      positions[at * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+      colors[at * 3] = color.r;
+      colors[at * 3 + 1] = color.g;
+      colors[at * 3 + 2] = color.b;
+      rises[at] = rise[i];
+    }
+  }
+  const out = new BufferGeometry();
+  out.setAttribute("position", new BufferAttribute(positions, 3));
+  out.setAttribute("color", new BufferAttribute(colors, 3));
+  out.setAttribute("rise", new BufferAttribute(rises, 1));
+  return out;
+}
 
 const flat = (params: MeshStandardMaterialParameters = {}) =>
   new MeshStandardMaterial({ flatShading: true, roughness: 0.85, ...params });
@@ -338,7 +422,7 @@ export function buildScenery(setting: Setting, night: boolean, air: Air): Scener
     ...Object.fromEntries(LEAFY.map((shape) => [shape, leaves])),
   };
   // By shape and by block of land, so a view only draws the blocks it looks at.
-  const lists = new Map<string, Array<{ shape: ShapeName; matrix: Matrix4; color: Color }>>();
+  const lists = new Map<string, { block: string; parts: Array<Part> }>();
   const colors = new Map<string, Color>();
   const parsed = (c: Color | string): Color => {
     if (typeof c !== "string") {
@@ -358,8 +442,8 @@ export function buildScenery(setting: Setting, night: boolean, air: Air): Scener
     parts((shape, at, size, color, yaw = 0) => {
       part.compose(offsetAt.set(...at), turn.setFromAxisAngle(UP, yaw), size3.set(...size));
       const key = `${shape} ${block}`;
-      const list = lists.get(key) ?? [];
-      list.push({ shape, matrix: base.clone().multiply(part), color: parsed(color) });
+      const list = lists.get(key) ?? { block, parts: [] };
+      list.parts.push({ shape, matrix: base.clone().multiply(part), color: parsed(color) });
       lists.set(key, list);
     });
   };
@@ -377,25 +461,58 @@ export function buildScenery(setting: Setting, night: boolean, air: Air): Scener
   archParts(place);
   const heads = night ? lampParts(place) : [];
 
+  const blocks = new Map<string, Block>();
   const meshes: Scenery["meshes"] = [];
+  const instanced: Array<InstancedMesh> = [];
   let sails: { mesh: InstancedMesh; bases: Array<Matrix4> } | null = null;
-  for (const list of lists.values()) {
-    const shape = list[0].shape;
-    const mesh = new InstancedMesh(geos[shape], materials[shape] ?? standard, list.length);
-    list.forEach((p, i) => {
+  for (const { block, parts } of lists.values()) {
+    const { shape } = parts[0];
+    const mesh = new InstancedMesh(geos[shape], materials[shape] ?? standard, parts.length);
+    parts.forEach((p, i) => {
       mesh.setMatrixAt(i, p.matrix);
       mesh.setColorAt(i, p.color);
     });
     mesh.castShadow = !FLAT.has(shape);
+    mesh.layers.enable(shape === "sails" ? SHADOW.moving : SHADOW.still);
     mesh.receiveShadow = true;
     meshes.push(mesh);
+    instanced.push(mesh);
     if (shape === "sails") {
-      sails = { mesh, bases: list.map((p) => p.matrix) };
+      sails = { mesh, bases: parts.map((p) => p.matrix) };
+    }
+    const [x, z] = block.split(",").map((n) => (Number(n) + 0.5) * BLOCK);
+    const b = blocks.get(block) ?? { x, z, near: [], far: [], always: [], solid: [], leafy: [] };
+    blocks.set(block, b);
+    const leafy = LEAFY.includes(shape);
+    if (shape === "sails" || (!leafy && materials[shape])) {
+      b.always.push(mesh);
+    } else {
+      b.near.push(mesh);
+      b[leafy ? "leafy" : "solid"].push(...parts);
+    }
+  }
+  const simple = farShapes();
+  const farSolid = shade(flat({ vertexColors: true }), air, "solid", SOLID);
+  const farLeaves = shade(flat({ vertexColors: true, side: DoubleSide }), air, "leaves", LEAVES);
+  for (const b of blocks.values()) {
+    for (const [parts, material] of [
+      [b.solid, farSolid],
+      [b.leafy, farLeaves],
+    ] as const) {
+      const far = new Mesh(
+        fuse(parts, (shape) => (simple[shape] === undefined ? geos[shape] : simple[shape])),
+        material,
+      );
+      far.receiveShadow = true;
+      // Hidden until a view asks for it, so it takes no part in the still shadows.
+      far.visible = false;
+      b.far.push(far);
+      meshes.push(far);
     }
   }
   const used = new Set(meshes.map((m) => m.geometry));
-  for (const g of Object.values(geos)) {
-    if (!used.has(g)) {
+  for (const g of [...Object.values(geos), ...Object.values(simple)]) {
+    if (g && !used.has(g)) {
       g.dispose();
     }
   }
@@ -405,7 +522,23 @@ export function buildScenery(setting: Setting, night: boolean, air: Air): Scener
   const turned = new Matrix4();
   return {
     meshes,
+    instanced,
     heads,
+    aim(eye, reach) {
+      for (const b of blocks.values()) {
+        const away = eye
+          ? Math.hypot(
+              Math.max(0, Math.abs(eye.x - b.x) - BLOCK / 2),
+              Math.max(0, Math.abs(eye.z - b.z) - BLOCK / 2),
+            )
+          : DETAIL;
+        const seen = eye === null || away < reach;
+        const full = away < DETAIL;
+        b.always.forEach((m) => (m.visible = seen));
+        b.near.forEach((m) => (m.visible = full));
+        b.far.forEach((m) => (m.visible = seen && !full));
+      }
+    },
     update: (dt) => {
       if (!sails) {
         return;

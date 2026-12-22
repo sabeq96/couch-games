@@ -47,7 +47,7 @@ Layout `tilt-abx`, read in `Race.input`.
 
 The rules see a flat 2D track. Hills, the ramp's shape, settings, weather and time of day are only drawn, so they never change how a kart drives.
 
-What keeps 4 views fast: all views are drawn into one picture before the glow, scenery and grass are split into blocks so a view skips those it doesn't see, grass fades out a short way from the camera, and the shadows are drawn once per frame.
+What keeps 4 views fast: all views are drawn into one picture before the glow, scenery and grass are split into blocks so a view skips those it doesn't see or the haze hides, a scenery block further off is drawn as at most two simple meshes instead of in full detail (plus its lit windows and glowing parts), and grass fades out a short way from the camera. The shadows of the still world are drawn once per race, so leaves sway but their shadows don't; only those of karts, items and windmill sails are drawn every frame (`SHADOW` in `mesh.ts`, joined in `shader.ts`).
 
 ## Glossary
 

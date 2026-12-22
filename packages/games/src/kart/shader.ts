@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, RedFormat, RepeatWrapping } from "three";
+import { DataTexture, LinearFilter, RedFormat, RepeatWrapping, ShaderChunk } from "three";
 import type { IUniform, MeshLambertMaterial, MeshStandardMaterial, Vector3, Color } from "three";
 import type { Look } from "./look.ts";
 
@@ -97,6 +97,29 @@ export const GLOSS = /* glsl */ `
   outgoingLight += (skyColor + 0.03) * glossSky * (0.02 + 0.35 * rimEdge);
 `;
 
+/**
+ * Three's lights, with the first directional light (the sun) also shaded by the second one's
+ * shadows. The second gives no light: it only holds the shadows of what moves, so those of the
+ * still world can be drawn once.
+ */
+const LIGHTS = ShaderChunk.lights_fragment_begin.replace(
+  /RE_Direct\( directLight,[^;]*;(?=\s*\}\s*#pragma unroll_loop_end\s*#endif\s*#if \( NUM_RECT)/,
+  (call) => /* glsl */ `
+    #if UNROLLED_LOOP_INDEX == 0
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
+        if (directLight.visible && receiveShadow) {
+          DirectionalLightShadow moving = directionalLightShadows[1];
+          directLight.color *= getShadow(
+            directionalShadowMap[1], moving.shadowMapSize, moving.shadowIntensity,
+            moving.shadowBias, moving.shadowRadius, vDirectionalShadowCoord[1]
+          );
+        }
+      #endif
+      ${call}
+    #endif
+  `,
+);
+
 /** GLSL added to three's lit shaders at each stage. */
 export interface Chunks {
   /** Vertex declarations before main(). */
@@ -139,6 +162,7 @@ export function shade<M extends MeshStandardMaterial | MeshLambertMaterial>(
     after("fragmentShader", "#include <normal_fragment_maps>", chunks.normal);
     const opaque = "#include <opaque_fragment>";
     swap("fragmentShader", opaque, `${chunks.light ?? ""}\n${opaque}`);
+    swap("fragmentShader", "#include <lights_fragment_begin>", LIGHTS);
     swap("fragmentShader", "#include <fog_fragment>", HAZE);
   };
   return material;

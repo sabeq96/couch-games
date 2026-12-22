@@ -16,6 +16,7 @@ import { canvasTexture } from "./canvas.ts";
 import { FUSE_TIP, bananaGeometry, bombGeometry, rocketGeometry } from "./itemModels.ts";
 import { JUMP, KART, grounded } from "./kart.ts";
 import { buildKartModel } from "./kartModel.ts";
+import { SHADOW } from "./mesh.ts";
 import type { KartPose } from "./pose.ts";
 import { deckHeight, hopProgress, kartPose } from "./pose.ts";
 import type { Race } from "./race.ts";
@@ -107,6 +108,7 @@ function surfaceAt(p: Vec2): number {
 function mesh(g: BufferGeometry, m: Material, shadow = true): Mesh {
   const out = new Mesh(g, m);
   out.castShadow = shadow;
+  out.layers.enable(SHADOW.moving);
   return out;
 }
 

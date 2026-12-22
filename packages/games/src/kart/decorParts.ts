@@ -259,6 +259,31 @@ export function shapes(): Record<ShapeName, BufferGeometry> {
   return all;
 }
 
+/** Simpler stand-ins for the shapes with many triangles, seen from afar; null = too small to see. */
+export function farShapes(): Partial<Record<ShapeName, BufferGeometry | null>> {
+  const far = {
+    cones: mergeGeometries([
+      at(new ConeGeometry(2.1, 2.9, 6), 0, 1.3, 0),
+      at(new ConeGeometry(1.6, 2.9, 6), 0, 3, 0),
+      at(new ConeGeometry(0.95, 2.8, 6), 0, 4.9, 0),
+    ]),
+    blob: base(new IcosahedronGeometry(1, 1)),
+    ball: base(new IcosahedronGeometry(1, 0)),
+    cluster: mergeGeometries([
+      at(new IcosahedronGeometry(0.78, 0), 0, 0.75, 0),
+      at(new IcosahedronGeometry(0.62, 0), 0.62, 0.6, 0.3),
+      at(new IcosahedronGeometry(0.58, 0), -0.55, 0.65, 0.45),
+      at(new IcosahedronGeometry(0.58, 0), 0.1, 0.6, -0.65),
+      at(new IcosahedronGeometry(0.5, 0), 0.12, 1.3, 0.05),
+    ]),
+    tyres: base(new CylinderGeometry(0.65, 0.65, 1.2, 8)),
+    cyl: base(new CylinderGeometry(0.5, 0.5, 1, 5)),
+    trunk: base(new CylinderGeometry(0.18, 0.3, 1, 4)),
+  };
+  Object.values(far).forEach(addRise);
+  return { ...far, dots: null };
+}
+
 /** Notes for every vertex how high it is in its shape, 0 at the bottom … 1 at the top. */
 function addRise(g: BufferGeometry): void {
   g.computeBoundingBox();

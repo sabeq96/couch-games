@@ -16,6 +16,9 @@ export type WorldMaterial =
   | ShaderMaterial;
 export type WorldMesh = Mesh<BufferGeometry, WorldMaterial>;
 
+/** Layers that say whose shadow is drawn when: once for the race, or in every frame. */
+export const SHADOW = { still: 2, moving: 3 };
+
 export type P3 = [number, number, number];
 /** The two surface coordinates (m) a surface shader draws with; what they mean is up to it. */
 export type Lane = readonly [number, number];

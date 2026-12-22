@@ -77,7 +77,7 @@ class ViewsPass extends Pass {
 export interface Picture {
   renderer: WebGLRenderer;
   resize(width: number, height: number): void;
-  /** Readies every shader ahead of time, so the first frames do not stutter. */
+  /** Readies every shader and the shadows of the still world, so the first frames do not stutter. */
   prepare(camera: PerspectiveCamera): void;
   draw(views: ReadonlyArray<View>): void;
   dispose(): void;
@@ -129,6 +129,8 @@ export function createPicture(container: HTMLElement, scene: Scene): Picture {
     prepare(camera) {
       renderer.setRenderTarget(views.target); // shaders differ per kind of target
       renderer.compile(scene, camera);
+      renderer.shadowMap.needsUpdate = true;
+      renderer.render(scene, camera);
       renderer.setRenderTarget(null);
     },
     draw(list) {

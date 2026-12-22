@@ -1,5 +1,4 @@
 import {
-  AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -13,6 +12,7 @@ import {
   ShaderMaterial,
 } from "three";
 import type { Blending, IUniform, Scene } from "three";
+import { PALETTE } from "@couch/theme";
 import { RINGS } from "./arena.ts";
 import type { Setting } from "./conditions.ts";
 import { drawnAt, newDrawn } from "./drawn.ts";
@@ -29,15 +29,15 @@ export interface Fx {
 }
 
 /** Dust is not lit, so each setting gives it a colour that shows on its clay. */
-const DUST: Record<Setting, string> = { sunset: "#fff0d6", lanterns: "#c9b08c", snow: "#ffffff" };
+const DUST: Record<Setting, string> = { sunset: "#dcae74", lanterns: "#dcae74", snow: "#fdfaf2" };
 const PICKUP: Record<PickupKind, string> = {
   giant: "#ffb52e",
   shockwave: "#a45cff",
   spikes: "#ff6a5e",
   ice: "#7fe0ff",
 };
-const HOT = "#ffc163"; // heart of a clean hit
-const STEEL = "#6fbcff"; // a blocked one
+const HOT = PALETTE.gold; // heart of a clean hit
+const STEEL = PALETTE.blue; // a blocked one
 // All sizes and heights below are for a wrestler of the model's own size; BODY makes them his.
 const STEP = 1.1 * BODY; // m walked per puff
 const SKID = 0.5 * BODY; // m slid per puff
@@ -146,7 +146,7 @@ class Pool {
     this.mesh.frustumCulled = false;
   }
 
-  /** Adds `p` in `color`, `gain` times as bright; above 1 it glows. */
+  /** Adds `p` in `color`, `gain` times as bright. */
   add(color: Color, gain = 1): void {
     const { data } = this;
     const i = this.next * STRIDE;
@@ -199,11 +199,13 @@ const DUST_FRAGMENT = /* glsl */ `
   void main() {
     if (vKind > 0.5) {
       gl_FragColor = vec4(vTint, 1.0 - smoothstep(0.75, 1.0, vAge));
+      #include <colorspace_fragment>
       return;
     }
     float r = length(vAt);
-    float alpha = (1.0 - smoothstep(0.5, 1.0, r)) * 0.6 * (1.0 - vAge) * (1.0 - vAge * 0.5);
-    gl_FragColor = vec4(vTint * mix(0.74, 1.0, smoothstep(-0.7, 0.5, vAt.y)), alpha);
+    float alpha = (1.0 - smoothstep(0.7, 1.0, r)) * 0.85 * (1.0 - vAge) * (1.0 - vAge * 0.5);
+    gl_FragColor = vec4(vTint * mix(0.82, 1.0, smoothstep(-0.7, 0.5, vAt.y)), alpha);
+    #include <colorspace_fragment>
   }`;
 
 /** Sparks are streaks along the way they fly. */
@@ -227,8 +229,9 @@ const SPARK_FRAGMENT = /* glsl */ `
   varying vec3 vTint;
   varying float vAge;
   void main() {
-    float glow = 1.0 - smoothstep(0.2, 1.0, length(vAt));
-    gl_FragColor = vec4(vTint * glow * (1.0 - vAge * vAge), 1.0);
+    float solid = 1.0 - smoothstep(0.7, 1.0, length(vAt));
+    gl_FragColor = vec4(vTint, solid * (1.0 - vAge * vAge));
+    #include <colorspace_fragment>
   }`;
 
 /** Rings on the floor, and flat signs that face the camera at the point of a hit. */
@@ -274,7 +277,7 @@ const MARK_FRAGMENT = /* glsl */ `
       float reach = mix(0.3, 0.62 + 0.38 * step(0.0, cos(a * 4.0 + 0.4)), pow(point, 2.2));
       float gone = smoothstep(0.25, 1.0, vAge) * 0.9;
       alpha = (1.0 - smoothstep(reach - 0.05, reach, r)) * smoothstep(gone - 0.08, gone, r + 0.02);
-      color = mix(vec3(1.5, 1.4, 1.15), vTint, smoothstep(0.08, 0.36, r / max(reach, 0.01)));
+      color = mix(vec3(1.0, 0.92, 0.68), vTint, smoothstep(0.08, 0.36, r / max(reach, 0.01)));
       alpha *= 1.0 - smoothstep(0.7, 1.0, vAge);
     } else if (vKind < 2.5) {
       // A shield: two arcs toward the attacker.
@@ -289,10 +292,11 @@ const MARK_FRAGMENT = /* glsl */ `
       float front = smoothstep(-0.1, 0.0, d) * (1.0 - smoothstep(0.28, 0.4, d));
       float behind = smoothstep(0.0, 0.1, d) * exp(-max(d, 0.0) * 0.8) * (0.5 + 0.5 * cos(d * 7.0));
       alpha = max(front, behind * 0.8) * min(1.0, fade * 1.6) * step(r, 1.0);
-      color = mix(vTint, vec3(1.5), front * 0.3);
+      color = mix(vTint, vec3(1.0), front * 0.3);
     }
     if (alpha < 0.004) discard;
     gl_FragColor = vec4(color, alpha);
+    #include <colorspace_fragment>
   }`;
 
 // --- Roll trails ----------------------------------------------------------------------------------
@@ -355,6 +359,7 @@ class Trails {
             // Streaks, like something heavy dragged over the clay.
             float streak = 0.75 + 0.25 * sin(vFade.y * 11.0);
             gl_FragColor = vec4(vTint, vFade.x * edge * streak * 0.8);
+            #include <colorspace_fragment>
           }`,
         transparent: true,
         depthWrite: false,
@@ -433,7 +438,7 @@ export function createFx(
 ): Fx {
   const time = { value: 0 };
   const dust = new Pool(420, time, 3, DUST_VERTEX, DUST_FRAGMENT);
-  const sparks = new Pool(360, time, 2.6, SPARK_VERTEX, SPARK_FRAGMENT, AdditiveBlending);
+  const sparks = new Pool(360, time, 2.6, SPARK_VERTEX, SPARK_FRAGMENT);
   const marks = new Pool(40, time, 1, MARK_VERTEX, MARK_FRAGMENT);
   const own = new Map(match.wrestlers.map((w) => [w.id, new Color(colors[w.id])]));
   const trails = new Trails(match.wrestlers.map((w) => own.get(w.id)!));
@@ -514,7 +519,7 @@ export function createFx(
       p.gravity = 14;
       p.spin = 0;
       p.kind = 0;
-      sparks.add(color, gain);
+      sparks.add(color, Math.min(gain, 1));
     }
   };
 
@@ -541,7 +546,7 @@ export function createFx(
     p.life = life;
     p.spin = spin;
     p.kind = kind;
-    marks.add(color, gain);
+    marks.add(color, Math.min(gain, 1));
   };
 
   const confetti = (color: Color, x: number, z: number) => {

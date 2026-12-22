@@ -10,7 +10,6 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   Quaternion,
   RingGeometry,
   Shape,
@@ -20,9 +19,11 @@ import {
   Vector2,
   Vector3,
 } from "three";
-import type { IUniform, Scene, BufferGeometry } from "three";
+import type { IUniform, Scene, BufferGeometry, MeshStandardMaterial } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { PALETTE } from "@couch/theme";
 import { NO_COLOR } from "../colors.ts";
+import { toyMaterial } from "../look.ts";
 import { drawnAt, newDrawn } from "./drawn.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
 import { addRimLight } from "./rimLight.ts";
@@ -153,8 +154,8 @@ interface Dyes {
 }
 
 function bodyMaterial({ skin, belt, glow }: Dyes): MeshStandardMaterial {
-  const m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.68 });
-  const rim = { value: 1.5 };
+  const m = toyMaterial({ vertexColors: true });
+  const rim = { value: 0.5 };
   m.onBeforeCompile = (shader) => {
     addRimLight(shader, rim);
     Object.assign(shader.uniforms, {
@@ -193,7 +194,7 @@ function bodyMaterial({ skin, belt, glow }: Dyes): MeshStandardMaterial {
         "#include <emissivemap_fragment>",
         /* glsl */ `#include <emissivemap_fragment>
         // He shines a little by himself, his player colour more: no setting's light can hide it.
-        totalEmissiveRadiance += diffuseColor.rgb * mix(0.09, 0.27, vBelt);
+        totalEmissiveRadiance += diffuseColor.rgb * mix(0.02, 0.14, vBelt);
         float glowEdge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
         // Not over the belt: his colour has to show.
         totalEmissiveRadiance += uGlowColor * uGlow * (1.0 - 0.8 * vBelt) * (0.04 + 0.9 * glowEdge * glowEdge);`,
@@ -505,14 +506,7 @@ export function createWrestlers(
   const bodyGeometry = buildWrestlerBody();
   const outline = extremes(bodyGeometry);
   const studGeometry = buildStuds();
-  const studMaterial = new MeshStandardMaterial({
-    color: "#e8edf5",
-    emissive: "#5b6677",
-    emissiveIntensity: 0.5,
-    roughness: 0.3,
-    metalness: 0.35,
-    flatShading: true,
-  });
+  const studMaterial = toyMaterial({ color: PALETTE.rim });
   const inverses = boneInverses();
   const figures = new Map<string, Figure>();
   match.wrestlers.forEach((w, i) => {
@@ -523,9 +517,9 @@ export function createWrestlers(
     figures.set(w.id, f);
   });
 
-  const markMaterial = new MeshBasicMaterial({ vertexColors: true });
-  const starMaterial = new MeshBasicMaterial({ color: "#ffb900" });
-  starMaterial.color.multiplyScalar(1.5); // glows
+  // Not tone mapped: the player colours are the most saturated things on screen.
+  const markMaterial = new MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  const starMaterial = new MeshBasicMaterial({ color: PALETTE.gold, toneMapped: false });
   const instanced = (g: BufferGeometry, m: MeshBasicMaterial, n: number) => {
     const mesh = new InstancedMesh(g, m, n);
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -537,6 +531,7 @@ export function createWrestlers(
   const pointers = instanced(pointerGeometry(), markMaterial, count);
   // Facing up the TV, his own body covers the pointer: there it shines through.
   const ghostMaterial = new MeshBasicMaterial({
+    toneMapped: false,
     transparent: true,
     opacity: 0.5,
     depthFunc: GreaterDepth,

@@ -2,11 +2,8 @@ import {
   BufferGeometry,
   CircleGeometry,
   CylinderGeometry,
-  DirectionalLight,
   Float32BufferAttribute,
-  Fog,
   Group,
-  HemisphereLight,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   InstancedMesh,
@@ -18,8 +15,9 @@ import {
   SphereGeometry,
   Vector3,
 } from "three";
-import type { IUniform, Material, Scene } from "three";
+import type { DirectionalLight, IUniform, Material, Scene } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createLights } from "../look.ts";
 import { RINGS, drumsAt } from "./arena.ts";
 import type { Drum } from "./arena.ts";
 import type { Setting } from "./conditions.ts";
@@ -29,7 +27,6 @@ import { PICKUPS, buildScenery, chunkGeometry, drumGeometry } from "./props.ts";
 import { CLOUD_LEVEL, LOOKS } from "./settings.ts";
 import type { Look } from "./settings.ts";
 import {
-  HAZE,
   BEAM_TALL,
   airMaterial,
   beamMaterial,
@@ -85,8 +82,6 @@ export function createStage(scene: Scene, match: SumoMatch, setting: Setting): S
   };
   const group = new Group();
   scene.add(group);
-  const fogBefore = scene.fog;
-  scene.fog = new Fog(look.sky.near, HAZE.from, HAZE.to);
 
   const sun = addLights(group, look);
   addSurroundings(group, look, setting, shared, random);
@@ -110,7 +105,6 @@ export function createStage(scene: Scene, match: SumoMatch, setting: Setting): S
         part.dispose?.();
       }
       scene.remove(group);
-      scene.fog = fogBefore;
       group.traverse((o) => {
         if (isMesh(o)) {
           o.geometry.dispose();
@@ -141,10 +135,11 @@ interface Part {
 function addLights(group: Group, look: Look): DirectionalLight {
   const { key, fill, lamps } = look;
   const from = new Vector3(...key.from).normalize();
-  const sun = new DirectionalLight(key.color, key.intensity);
+  const { sun, sky } = createLights({
+    sun: { color: key.color, strength: key.intensity },
+    sky: { above: fill.sky, below: fill.ground, strength: fill.intensity },
+  });
   sun.position.copy(from).multiplyScalar(30);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
   // Just the platform as the light sees it, plus the height of what stands on it.
   const wide = RINGS[0] + 0.5;
   const tall = wide * from.y + 3;
@@ -156,9 +151,7 @@ function addLights(group: Group, look: Look): DirectionalLight {
     near: 8,
     far: 48,
   });
-  sun.shadow.normalBias = 0.04;
-  sun.shadow.radius = 3;
-  group.add(sun, sun.target, new HemisphereLight(fill.sky, fill.ground, fill.intensity));
+  group.add(sun, sun.target, sky);
   for (const at of lamps.at) {
     const lamp = new PointLight(lamps.color, lamps.intensity, 30);
     lamp.position.set(...at);

@@ -15,6 +15,7 @@ import {
   Vector3,
 } from "three";
 import type { IUniform } from "three";
+import { toyMaterial } from "../look.ts";
 import { CLOUD_LEVEL, EMBER } from "./settings.ts";
 import type { Look } from "./settings.ts";
 
@@ -44,8 +45,9 @@ const SIZE = 256;
 export function noiseTexture(random: () => number): DataTexture {
   const soft = new Float32Array(SIZE * SIZE);
   const puff = new Float32Array(SIZE * SIZE);
-  let weight = 0.5;
-  for (const cells of [4, 8, 16, 32, 64]) {
+  // Three wide layers only: soft patches, no grit.
+  let weight = 0.57;
+  for (const cells of [4, 8, 16]) {
     addSoft(soft, cells, weight, random);
     weight /= 2;
   }
@@ -138,7 +140,7 @@ export function groundMaterial(
   state: GroundState,
   ring: { inner: number; outer: number; rope: number; core: boolean },
 ): MeshStandardMaterial {
-  const material = new MeshStandardMaterial({ roughness: 0.9 });
+  const material = toyMaterial();
   if (ring.core) {
     material.defines = { ...material.defines, CORE: "" };
   }
@@ -233,42 +235,39 @@ export function groundMaterial(
         /* glsl */ `#include <color_fragment>
         float far = length(vSpot.xz);
         float soft = texture2D(uNoise, vSpot.xz * 0.075).r;
-        float fine = texture2D(uNoise, vSpot.zx * 0.6).r;
         #ifdef CORE
           float rim = min(uRadius, uSpan.y) - far;
         #else
           float rim = uSpan.y - far;
         #endif
         vec3 embers = vec3(0.0);
-        vec2 relief = vec2(0.0);
-        float heat = smoothstep(0.0, 0.18, uCrack);
         float strand = 0.0;
+        float heat = smoothstep(0.0, 0.18, uCrack);
         if (vChunk.z < 0.5) {
-          // Packed clay, swept in circles, darker where the ropes keep the broom away.
-          float phase = far * 30.0 + soft * 14.0;
-          float swept = sin(phase) * (1.0 - smoothstep(0.6, 2.2, fwidth(phase)));
-          diffuseColor.rgb = uClay * (0.8 + 0.36 * soft) * (0.93 + 0.14 * fine) * (1.0 + 0.05 * swept);
-          relief = vSpot.xz / max(far, 0.1) * swept * 0.06 + (fine - 0.5) * 0.16;
+          // Smooth clay with wide swept circles, a shade darker where it meets the ropes.
+          float swept = smoothstep(-0.3, 0.3, sin(far * 3.6));
+          diffuseColor.rgb = uClay * (0.96 + 0.08 * soft) * (0.97 + 0.03 * swept);
           float tucked = min(rim - uSpan.z * 2.0, far - uSpan.x);
-          diffuseColor.rgb *= 0.62 + 0.38 * smoothstep(0.0, 0.55, tucked + 0.25 * (fine - 0.5));
-          float drift = uFrost * (1.0 - smoothstep(0.0, 0.5, tucked - 1.6 * (soft - 0.55)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.92, 1.0), drift * 0.85);
+          diffuseColor.rgb *= 0.84 + 0.16 * smoothstep(0.0, 0.5, tucked);
+          float drift = uFrost * (1.0 - smoothstep(0.0, 0.3, tucked - 1.4 * (soft - 0.5)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.97, 1.0), drift);
           #ifdef CORE
             // The two white lines a bout starts from.
-            vec2 line = abs(vec2(abs(vSpot.x) - 1.25, vSpot.z)) - vec2(0.09, 0.75);
+            vec2 line = abs(vec2(abs(vSpot.x) - 1.25, vSpot.z)) - vec2(0.12, 0.75);
             float paint = 1.0 - smoothstep(-0.02, 0.02, max(line.x, line.y));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93), paint * (0.55 + 0.4 * fine));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.98, 0.95, 0.88), paint);
           #endif
         } else if (vChunk.z < 1.5) {
-          // Twisted straw: slanted strands, dark in the grooves.
+          // A fat twisted rope: wide slanted stripes, painted.
           float along = atan(vSpot.z, vSpot.x + 1e-5) * uSpan.y;
-          strand = abs(fract(along * 2.1 + rim * 2.6) - 0.5) * 2.0;
-          diffuseColor.rgb = uRope * (0.35 + 0.8 * smoothstep(0.0, 0.55, strand)) * (0.8 + 0.4 * fine);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.95, 1.0),
-            0.8 * uFrost * smoothstep(0.66, 0.8, soft + 0.3 * fine));
+          strand = abs(fract(along * 1.3 + rim * 1.6) - 0.5) * 2.0;
+          diffuseColor.rgb = uRope * (0.75 + 0.35 * smoothstep(0.3, 0.6, strand));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.97, 1.0),
+            uFrost * smoothstep(0.55, 0.68, soft));
         } else {
-          float layer = texture2D(uNoise, vec2(far * 0.05, vSpot.y * 0.22)).r;
-          diffuseColor.rgb = mix(uRock * (0.6 + 0.8 * layer), uClay * 0.6, smoothstep(-0.5, -0.4, vSpot.y));
+          // Painted layers of rock, under a band of clay.
+          float layer = smoothstep(-0.2, 0.2, sin(vSpot.y * 3.0 + soft * 5.0));
+          diffuseColor.rgb = mix(uRock * (0.88 + 0.18 * layer), uClay * 0.75, smoothstep(-0.5, -0.4, vSpot.y));
         }
 
         // Breaking ground: scorched dark, its cracks alight. The value change reads without colour.
@@ -278,35 +277,25 @@ export function groundMaterial(
           float gap = abs(texture2D(uNoise, vSpot.xz * 0.21).r - 0.5) * 3.0;
         #else
           float doomed = heat;
-          float gap = max(vChunk.y - 0.12 * fine, 0.0);
+          float gap = vChunk.y;
         #endif
         float vein = abs(texture2D(uNoise, vSpot.xz * 0.13 + 0.3).r - 0.5) * 5.0 + 0.05;
         if (vChunk.z < 0.5) {
-          float wide = 0.035 + 0.065 * uCrack;
-          float lava = 1.0 - smoothstep(wide * 0.3, wide, gap);
-          lava = max(lava, 0.6 * uCrack * (1.0 - smoothstep(0.05, 0.1, vein)));
-          float halo = exp(-gap * 5.0) * (0.2 + 0.35 * uCrack);
-          embers = uEmber * doomed * beat * (lava * (1.9 + 0.7 * uCrack) + halo);
-          embers.g += 0.2 * doomed * lava * lava * uCrack;
-          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.26, 0.17, 0.2), doomed);
+          float wide = 0.05 + 0.09 * uCrack;
+          float lava = 1.0 - smoothstep(wide * 0.6, wide, gap);
+          lava = max(lava, 0.6 * uCrack * (1.0 - smoothstep(0.08, 0.13, vein)));
+          float halo = exp(-gap * 5.0) * (0.1 + 0.2 * uCrack);
+          embers = uEmber * doomed * beat * (lava * (0.9 + 0.3 * uCrack) + halo);
+          embers.g += 0.45 * doomed * lava;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.06, 0.03), doomed);
         } else if (vChunk.z < 1.5) {
-          // The rope chars and glows between its strands.
-          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.2, 0.13, 0.14), doomed);
-          float glowing = 1.0 - smoothstep(0.0, 0.5, strand) + 0.25 * smoothstep(0.5, 0.7, fine);
-          embers = uEmber * doomed * beat * glowing * (0.6 + 1.1 * uCrack);
+          // The rope turns brick and glows between its strands.
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.22, 0.04, 0.02), doomed);
+          float glowing = 1.0 - smoothstep(0.2, 0.5, strand);
+          embers = uEmber * doomed * beat * glowing * (0.5 + 0.6 * uCrack);
         } else {
-          embers = uEmber * doomed * beat * 1.4 * exp(min(vSpot.y, 0.0) * 2.5);
+          embers = uEmber * doomed * beat * exp(min(vSpot.y, 0.0) * 2.5);
         }`,
-      )
-      .replace(
-        "#include <roughnessmap_fragment>",
-        /* glsl */ `#include <roughnessmap_fragment>
-        roughnessFactor = vChunk.z < 0.5 ? 0.62 + 0.3 * fine : 0.95;`,
-      )
-      .replace(
-        "#include <normal_fragment_maps>",
-        /* glsl */ `#include <normal_fragment_maps>
-        normal = normalize(normal + mat3(viewMatrix) * vec3(relief.x, 0.0, relief.y));`,
       )
       .replace(
         "#include <emissivemap_fragment>",
@@ -388,15 +377,15 @@ export function cloudMaterial(look: Look, shared: Shared): ShaderMaterial {
         vec2 above = vWorld.xz - uFrom.xz / uFrom.y * vWorld.y;
         float open = smoothstep(uRadius - 1.5, uRadius + 2.5, length(above));
         vec3 color = mix(uDeep, uShade, high);
-        float lit = smoothstep(0.55, 0.98, facing) * high * mix(0.12, 1.0, open);
+        float lit = smoothstep(0.55, 0.98, facing) * high * mix(0.35, 1.0, open);
         color = mix(color, uLit, lit);
         // Brighter toward the light, where it shines through the edges.
         float toward = max(dot(vWorld.xz / max(length(vWorld.xz), 1e-3), normalize(uFrom.xz)), 0.0);
-        color += uKey * lit * lit * toward * toward * 0.35;
+        color += uKey * lit * lit * toward * toward * 0.12;
         #if LAMPS > 0
           for (int i = 0; i < LAMPS; i++) {
             float d = distance(vWorld.xz, uLamps[i]);
-            color += uLampColor * exp(-d * 0.24) * (0.15 + 0.85 * high) * 0.55;
+            color += uLampColor * exp(-d * 0.24) * (0.15 + 0.85 * high) * 0.4;
           }
         #endif
         float haze = smoothstep(${HAZE.from.toFixed(1)}, ${HAZE.to.toFixed(1)}, distance(vWorld, cameraPosition));
@@ -440,7 +429,7 @@ export function skyMaterial(look: Look): ShaderMaterial {
         vec3 way = normalize(vWay);
         vec3 color = mix(uNear, uTop, pow(clamp(way.y, 0.0, 1.0), 0.55));
         float near = max(dot(way, uFrom), 0.0);
-        color += uKey * (0.35 * pow(near, 6.0) + 2.5 * smoothstep(0.9985, 0.9992, near));
+        color += uKey * (0.2 * pow(near, 6.0) + 0.6 * smoothstep(0.9985, 0.9992, near));
         vec3 cell = floor(way * 90.0);
         float star = step(0.993, hash(cell)) * (1.0 - smoothstep(0.1, 0.35, length(fract(way * 90.0) - 0.5)));
         color += uStars * star * smoothstep(0.02, 0.4, way.y) * (0.4 + hash(cell + 7.0));
@@ -460,12 +449,7 @@ export function sceneryMaterial(
   shared: Shared,
   { sway = false, melts = false } = {},
 ): MeshStandardMaterial {
-  const material = new MeshStandardMaterial({
-    transparent: melts,
-    vertexColors: true,
-    flatShading: true,
-    roughness: 0.85,
-  });
+  const material = toyMaterial({ transparent: melts, vertexColors: true });
   if (sway) {
     material.defines = { ...material.defines, SWAY: "" };
   }
@@ -555,7 +539,7 @@ export function airMaterial(look: Look, shared: Shared): ShaderMaterial {
         #ifdef FIREFLY
           // They keep to the edge of the light, off the platform.
           p.xz *= max(1.0, 13.5 / max(length(p.xz), 0.1));
-          // Not pow(): sin may dip just under -1, and NaN would spread through the bloom.
+          // Not pow(): sin may dip just under -1.
           float blink = max(0.5 + 0.5 * sin(uTime * (1.2 + seed.x) + seed.z * 60.0), 0.0);
           vLife *= blink * blink * blink;
         #endif
@@ -580,11 +564,13 @@ export function airMaterial(look: Look, shared: Shared): ShaderMaterial {
         #endif
         float d = length(p);
         #ifdef FIREFLY
-          float alpha = exp(-d * d * 5.0) * vLife;
-          vec3 color = uColor * (0.6 + 3.0 * (1.0 - smoothstep(0.0, 0.35, d)));
+          // A round dot in a flat soft disc.
+          float core = 1.0 - smoothstep(0.25, 0.35, d);
+          float alpha = max(core, 0.35 * (1.0 - smoothstep(0.7, 1.0, d))) * vLife;
+          vec3 color = uColor;
         #else
-          float alpha = (1.0 - smoothstep(0.55, 1.0, d)) * vLife * 0.85;
-          vec3 color = uColor * 0.85;
+          float alpha = (1.0 - smoothstep(0.8, 1.0, d)) * vLife * 0.95;
+          vec3 color = uColor;
         #endif
         if (alpha < 0.01) discard;
         gl_FragColor = vec4(color, alpha);
@@ -622,14 +608,14 @@ export function beamMaterial(shared: Shared, color: string): ShaderMaterial {
         if (vFlat > 0.5) {
           // Dark inside a bright ring, so it stands out on the pale clay.
           float d = length(vSpot.xz) / 0.75;
-          float ring = 1.0 - smoothstep(0.03, 0.1, abs(d - 0.86));
+          float ring = 1.0 - smoothstep(0.08, 0.12, abs(d - 0.86));
           float wave = 0.5 - 0.5 * smoothstep(0.0, 0.12, abs(d - fract(uTime * 0.7) * 0.8));
-          float dark = (1.0 - smoothstep(0.6, 1.0, d)) * 0.55;
-          color = vec4(mix(uColor * 0.12, uColor * 1.9, max(ring, wave)), max(max(ring, wave), dark));
+          float fill = (1.0 - smoothstep(0.95, 1.0, d)) * 0.45;
+          color = vec4(uColor * mix(0.5, 1.1, max(ring, wave)), max(max(ring, wave), fill));
         } else {
           float up = clamp(vSpot.y / ${BEAM_TALL.toFixed(1)}, 0.0, 1.0);
           float streak = 0.75 + 0.25 * sin(atan(vSpot.z, vSpot.x) * 6.0 + uTime * 2.0 - up * 5.0);
-          color = vec4(uColor * 1.25, 0.85 * pow(1.0 - up, 1.2) * streak);
+          color = vec4(uColor, 0.65 * pow(1.0 - up, 1.2) * streak);
         }
         gl_FragColor = color;
         ${OUTPUT}
@@ -645,9 +631,8 @@ export function iceMaterial(
   edge: IUniform<number>,
 ): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
-    color: "#4cc3f2",
-    roughness: 0.12,
-    metalness: 0.1,
+    color: "#58c8ec",
+    roughness: 0.2,
     transparent: true,
     depthWrite: false,
   });
@@ -699,7 +684,7 @@ export function iceMaterial(
         /* glsl */ `#include <emissivemap_fragment>
         float band = fract((vLocal.x + vLocal.y * 0.6) * 0.45 - uTime * 0.28);
         float sheen = 1.5 - smoothstep(0.0, 0.12, abs(band - 0.5)) - 0.5 * smoothstep(0.0, 0.04, abs(band - 0.68));
-        totalEmissiveRadiance += vec3(0.55, 0.85, 1.0) * sheen * (0.35 + 0.5 * cloudy);`,
+        totalEmissiveRadiance += vec3(0.55, 0.85, 1.0) * sheen * (0.15 + 0.2 * cloudy);`,
       );
   };
   return material;
@@ -726,7 +711,7 @@ export function haloMaterial(color: string): ShaderMaterial {
       varying vec2 vCorner;
       void main() {
         float d = length(vCorner);
-        gl_FragColor = vec4(uColor * 0.2 * pow(max(1.0 - d, 0.0), 2.2), 1.0);
+        gl_FragColor = vec4(uColor * 0.22 * pow(max(1.0 - d, 0.0), 1.6), 1.0);
         ${OUTPUT}
       }
     `,

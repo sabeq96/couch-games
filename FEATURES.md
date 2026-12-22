@@ -45,7 +45,7 @@
 - **Sumo controller.** As a player I want a thumb stick that appears wherever my left thumb lands and one big Dash button, working with the phone sideways or upright, so that I can play without looking at my phone.
 - **Sumo dash.** As a player I want to hold Dash to dig in and store power, and release it to roll into the others, faster the longer I held, but dizzy if I hold too long, so that timing and bluffing matter more than mashing.
 - **Sumo guard.** As a player I want a wrestler who is digging in to send back whoever hits him from the front, but to be open from behind, so that every attack has an answer.
-- **Sumo drums.** As a player I want drums that my roll bounces off with extra speed so that I can fake a charge and hit someone round a corner.
+- **Sumo drums.** As a player I want drums that my roll bounces off at full speed so that I can fake a charge and hit someone round a corner.
 - **Sumo rim.** As a player I want walking alone never to take me over the edge so that I fall because of someone, or of my own roll, not of my thumb.
 - **Sumo falling rings.** As a player I want the outer rings to crack, glow and count down before they fall, and the last core to crumble, so that every round gets tighter and always ends.
 - **Sumo pickups.** As a player I want giant, shockwave, spikes and ice to appear during a round and work as soon as I touch them so that there is something worth leaving safety for.

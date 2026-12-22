@@ -90,7 +90,7 @@ const BEGINNERS = 300;
 
 /**
  * Plays `id` like somebody new to the game: walks at whoever is nearest as seen 0.35 s ago, rolls
- * every second or so up to 0.25 rad wide, and has some sense of the edge but none of the drums.
+ * every second or so up to 0.25 rad wide, has some sense of the edge and never aims through a drum.
  */
 function beginner(match: SumoMatch, id: string, random: () => number): () => void {
   const me = match.wrestlers.find((w) => w.id === id)!;
@@ -112,6 +112,12 @@ function beginner(match: SumoMatch, id: string, random: () => number): () => voi
     const home = Math.atan2(-y, -x);
     let heading =
       off > 0.65 * match.radius && hold <= 0 ? home : Math.atan2(rival.y - y, rival.x - x);
+    const blocked = (h: number, reach: number) =>
+      match.drums.some((d) => {
+        const along = (d.pos.x - x) * Math.cos(h) + (d.pos.y - y) * Math.sin(h);
+        const aside = (d.pos.y - y) * Math.cos(h) - (d.pos.x - x) * Math.sin(h);
+        return along > 0 && along < reach && Math.abs(aside) < d.radius + SUMO.radius;
+      });
     let dash = false;
     wait -= FRAME;
     if (hold > 0) {
@@ -119,7 +125,12 @@ function beginner(match: SumoMatch, id: string, random: () => number): () => voi
       hold -= FRAME;
       dash = hold > 0;
       wait = dash ? wait : 0.4 + random() * 0.8;
-    } else if (wait <= 0 && away(rival) < 6 && me.mode === "walk") {
+    } else if (
+      wait <= 0 &&
+      away(rival) < 6 &&
+      me.mode === "walk" &&
+      !blocked(heading, away(rival))
+    ) {
       const along = x * Math.cos(heading) + y * Math.sin(heading);
       const room = Math.sqrt(Math.max(0, along ** 2 - off ** 2 + match.radius ** 2)) - along;
       const { min, max } = SUMO.launch;

@@ -44,7 +44,7 @@ A quick tap is a short dash. **Rim rule (my call):** walking alone never takes y
 
 Shoves: faster hits harder. A front-on charge sends the attacker back. A hit from behind breaks a charge. Whoever last touched you within 4 s gets the knockout.
 
-**Taiko drums** stand on the platform; a roll bounces off with a little extra speed. That is the bank shot, and the way round someone dug in.
+**Taiko drums** stand on the platform; a roll bounces off at full speed. That is the bank shot, and the way round someone dug in.
 
 ## Match
 
@@ -81,7 +81,7 @@ New layout `stick`: the left half is a stick that appears under the thumb, the r
 
 ## Tuned in play
 
-The values live in `SUMO` (`sumo.ts`). Changed after seeing the first playable version: wrestlers and drums about 30% bigger on the same platform, because they looked too small from a sofa; shorter rolls, because 42% of falls were wrestlers rolling off on their own (now about 25%).
+The values live in `SUMO` (`sumo.ts`). Changed after seeing the first playable version: wrestlers and drums about 30% bigger on the same platform, because they looked too small from a sofa; shorter rolls, because 42% of falls were wrestlers rolling off on their own (now about 25%). Playing against simulated beginners then led to bots who go for each other first, never two on one person, and aim worse (a beginner among three bots won 6% of rounds, now about 20%), and to drums that no longer add speed.
 
 ## Success checks
 

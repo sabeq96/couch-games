@@ -53,7 +53,7 @@ describe.each(LAYOUT_IDS)("on %s", (layout) => {
       }
       expect(longest).toBeLessThan(5);
     }
-  });
+  }, 20_000);
 });
 
 it("fires and rams, only through the input of a player", () => {

@@ -1,7 +1,7 @@
 import { Box3, BufferAttribute, Color, Vector3 } from "three";
 import type { BufferGeometry } from "three";
-import { STLLoader } from "three/addons/loaders/STLLoader.js";
-import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { toGeometry as readPart } from "../stl.ts";
 import bathTap from "./models/bath_tap/colors.json";
 import bigChest from "./models/big_chest/colors.json";
 import iceFloe from "./models/ice_floe/colors.json";
@@ -35,15 +35,9 @@ export const MODELS = {
 export type Asset = keyof typeof MODELS;
 export type Parts = Map<string, BufferGeometry>;
 
-/** m per mm of a model: a ship is about 3.3 m long. */
-export const SCALE = 0.01;
-const CREASE = 0.7; // rad; softer edges than this are drawn round
-
-/** Reads a part: in metres, up is y, and its front (-y in the file) faces the camera, +z. */
+/** Reads a part, all in `color`. */
 export function toGeometry(data: ArrayBuffer, color: string): BufferGeometry {
-  const flat = new STLLoader().parse(data);
-  const geometry = toCreasedNormals(flat, CREASE);
-  geometry.rotateX(-Math.PI / 2).scale(SCALE, SCALE, SCALE);
+  const geometry = readPart(data);
   paint(geometry, color);
   return geometry;
 }

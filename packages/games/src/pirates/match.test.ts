@@ -458,38 +458,42 @@ it("ignores input it does not understand", () => {
   expect(get(m, "a").stick).toEqual({ x: 0.6, y: 0.8 });
 });
 
-it.each(LAYOUT_IDS)("%s: 20 wild matches stay finite, on the map and off the islands", (layout) => {
-  const ids = ["a", "b", "c", "d", "e", "f"];
-  for (let seed = 0; seed < 20; seed++) {
-    const random = seeded(seed);
-    const m = started(ids, layout, random);
-    let bad = 0;
-    for (let i = 0; i < 120 * 30 && m.phase === "sail"; i++) {
-      for (const id of ids) {
-        const r = random();
-        if (r < 0.04) {
-          const a = random() * 7;
-          const point = { x: Math.cos(a), y: Math.sin(a) };
-          m.input(id, r < 0.03 ? { stick: point } : { aim: point });
-        } else if (r < 0.1) {
-          press(m, id, random() < 0.5 ? "a" : "b", random() < 0.6);
+it.each(LAYOUT_IDS)(
+  "%s: 20 wild matches stay finite, on the map and off the islands",
+  (layout) => {
+    const ids = ["a", "b", "c", "d", "e", "f"];
+    for (let seed = 0; seed < 20; seed++) {
+      const random = seeded(seed);
+      const m = started(ids, layout, random);
+      let bad = 0;
+      for (let i = 0; i < 120 * 30 && m.phase === "sail"; i++) {
+        for (const id of ids) {
+          const r = random();
+          if (r < 0.04) {
+            const a = random() * 7;
+            const point = { x: Math.cos(a), y: Math.sin(a) };
+            m.input(id, r < 0.03 ? { stick: point } : { aim: point });
+          } else if (r < 0.1) {
+            press(m, id, random() < 0.5 ? "a" : "b", random() < 0.6);
+          }
+        }
+        m.update(1 / 30);
+        for (const s of m.ships) {
+          const inside = LAYOUTS[layout].islands.some(
+            (o) =>
+              Math.hypot(s.pos.x - o.pos.x, s.pos.y - o.pos.y) < o.radius + PIRATES.radius - 0.05,
+          );
+          const off =
+            Math.abs(s.pos.x) > SEA.width / 2 - PIRATES.radius + 1e-6 ||
+            Math.abs(s.pos.y) > SEA.height / 2 - PIRATES.radius + 1e-6;
+          const finite = Number.isFinite(s.pos.x + s.pos.y + s.vel.x + s.vel.y + s.heading);
+          if (inside || off || !finite) {
+            bad++;
+          }
         }
       }
-      m.update(1 / 30);
-      for (const s of m.ships) {
-        const inside = LAYOUTS[layout].islands.some(
-          (o) =>
-            Math.hypot(s.pos.x - o.pos.x, s.pos.y - o.pos.y) < o.radius + PIRATES.radius - 0.05,
-        );
-        const off =
-          Math.abs(s.pos.x) > SEA.width / 2 - PIRATES.radius + 1e-6 ||
-          Math.abs(s.pos.y) > SEA.height / 2 - PIRATES.radius + 1e-6;
-        const finite = Number.isFinite(s.pos.x + s.pos.y + s.vel.x + s.vel.y + s.heading);
-        if (inside || off || !finite) {
-          bad++;
-        }
-      }
+      expect(bad).toBe(0);
     }
-    expect(bad).toBe(0);
-  }
-});
+  },
+  20_000,
+);

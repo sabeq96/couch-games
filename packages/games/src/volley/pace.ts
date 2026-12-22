@@ -17,6 +17,21 @@ export function paceOf(sinceBigMoment: number): number {
   return sinceBigMoment < PACE.slowFor ? PACE.slow : 1;
 }
 
+/**
+ * Turns the real seconds of a frame into seconds of the match, slowing for a deciding ball; call it
+ * once a frame, before the match moves. `calm` = never slow.
+ */
+export function createPacer(match: VolleyMatch, calm: boolean): (real: number) => number {
+  let sinceBig = Infinity;
+  return (real) => {
+    sinceBig += real;
+    if (sinceBig >= PACE.slowFor && isDeciding(match)) {
+      sinceBig = 0;
+    }
+    return real * paceOf(calm ? Infinity : sinceBig);
+  };
+}
+
 const other = (team: Team): Team => (team === "left" ? "right" : "left");
 
 /**

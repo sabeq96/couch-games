@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { BALL } from "./ball.ts";
 import { HOOKS } from "./hooks.ts";
 import { MATCH, VolleyMatch } from "./match.ts";
-import { PACE, isDeciding, paceOf } from "./pace.ts";
+import { PACE, createPacer, isDeciding, paceOf } from "./pace.ts";
 
 /** A rally with the ball high over an empty spot of the right half. */
 function falling(): VolleyMatch {
@@ -72,5 +72,18 @@ describe("slow motion", () => {
       m.update(MATCH.step);
     }
     expect(m.ball.vel.y).toBeGreaterThan(0); // bumped
+  });
+
+  it("slows the frames for a deciding ball, unless calm", () => {
+    const m = falling();
+    m.time = MATCH.length;
+    const pace = createPacer(m, false);
+    const calm = createPacer(m, true);
+    while (!isDeciding(m)) {
+      expect(pace(MATCH.step)).toBe(MATCH.step);
+      m.update(MATCH.step);
+    }
+    expect(pace(MATCH.step)).toBeCloseTo(MATCH.step * PACE.slow);
+    expect(calm(MATCH.step)).toBe(MATCH.step);
   });
 });

@@ -4,7 +4,7 @@ import { botPlayers, createBots } from "./bots.ts";
 import { createHud } from "./hud.ts";
 import { VolleyMatch } from "./match.ts";
 import { MODELS } from "./models.ts";
-import { PACE, isDeciding, paceOf } from "./pace.ts";
+import { createPacer } from "./pace.ts";
 import { createRenderer } from "./render.ts";
 
 const MAX_DT = 1 / 20; // s of real time; a stalled tab resumes without a huge step
@@ -41,16 +41,12 @@ function start(ctx: GameContext): GameInstance {
 
   let frame = 0;
   let last: number | null = null;
-  let sinceBig = Infinity;
+  const pace = createPacer(match, calm);
   const loop = (now: number) => {
     frame = requestAnimationFrame(loop);
     const real = last === null ? 0 : Math.min((now - last) / 1000, MAX_DT);
     last = now;
-    sinceBig += real;
-    if (sinceBig >= PACE.slowFor && isDeciding(match)) {
-      sinceBig = 0;
-    }
-    const dt = real * paceOf(calm ? Infinity : sinceBig);
+    const dt = pace(real);
 
     driveBots(dt);
     match.update(dt);

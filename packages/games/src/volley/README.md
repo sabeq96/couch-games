@@ -58,7 +58,7 @@ Layout `stick-aim`, read in `VolleyMatch.input`. The aim drag is ignored.
 | Rules, pure | `match.ts` (clock, serve, step order, score, events, input), `court.ts`, `ball.ts`, `player.ts` (walking, jumping, diving), `touch.ts`, `attack.ts` (spike, drop shot, block, dive reach), `hooks.ts` (hot ball, final rush, super spike and odd ball numbers), `crab.ts`, `pace.ts` (slow motion) |
 | Bots        | `bots.ts`, through the same input as players                                                                                                                                                                                                                                                       |
 | Drawing     | `render.ts`, `scene.ts` (beach, court, net, palms), `models.ts` (STL files), `playerModel.ts` (the beach player and its poses), `playersView.ts` (players, ball, shadows, landing ring, crab), `camera.ts`, `fx.ts` (glow and trail), `hud.ts`; `drawn.ts` blends the last two steps               |
-| Wiring      | `index.ts`                                                                                                                                                                                                                                                                                         |
+| Wiring      | `index.ts`; `preview.ts` (four bots for the dev app); `sound.ts` (song and effects, not played by the game yet)                                                                                                                                                                                    |
 
 The rules run in fixed steps, so a match can be replayed in a test.
 

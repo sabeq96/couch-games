@@ -18,7 +18,7 @@ Toy pirate ships fight over treasure chests, for 1–6 players on one shared scr
 
 - **Match.** As a player I want a 1–6 player match on one shared screen, where the first to fill their bar by holding treasure wins, so that I always know who to chase.
 - **Sailing.** As a player I want my ship to sail where I push the stick, sliding a little through turns, so that steering is easy but has some swing to it.
-- **Aiming.** As a player I want to drag A and see on the TV the arc my cork will fly and what it will hit before I let go, and to just tap A to fire at the nearest ship, so that shooting is easy to start with and worth getting good at.
+- **Aiming.** As a player I want to drag A and see on the TV an arrow the way my cork will go before I let go, and to just tap A to fire at the nearest ship, so that shooting is easy to start with and worth getting good at. The cork flies straight and never follows a ship, so that I have to lead my target and can dodge.
 - **Ramming.** As a player I want to hold B to speed up and hit harder the longer I hold, paid from a bar that refills, and see a bow wave go from white to gold to red with the damage it would do, so that I pick my moment.
 - **Bumps.** As a player I want hits to bump ships without ever taking my steering away for more than half a second, so that a fight is a tumble and not a wait.
 - **Coming back.** As a player whose ship sank I want it back in the middle after 2 seconds, whole, so that I am never out for long.

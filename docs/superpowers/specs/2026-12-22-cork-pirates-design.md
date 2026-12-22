@@ -103,7 +103,8 @@ With the first numbers a full table took over seven minutes and chests changed h
 ## Changes after the first play (user, 2026-12-22)
 
 - The sea is 72 × 42 m instead of 56 × 30, for room to run. 60 bot matches: median 213 s with 4 ships, 319 s with 6.
-- Aiming shows the arc of the cork as running dots, with a mark on what it would hit, instead of a line.
+- Aiming shows a short arrow out of the side of the ship: only a direction, no mark on what it would hit (user). It fills up while the ship reloads.
+- Corks fly at 14 m/s instead of 20, a second over their full range, so that they can be dodged. Bots hit with 60% instead of 65%; median 208 s with 4 ships, 349 s with 6.
 - The wave is a shader: it swells at the edge as a warning, then rolls across. Smooth water with one band of foam, no finer detail.
 - Whoever has chests stands in golden rays under a beam of light in their colour. Ships have no coloured rings; sails and trim are enough.
 - A ram pushes a bow wave that goes white, gold, red with the damage it would do, and ends in a shock ring.

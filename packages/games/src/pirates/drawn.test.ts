@@ -1,6 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { chestAt, drawnAt, shotEnd } from "./drawn.ts";
-import { LAYOUTS } from "./sea.ts";
+import { chestAt, drawnAt } from "./drawn.ts";
 import { PIRATES } from "./ship.ts";
 import { place, started } from "./testing.ts";
 
@@ -70,21 +69,4 @@ it("draws a ship over the whale up in the air", () => {
   ship.air = PIRATES.whale.air / 2;
   drawnAt(m, ship, at);
   expect(at.height).toBeGreaterThan(2);
-});
-
-it("ends the aim at the first ship or island in the way, else at full range", () => {
-  const m = started(["a", "b"]);
-  const { range, radius } = PIRATES.shot;
-  const a = place(m, "a", 0, 0);
-  const b = place(m, "b", 8, 0);
-  const end = shotEnd(m, a, 0);
-  expect(end.ship).toBe(b);
-  expect(end.far).toBeCloseTo(8 - 2 * PIRATES.radius - radius);
-  expect(shotEnd(m, a, Math.PI)).toEqual({ far: range, ship: null });
-
-  b.sunk = 1;
-  expect(shotEnd(m, a, 0).ship).toBeNull();
-  const [island] = LAYOUTS.tropic.islands;
-  place(m, "a", island.pos.x + island.radius + 5, island.pos.y);
-  expect(shotEnd(m, a, Math.PI).far).toBeCloseTo(5 - PIRATES.radius - radius);
 });

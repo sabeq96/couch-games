@@ -81,7 +81,7 @@ export function createRenderer(
       wave.update(dt);
       treasure.update(dt);
       ramming.update(events, dt);
-      aim.update(dt);
+      aim.update();
       ships.update(events, dt);
       fx.update(events, dt);
       const { x, y, z } = camera.position;

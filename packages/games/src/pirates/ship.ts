@@ -67,7 +67,7 @@ export const PIRATES = {
   /** `arc` = how wide each side fires. */
   shot: {
     reload: 1.5,
-    speed: 20,
+    speed: 14,
     range: 14,
     radius: 0.35,
     damage: 1,

@@ -1,6 +1,6 @@
 import type { Chest, ChestKind } from "./chests.ts";
 import type { PirateMatch } from "./match.ts";
-import { LAYOUTS, SEA, behindWave } from "./sea.ts";
+import { behindWave } from "./sea.ts";
 import { PIRATES, angleDelta } from "./ship.ts";
 import type { Ship, Vec2 } from "./ship.ts";
 
@@ -69,46 +69,6 @@ function swell({ wave }: PirateMatch, at: Vec2): number {
 /** m above the water a cork is after this share of its way. */
 export const shotHeight = (flown: number): number =>
   0.36 + 1.1 * Math.sin(Math.PI * Math.min(1, flown));
-
-/** m from `at` to the edge of the sea, going `way` along one axis. */
-const edge = (at: number, way: number, half: number): number =>
-  way === 0 ? Infinity : Math.max(0, (Math.sign(way) * half - at) / way);
-
-export interface ShotEnd {
-  far: number;
-  ship: Ship | null;
-}
-
-/** How far (m) a cork fired by `by` at `angle` would fly as things are now, and the ship it would hit. */
-export function shotEnd(match: PirateMatch, by: Ship, angle: number): ShotEnd {
-  const { range, radius } = PIRATES.shot;
-  const [x, y] = [Math.cos(angle), Math.sin(angle)];
-  const from = { x: by.pos.x + x * PIRATES.radius, y: by.pos.y + y * PIRATES.radius };
-  /** m until it meets a circle, if it does. */
-  const meets = (pos: Vec2, size: number): number => {
-    const along = (pos.x - from.x) * x + (pos.y - from.y) * y;
-    const off = (pos.x - from.x) * y - (pos.y - from.y) * x;
-    const deep = size ** 2 - off ** 2;
-    return along > 0 && deep > 0 ? Math.max(0, along - Math.sqrt(deep)) : Infinity;
-  };
-  let far = Math.min(
-    range,
-    edge(from.x, x, SEA.width / 2),
-    edge(from.y, y, SEA.height / 2),
-    ...LAYOUTS[match.layout].islands.map((i) => meets(i.pos, i.radius + radius)),
-  );
-  let ship: Ship | null = null;
-  for (const other of match.ships) {
-    if (other !== by && other.sunk === 0 && other.air === 0) {
-      const until = meets(other.pos, PIRATES.radius + radius);
-      if (until < far) {
-        far = until;
-        ship = other;
-      }
-    }
-  }
-  return { far, ship };
-}
 
 /**
  * Puts into `out` where `ship` is to be drawn now: between its last two steps. The match moves in

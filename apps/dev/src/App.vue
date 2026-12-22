@@ -37,7 +37,7 @@ header {
   align-items: center;
   gap: 8px 20px;
   padding: 10px 16px;
-  background: var(--deep);
+  background: var(--wood);
 }
 h1 {
   font-size: 20px;
@@ -51,18 +51,18 @@ a {
   place-items: center;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 12px;
-  color: var(--ink);
-  font-weight: 500;
+  border-radius: 999px;
+  color: var(--cream);
+  font-weight: 800;
   text-decoration: none;
 }
 a[aria-current="page"] {
-  color: var(--dark);
+  color: var(--wood);
 }
 .song {
   margin-left: auto;
-  background: var(--hot);
-  color: #2b0f08;
+  background: var(--brick);
+  color: var(--cream);
 }
 main {
   flex: 1;

@@ -1,0 +1,30 @@
+/* The values of DESIGN.md, for plain CSS pages. `theme.css` adds the daisyUI theme. */
+@import "@fontsource/nunito/600.css";
+@import "@fontsource/nunito/800.css";
+@import "@fontsource/nunito/900.css";
+
+:root {
+  --page: #1f5c5a;
+  --teal: #2a7370;
+  --wood: #3b2418;
+  --bark: #7a4a28;
+  --timber: #d2a66b;
+  --cream: #fff3d6;
+  --linen: #f4ead0;
+  --gold: #f2c230;
+  --brick: #a8432f;
+  --amber: #e0803e;
+  --aqua: #58bccb;
+  --sprout: #80ad4a;
+  --blush: #d9939b;
+  --toy-font: "Nunito", ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
+  /* The shared TV unit, so screens scale together. */
+  --u: min(1vh, 0.62vw);
+  /* A hard shadow straight down, like a block on a table. */
+  --toy-shadow: 0 0.4rem 0 rgb(0 0 0 / 0.28);
+}
+
+body {
+  font-family: var(--toy-font);
+  font-weight: 600;
+}

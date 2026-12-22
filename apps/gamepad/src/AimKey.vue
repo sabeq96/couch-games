@@ -40,7 +40,7 @@ function release() {
 <template>
   <ChunkyKey look="a" data-pad="a" @press="press" @release="release" @pointermove="drag">
     <span
-      class="grid size-24 place-items-center rounded-full bg-black/20 text-6xl font-black uppercase"
+      class="grid size-24 place-items-center rounded-full bg-neutral/20 text-6xl font-black uppercase"
       :style="{ translate: `${knob.x}px ${knob.y}px` }"
       >a</span
     >

@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
 import { Scene } from "three";
 import type { Object3D } from "three";
 import { expect, it } from "vite-plus/test";
 import { SumoMatch } from "./match.ts";
 import { createStage } from "./stage.ts";
+import { MODELS } from "./models.ts";
+
+await MODELS.load(async (url) => new Uint8Array(readFileSync(url)).buffer);
 
 it("takes a leftover pickup away at once when a new round starts", () => {
   const scene = new Scene();

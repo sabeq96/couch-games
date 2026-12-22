@@ -10,13 +10,13 @@ import {
   SphereGeometry,
 } from "three";
 import type { BufferGeometry, Material, Object3D, Scene, Texture } from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { NO_COLOR } from "../colors.ts";
 import { canvasTexture } from "./canvas.ts";
 import { FUSE_TIP, bananaGeometry, bombGeometry, rocketGeometry } from "./itemModels.ts";
 import { JUMP, KART, grounded } from "./kart.ts";
 import { buildKartModel } from "./kartModel.ts";
 import { SHADOW } from "./mesh.ts";
+import { MODELS } from "./models.ts";
 import type { KartPose } from "./pose.ts";
 import { deckHeight, hopProgress, kartPose } from "./pose.ts";
 import type { Race } from "./race.ts";
@@ -35,35 +35,11 @@ export interface Actors {
 }
 
 const SPIN_TURNS = 2; // visual turns over a full spin-out
-const BOX_SIZE = 1.2;
 const WHEEL_RADIUS = 0.33; // m, average of front and rear, for the roll rate
 /** Max front wheel yaw, body roll in turns and body pitch on gas/brake (rad). */
 const LEAN = { steer: 0.44, roll: 0.1, pitch: 0.05 };
 const BLINK_TIME = 1; // s of blinking after a respawn
 const BLINK_RATE = 40; // rad/s of the blink wave
-
-/** White "?" on a warm gradient with a bright frame; with `lit`, only what glows. */
-function questionTexture(lit: boolean): Texture {
-  return canvasTexture(128, 128, (g) => {
-    const back = g.createLinearGradient(0, 0, 128, 128);
-    back.addColorStop(0, lit ? "#a85a00" : "#ffc02e");
-    back.addColorStop(1, lit ? "#a81840" : "#ff5a7a");
-    g.fillStyle = back;
-    g.fillRect(0, 0, 128, 128);
-    g.strokeStyle = "#fff1b8";
-    g.lineWidth = 12;
-    g.strokeRect(6, 6, 116, 116);
-    g.font = "900 92px sans-serif";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    if (!lit) {
-      g.fillStyle = "#a32a3c";
-      g.fillText("?", 68, 74);
-    }
-    g.fillStyle = "#ffffff";
-    g.fillText("?", 64, 69);
-  });
-}
 
 /** Shield bubble: clear in the middle, bright at the edge, with a honeycomb running over it. */
 const SHIELD_VERTEX = /* glsl */ `
@@ -275,24 +251,24 @@ export function createActors(
     };
   });
 
-  // Mystery boxes.
-  const boxTex = questionTexture(false);
-  const boxGlow = questionTexture(true);
-  const boxGeo = geo(new RoundedBoxGeometry(BOX_SIZE, BOX_SIZE, BOX_SIZE, 3, 0.16));
-  const boxMat = mat(
-    {
-      map: boxTex,
-      emissiveMap: boxGlow,
-      emissive: "#ffffff",
-      emissiveIntensity: night ? 1.5 : 0.7,
-      roughness: 0.25,
-    },
-    GLOSS,
-  );
+  // Mystery boxes: the model `models/mystery_box/`, its "?" glowing more than the rest.
+  const boxParts = [...MODELS.get("mystery_box")].map(([name, { geometry, color }]) => ({
+    geometry: geo(geometry.clone()),
+    material: mat(
+      {
+        color,
+        emissive: color,
+        emissiveIntensity: (name === "mark" ? 0.9 : 0.25) * (night ? 2 : 1),
+        roughness: 0.25,
+      },
+      GLOSS,
+    ),
+  }));
   const boxes = race.boxes.map(() => {
-    const m = mesh(boxGeo, boxMat);
-    root.add(m);
-    return m;
+    const box = new Group();
+    box.add(...boxParts.map((p) => mesh(p.geometry, p.material)));
+    root.add(box);
+    return box;
   });
 
   const boxGround = race.boxes.map((b) => groundHeight(b.pos.x, b.pos.y));
@@ -440,8 +416,6 @@ export function createActors(
       for (const m of materials) {
         m.dispose();
       }
-      boxTex.dispose();
-      boxGlow.dispose();
       beamTex?.dispose();
     },
   };

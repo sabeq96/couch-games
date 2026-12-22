@@ -9,6 +9,7 @@ export type {
   KartInput,
   Player,
   SmashInput,
+  StickInput,
   TiltInput,
 } from "./types.ts";
 

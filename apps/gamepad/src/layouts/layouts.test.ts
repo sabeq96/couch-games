@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { createRenderer, nextTick } from "vue";
 import type { Component } from "vue";
 import { sendInput } from "../session.ts";
+import DpadLayout from "./DpadLayout.vue";
 import StickLayout from "./StickLayout.vue";
 import TiltAbxLayout from "./TiltAbxLayout.vue";
 import TiltLayout from "./TiltLayout.vue";
@@ -185,4 +186,15 @@ it.each(leaving)("tilt-abx lets go of all held buttons once when the page %s", (
   expect(calls).toEqual(
     expect.arrayContaining([[{ button: "a", down: false }], [{ button: "b", down: false }]]),
   );
+});
+
+it("dpad sends each press once and never a release, as the menu expects", () => {
+  mount(DpadLayout);
+  const { calls } = vi.mocked(sendInput).mock;
+  for (const key of ["up", "down", "left", "right", "a", "b"]) {
+    calls.length = 0;
+    touch(root, key, "onPointerdown", 1, 0);
+    touch(root, key, "onPointerup", 1, 0);
+    expect(calls).toEqual([[key.length === 1 ? { button: key } : { dpad: key }]]);
+  }
 });

@@ -6,7 +6,7 @@ import { isIn, sideOf, startSpot } from "./court.ts";
 import type { Spot } from "./court.ts";
 import { MATCH } from "./match.ts";
 import type { VolleyMatch } from "./match.ts";
-import { NET_GAP, PLAYER } from "./player.ts";
+import { DIVE, NET_GAP, PLAYER } from "./player.ts";
 import type { Player } from "./player.ts";
 
 const NAMES = [
@@ -43,6 +43,10 @@ const BOT = {
   takeOff: [0.5, 1.2] as Range,
   /** Share of its attacks that are drop shots. */
   drops: 0.4,
+  /** Share of its spikes it holds back to the top of the jump. */
+  patient: 0.4,
+  /** Share of flights on which it will dive for a ball it cannot walk to. */
+  dives: 0.5,
   /** How far the stick goes across to aim an attack. */
   aimAcross: 0.8,
   /** m from the meeting point at which it will still jump for it. */
@@ -82,6 +86,10 @@ interface Bot {
   off: Spot;
   /** Whether it goes for a spike off this flight, and how early it takes off for it. */
   spikes: boolean;
+  /** Whether it holds that spike back to the best moment. */
+  patient: boolean;
+  /** Whether it dives for this flight if it has to. */
+  dives: boolean;
   takeOff: number;
   /** Whether it goes to the net for the attack that is coming; null = none is. */
   blocks: boolean | null;
@@ -122,6 +130,8 @@ export function createBots(
       spot: null,
       off: { x: 0, z: 0 },
       spikes: false,
+      patient: false,
+      dives: false,
       takeOff: 1,
       blocks: null,
     };
@@ -161,6 +171,8 @@ export function createBots(
       b.off = { x: Math.cos(angle) * off, z: Math.sin(angle) * off };
       b.spot = { x: to.x + b.off.x, z: to.z + b.off.z };
       b.spikes = random() < BOT.spikes;
+      b.patient = random() < BOT.patient;
+      b.dives = random() < BOT.dives;
       b.takeOff = between(BOT.takeOff);
     }
   };
@@ -219,6 +231,23 @@ export function createBots(
     press(me, "a");
   };
 
+  /** Whether the ball will still be in reach of its hand at the best moment of this jump. */
+  const later = (me: Player): boolean => {
+    const t = me.vy / BALL.gravity - ATTACK.perfect;
+    if (t <= 0) {
+      return false;
+    }
+    const { pos, vel, gravity, drift } = match.ball;
+    const hand = me.y + me.vy * t - (BALL.gravity * t * t) / 2 + PLAYER.height;
+    return (
+      Math.hypot(
+        pos.x + vel.x * t - me.pos.x - me.stick.x * PLAYER.speed * t,
+        pos.y + vel.y * t - (gravity * t * t) / 2 - hand,
+        pos.z + vel.z * t + (drift * t * t) / 2 - me.pos.z - me.stick.z * PLAYER.speed * t,
+      ) <= ATTACK.reach
+    );
+  };
+
   /** Under the third ball, up to meet it: takes off early enough, or a bit late, and swings. */
   const attack = (b: Bot): boolean => {
     const { me, spot } = b;
@@ -231,7 +260,8 @@ export function createBots(
       const reaches = Math.hypot(x - me.pos.x, y - me.y - PLAYER.height, z - me.pos.z);
       // Not just above the sand, where a late press would be a dive.
       const high = me.y > PLAYER.jump * MATCH.step;
-      if (me.armed <= 0 && high && sideOf(x) === me.team && reaches <= ATTACK.reach) {
+      const ripe = !b.patient || !later(me);
+      if (ripe && me.armed <= 0 && high && sideOf(x) === me.team && reaches <= ATTACK.reach) {
         swing(me);
       }
       return true; // the stick keeps aiming until the hit
@@ -279,6 +309,22 @@ export function createBots(
     return true;
   };
 
+  /** Dives for a ball about to land that it cannot walk to; says whether it did. */
+  const lunge = (me: Player, spot: Spot): boolean => {
+    const { time } = landing(match.ball);
+    const dx = spot.x - me.pos.x;
+    const dz = spot.z - me.pos.z;
+    const away = Math.hypot(dx, dz);
+    const walks = PLAYER.reach + PLAYER.speed * time;
+    const dives = DIVE.reach + DIVE.speed * time;
+    if (me.mode !== "stand" || time > DIVE.time || away <= walks || away > dives) {
+      return false;
+    }
+    steer(me, dx / away, dz / away);
+    press(me, "a");
+    return true;
+  };
+
   const walk = (b: Bot): void => {
     const { me, spot } = b;
     if (block(b) || attack(b)) {
@@ -287,7 +333,9 @@ export function createBots(
     // On its own side it goes for its ball, and otherwise holds still for the pass.
     if (spot && sideOf(spot.x) === me.team) {
       if (mine(me, spot)) {
-        go(me, spot);
+        if (!b.dives || !lunge(me, spot)) {
+          go(me, spot);
+        }
       } else {
         steer(me, 0, 0);
       }

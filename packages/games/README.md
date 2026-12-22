@@ -2,7 +2,6 @@
 
 The contract between the launcher and a game, the list of games, and the games. Shared words and boundaries: [glossary](../../GLOSSARY.md), [architecture](../../ARCHITECTURE.md).
 
-- [Pong](src/pong/README.md)
 - [Kart](src/kart/README.md)
 - [Sumo](src/sumo/README.md)
 - [Cork Pirates](src/pirates/README.md)

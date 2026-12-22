@@ -6,7 +6,7 @@
   --menu: var(--gold);
   --kart: var(--amber);
   --sumo: var(--sprout);
-  --pong: var(--aqua);
+  --volley: var(--aqua);
 }
 * {
   box-sizing: border-box;

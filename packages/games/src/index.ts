@@ -1,4 +1,5 @@
 export type {
+  AimInput,
   ButtonInput,
   ControllerLayout,
   DpadInput,

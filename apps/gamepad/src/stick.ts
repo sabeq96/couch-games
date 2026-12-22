@@ -29,8 +29,8 @@ export function stickVector(origin: Point, point: Point, radius: number): Point 
   return { x: offset.x * scale, y: offset.y * scale };
 }
 
-/** Throttles positions on their way to the host; the zero on release goes at once. */
-export function stickSender(send: (stick: Point) => void) {
+/** Throttles positions on their way to the host; on release, what `last` makes of the latest goes at once. */
+function pointSender(send: (point: Point) => void, last: (latest: Point) => Point) {
   // Read when sending, so a late timer cannot bring back an older position.
   let latest: Point | null = null;
   const flush = throttle(() => {
@@ -39,16 +39,27 @@ export function stickSender(send: (stick: Point) => void) {
     }
   }, STICK.sendMs);
   return {
-    move(stick: Point) {
-      latest = stick;
+    move(point: Point) {
+      latest = point;
       flush();
     },
     release() {
       if (latest) {
+        const point = last(latest);
         latest = null;
         flush.cancel();
-        send({ x: 0, y: 0 });
+        send(point);
       }
     },
   };
+}
+
+/** Ends with zero on release. */
+export function stickSender(send: (stick: Point) => void) {
+  return pointSender(send, () => ({ x: 0, y: 0 }));
+}
+
+/** Ends with the latest aim on release. */
+export function aimSender(send: (aim: Point) => void) {
+  return pointSender(send, (latest) => latest);
 }

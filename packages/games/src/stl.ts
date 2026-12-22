@@ -2,8 +2,8 @@ import type { BufferGeometry } from "three";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 
-// Models a game loads from files: a folder per asset, with an STL file per part and `colors.json`.
-// The files are in mm, up is z, the front toward -y.
+// Models the games load from files: a folder per asset in `assets/`, with an STL file per part
+// and `colors.json`. The files are in mm, up is z, the front toward -y.
 
 /** m per mm of a model. */
 export const SCALE = 0.01;
@@ -21,7 +21,11 @@ export interface Part {
   color: string;
 }
 export type Parts = Map<string, Part>;
-type Read = (url: URL) => Promise<ArrayBuffer>;
+export type Read = (url: URL) => Promise<ArrayBuffer>;
+
+/** Where the file of a part is. */
+export const partUrl = (asset: string, part: string): URL =>
+  new URL(`./assets/${asset}/${part}.stl`, import.meta.url);
 
 const download: Read = async (url) => {
   const response = await fetch(url);
@@ -32,20 +36,17 @@ const download: Read = async (url) => {
 };
 
 /**
- * The models of a game: `colors` is every asset's parts and their colours, `url` where a part's
- * file is. They are all loaded at once, before the game draws anything, so drawing needs no waiting.
+ * The models of a game: `colors` is each asset it uses, with its parts and their colours. They
+ * are all loaded at once, before the game draws anything, so drawing needs no waiting.
  */
-export function modelSet<Asset extends string>(
-  colors: Record<Asset, Record<string, string>>,
-  url: (asset: Asset, part: string) => URL,
-) {
+export function modelSet<Asset extends string>(colors: Record<Asset, Record<string, string>>) {
   const loaded = new Map<Asset, Parts>();
   let loading: Promise<void> | null = null;
 
   const loadAsset = async (asset: Asset, read: Read) => {
     const parts = await Promise.all(
       Object.entries(colors[asset]).map(async ([part, color]) => {
-        const geometry = toGeometry(await read(url(asset, part)));
+        const geometry = toGeometry(await read(partUrl(asset, part)));
         return [part, { geometry, color }] as const;
       }),
     );

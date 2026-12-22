@@ -1,20 +1,20 @@
 import { Box3, BufferAttribute, Color, Vector3 } from "three";
 import type { BufferGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { toGeometry as readPart } from "../stl.ts";
-import bathTap from "./models/bath_tap/colors.json";
-import bigChest from "./models/big_chest/colors.json";
-import iceFloe from "./models/ice_floe/colors.json";
-import mediumChest from "./models/medium_chest/colors.json";
-import narwhal from "./models/narwhal/colors.json";
-import palmIsland from "./models/palm_island/colors.json";
-import rockIsland from "./models/rock_island/colors.json";
-import ship from "./models/ship/colors.json";
-import smallChest from "./models/small_chest/colors.json";
-import soapIsland from "./models/soap_island/colors.json";
-import spongeIsland from "./models/sponge_island/colors.json";
-import whale from "./models/whale/colors.json";
-import windupWhale from "./models/windup_whale/colors.json";
+import { partUrl, toGeometry as readPart } from "../stl.ts";
+import bathTap from "../assets/bath_tap/colors.json";
+import bigChest from "../assets/big_chest/colors.json";
+import iceFloe from "../assets/ice_floe/colors.json";
+import mediumChest from "../assets/medium_chest/colors.json";
+import narwhal from "../assets/narwhal/colors.json";
+import palmIsland from "../assets/palm_island/colors.json";
+import rockIsland from "../assets/rock_island/colors.json";
+import ship from "../assets/ship/colors.json";
+import smallChest from "../assets/small_chest/colors.json";
+import soapIsland from "../assets/soap_island/colors.json";
+import spongeIsland from "../assets/sponge_island/colors.json";
+import whale from "../assets/whale/colors.json";
+import windupWhale from "../assets/windup_whale/colors.json";
 
 /** Every model: its parts, each an STL file of that name, with their colours. */
 export const MODELS = {
@@ -61,8 +61,7 @@ export function loadModel(asset: Asset): Promise<Parts> {
   if (!parts) {
     parts = Promise.all(
       Object.entries(MODELS[asset]).map(async ([part, color]) => {
-        const url = new URL(`./models/${asset}/${part}.stl`, import.meta.url);
-        const data = await (await fetch(url)).arrayBuffer();
+        const data = await (await fetch(partUrl(asset, part))).arrayBuffer();
         return [part, toGeometry(data, color)] as const;
       }),
     ).then((all) => new Map(all));

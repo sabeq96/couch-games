@@ -1,7 +1,8 @@
-import { BoxGeometry, Color, CylinderGeometry, Group, Mesh, PlaneGeometry } from "three";
+import { BoxGeometry, Color, Group, Mesh, PlaneGeometry } from "three";
 import type { Material, Object3D, Scene, BufferGeometry } from "three";
 import { createLights, toyMaterial } from "../look.ts";
 import { COURT } from "./court.ts";
+import { MODELS } from "./models.ts";
 
 const COLORS = {
   sky: "#a5e6e4",
@@ -9,12 +10,22 @@ const COLORS = {
   foam: "#fdfaf2",
   sand: "#f4ead0",
   line: "#a8432f",
-  post: "#7a4a28",
+  cord: "#7a4a28",
   tape: "#4a7fb0",
 };
 /** m of beach past where a player may run, and of foam round it. */
 const BEACH = { margin: 1.5, foam: 0.6, deep: 1 };
 const LINE = 0.12;
+/** Palms stand on the back of the beach, islands lie in the sea behind it: `turn` rad, `size` times. */
+const PALMS = [
+  { x: -10.6, z: -6.6, turn: 0, size: 0.75 },
+  { x: 10.6, z: -6.6, turn: Math.PI, size: 0.75 },
+];
+const ISLANDS = [
+  { x: -5.5, z: -13, turn: 0.6, size: 0.8 },
+  { x: 6.5, z: -12, turn: 2.6, size: 0.8 },
+];
+const SEA = -0.6; // m, its surface
 /** `tape` m wide: the camera sees the net edge on, so the top has to be thick enough to read. */
 const NET = { depth: 1.1, gap: 0.45, cord: 0.035, tape: 0.22 };
 
@@ -41,6 +52,24 @@ export function createScene(scene: Scene): Beach {
   });
   group.add(sun, sun.target, sky);
 
+  /** A model at `x`, `y`, `z`. */
+  const model = (
+    asset: "net_post" | "palm" | "palm_island",
+    [x, y, z]: [number, number, number],
+    turn = 0,
+    size = 1,
+  ): void => {
+    for (const { geometry, color } of MODELS.get(asset).values()) {
+      // A copy, because it is disposed with the scene.
+      const mesh = new Mesh(geometry.clone(), toyMaterial({ color }));
+      mesh.position.set(x, y, z);
+      mesh.rotation.y = turn;
+      mesh.scale.setScalar(size);
+      mesh.castShadow = true;
+      group.add(mesh);
+    }
+  };
+
   const box = (
     color: string,
     [w, h, d]: [number, number, number],
@@ -55,7 +84,7 @@ export function createScene(scene: Scene): Beach {
 
   const sea = new Mesh(new PlaneGeometry(600, 600), toyMaterial({ color: COLORS.sea }));
   sea.rotation.x = -Math.PI / 2;
-  sea.position.y = -0.6;
+  sea.position.y = SEA;
   group.add(sea);
 
   // The beach is a slab whose top is the ground, on a slightly larger one of foam.
@@ -76,22 +105,29 @@ export function createScene(scene: Scene): Beach {
   // The net: posts, a tape along the top and open cords, so that players show through it.
   const post = COURT.halfWidth + 0.3;
   for (const s of [-1, 1]) {
-    const pole = new Mesh(
-      new CylinderGeometry(0.12, 0.12, COURT.netHeight + 0.15, 12),
-      toyMaterial({ color: COLORS.post }),
-    );
-    pole.position.set(0, (COURT.netHeight + 0.15) / 2, s * post);
-    pole.castShadow = true;
-    group.add(pole);
+    model("net_post", [0, 0, s * post]);
   }
-  box(COLORS.tape, [NET.tape, 0.16, 2 * post], [0, COURT.netHeight - 0.08, 0]);
+  // Its shadow is what shows its height to a camera that sees it edge on.
+  const net: typeof box = (...args) => {
+    const mesh = box(...args);
+    mesh.castShadow = true;
+    return mesh;
+  };
+  net(COLORS.tape, [NET.tape, 0.16, 2 * post], [0, COURT.netHeight - 0.08, 0]);
   const bottom = COURT.netHeight - NET.depth;
-  box(COLORS.tape, [0.05, 0.06, 2 * post], [0, bottom, 0]);
+  net(COLORS.tape, [0.05, 0.06, 2 * post], [0, bottom, 0]);
   for (let y = bottom + NET.gap / 2; y < COURT.netHeight - 0.2; y += NET.gap / 2) {
-    box(COLORS.post, [NET.cord, NET.cord, 2 * post], [0, y, 0]);
+    net(COLORS.cord, [NET.cord, NET.cord, 2 * post], [0, y, 0]);
   }
   for (let at = -post + NET.gap; at < post; at += NET.gap) {
-    box(COLORS.post, [NET.cord, NET.depth, NET.cord], [0, bottom + NET.depth / 2, at]);
+    net(COLORS.cord, [NET.cord, NET.depth, NET.cord], [0, bottom + NET.depth / 2, at]);
+  }
+
+  for (const { x, z, turn, size } of PALMS) {
+    model("palm", [x, 0, z], turn, size);
+  }
+  for (const { x, z, turn, size } of ISLANDS) {
+    model("palm_island", [x, SEA, z], turn, size);
   }
 
   return {

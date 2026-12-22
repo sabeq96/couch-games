@@ -7,6 +7,7 @@ import { MODELS as pong } from "./pong/models.ts";
 import { SCALE, partUrl, toGeometry } from "./stl.ts";
 import type { Read } from "./stl.ts";
 import { MODELS as sumo } from "./sumo/models.ts";
+import { MODELS as volley } from "./volley/models.ts";
 
 const files = import.meta.glob<Record<string, string>>("./assets/*/colors.json", {
   eager: true,
@@ -18,6 +19,7 @@ const GAMES = [
   { id: "sumo", name: "Sumo", uses: Object.keys(sumo.colors) },
   { id: "pirates", name: "Cork Pirates", uses: Object.keys(pirates) },
   { id: "pong", name: "Pong", uses: Object.keys(pong.colors) },
+  { id: "volley", name: "Beach Volley", uses: Object.keys(volley.colors) },
 ];
 
 /** The games an asset can be used by. */

@@ -1,14 +1,16 @@
+import { whenLoaded } from "../stl.ts";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import { createHud } from "./hud.ts";
 import { VolleyMatch } from "./match.ts";
+import { MODELS } from "./models.ts";
 import { PACE, isDeciding, paceOf } from "./pace.ts";
 import { createRenderer } from "./render.ts";
 
 const MAX_DT = 1 / 20; // s of real time; a stalled tab resumes without a huge step
 const FILL_TO = 4; // two a side; bots take the free places
 
-function create(ctx: GameContext): GameInstance {
+function start(ctx: GameContext): GameInstance {
   const bots = botPlayers(
     Math.max(0, FILL_TO - ctx.players.length),
     ctx.players.flatMap((p) => [p.color, p.name]),
@@ -80,5 +82,15 @@ export const volley: GameDefinition = {
   minPlayers: 1,
   maxPlayers: 4,
   controller: "stick-aim",
-  create,
+  create(ctx): GameInstance {
+    const game = whenLoaded(MODELS.load(), () => start(ctx));
+    return {
+      input(playerId, data) {
+        game.made?.input(playerId, data);
+      },
+      stop() {
+        game.stop((made) => made.stop());
+      },
+    };
+  },
 };

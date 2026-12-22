@@ -60,8 +60,8 @@ export function createRenderer(
   renderer.compile(scene, camera);
 
   return {
-    update() {
-      players.update();
+    update(events, dt) {
+      players.update(events, dt);
       fx.update();
       free?.move(camera);
       renderer.render(scene, camera);

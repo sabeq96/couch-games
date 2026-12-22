@@ -1,4 +1,4 @@
-import { AdditiveBlending, Group, Mesh, MeshBasicMaterial, SphereGeometry } from "three";
+import { Group, Mesh, MeshBasicMaterial, SphereGeometry } from "three";
 import type { Scene } from "three";
 import { PALETTE } from "@couch/theme";
 import { BALL } from "./ball.ts";
@@ -8,7 +8,7 @@ import { HOOKS } from "./hooks.ts";
 import type { VolleyMatch } from "./match.ts";
 
 /** A halo `size` balls wide, and `length` frames of trail that shrink toward its end. */
-const GLOW = { size: 1.6, opacity: 0.45, length: 10 };
+const GLOW = { size: 1.6, opacity: 0.55, length: 10 };
 
 export interface Fx {
   update(): void;
@@ -26,7 +26,6 @@ export function createFx(scene: Scene, match: VolleyMatch): Fx {
       new MeshBasicMaterial({
         transparent: true,
         opacity: GLOW.opacity * (1 - i / GLOW.length),
-        blending: AdditiveBlending,
         depthWrite: false,
         toneMapped: false,
       }),

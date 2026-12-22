@@ -1,0 +1,111 @@
+import { Group, Mesh } from "three";
+import type { Team } from "./court.ts";
+import { MODELS } from "./models.ts";
+import { PLAYER } from "./player.ts";
+import type { Mode } from "./player.ts";
+import { toyMaterial } from "../look.ts";
+
+// The beach player: a body, a head, two arms and two legs, and how they are held. The models face
+// +z, with their feet at the origin; an arm or a leg has its joint at its own origin and hangs down.
+
+/** m from the middle and up, as the models were made. */
+const SHOULDER = { x: 0.33, y: 0.9 };
+const HIP = { x: 0.13, y: 0.52 };
+/** How far they turn from the camera toward the net, so that both the face and the side show. */
+const FACING = 0.2 * Math.PI;
+/** m above the sand of the middle of someone lying on it. */
+const LIE = 0.3;
+/** Radians of the walking cycle per metre, and how far the legs and arms swing in it. */
+const WALK = { stride: 4.5, legs: 0.7, arms: 0.6 };
+
+export interface Posture {
+  mode: Mode;
+  /** Metres walked so far, and how much of a walk this is, 0…1. */
+  walked: number;
+  walking: number;
+  /** Ready to hit: the arm is drawn up. */
+  armed: boolean;
+  /** 1 as a hit lands, down to 0. */
+  swing: number;
+  /** Which way a dive or a fall went. */
+  heading: { x: number; z: number };
+}
+
+export interface PlayerModel {
+  group: Group;
+  /** Stands it at `x`, `y`, `z`, held as `posture` says. */
+  pose(x: number, y: number, z: number, posture: Posture): void;
+  dispose(): void;
+}
+
+export function createPlayerModel(color: string, team: Team): PlayerModel {
+  const parts = MODELS.get("beach_player");
+  const group = new Group();
+  group.rotation.order = "YXZ";
+  const materials: Array<{ dispose(): void }> = [];
+  const part = (name: string, tint = parts.get(name)!.color): Mesh => {
+    const material = toyMaterial({ color: tint });
+    materials.push(material);
+    const mesh = new Mesh(parts.get(name)!.geometry, material);
+    mesh.castShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+  part("body", color);
+  part("head");
+  const limb = (name: string, joint: { x: number; y: number }, side: number): Mesh => {
+    const mesh = part(name);
+    mesh.position.set(side * joint.x, joint.y, 0);
+    return mesh;
+  };
+  const sides = [-1, 1];
+  const arms = sides.map((s) => limb("arm", SHOULDER, s));
+  const legs = sides.map((s) => limb("leg", HIP, s));
+  /** The hand on the camera's side hits. */
+  const hand = team === "left" ? -1 : 1;
+  const facing = team === "left" ? FACING : -FACING;
+
+  return {
+    group,
+    pose(x, y, z, { mode, walked, walking, armed, swing, heading }) {
+      const flat = mode === "dive" || mode === "down";
+      if (flat) {
+        // On their front, head the way they went.
+        const half = PLAYER.height / 2;
+        group.position.set(x - heading.x * half, y + LIE, z - heading.z * half);
+        group.rotation.set(Math.PI / 2, Math.atan2(heading.x, heading.z), 0);
+      } else {
+        group.position.set(x, y, z);
+        group.rotation.set(0, facing, 0);
+      }
+      const step = Math.sin(walked * WALK.stride) * walking;
+      sides.forEach((side, i) => {
+        // `lift` swings a limb forward and up; `out` away from the body.
+        let lift = -side * step * WALK.arms;
+        let out = 0.3;
+        let leg = side * step * WALK.legs;
+        let apart = 0;
+        if (mode === "air") {
+          [lift, out, leg] = [2.4, 0.6, -0.35 - 0.25 * (side + 1)];
+          if (side === hand && armed) {
+            [lift, out] = [3.5, 0.6];
+          }
+        } else if (mode === "dive") {
+          [lift, out, leg] = [2.9, 0.45, 0];
+        } else if (mode === "down") {
+          [lift, out, leg, apart] = [0.3, 1.6, 0, 0.35];
+        }
+        if (side === hand && swing > 0) {
+          [lift, out] = [0.7 + 2 * swing, 0.3];
+        }
+        arms[i].rotation.set(-lift, 0, side * out);
+        legs[i].rotation.set(-leg, 0, side * apart);
+      });
+    },
+    dispose() {
+      for (const material of materials) {
+        material.dispose();
+      }
+    },
+  };
+}

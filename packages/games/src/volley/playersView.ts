@@ -1,16 +1,13 @@
 import {
   CanvasTexture,
-  CapsuleGeometry,
   CircleGeometry,
   Group,
   Mesh,
   MeshBasicMaterial,
   RingGeometry,
-  SphereGeometry,
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
-  Vector3,
 } from "three";
 import type { BufferGeometry, Material, Scene } from "three";
 import { FONT, PALETTE } from "@couch/theme";
@@ -18,19 +15,29 @@ import { BALL, landing } from "./ball.ts";
 import type { Vec3 } from "./ball.ts";
 import { CRAB } from "./crab.ts";
 import { drawnBall, drawnPlayer } from "./drawn.ts";
-import type { VolleyMatch } from "./match.ts";
+import type { VolleyEvent, VolleyMatch } from "./match.ts";
+import { MODELS } from "./models.ts";
 import { PLAYER } from "./player.ts";
+import { createPlayerModel } from "./playerModel.ts";
 import { toyMaterial } from "../look.ts";
 
-const BODY = 0.35; // m, radius of a player
+const BODY = 0.35; // m, radius of the shadow under a player
+/** s an arm takes to come down after a hit. */
+const SWING = 0.3;
+/** Its model is this wide, in m, and it is drawn as wide as what trips. */
+const CRAB_WIDE = 0.996;
+/** How it rocks as it walks: radians and m, `speed` rad/s. */
+const SCUTTLE = { turn: 0.18, bob: 0.05, speed: 11 };
+/** m above the player's feet of the name over someone lying down. */
+const LOW_TAG = 1;
 const RING = { inner: 0.45, outer: 0.62 };
 const MARK = { inner: 0.36, outer: 0.52 };
 /** m above the sand, so that flat things do not flicker: lines, shadows, rings. */
 const FLOOR = { shadow: 0.03, ring: 0.04 };
 const TAG = { wide: 2.4, tall: 0.6, above: 0.45, pixels: 128 };
 
-const UP = new Vector3(0, 1, 0);
-const BALLS = { ball: PALETTE.cream, balloon: PALETTE.blush, coconut: PALETTE.wood };
+/** A coconut keeps the colour of its model. */
+const BALLS = { ball: PALETTE.cream, balloon: PALETTE.blush };
 
 /** A name in the player's colour that always faces the camera. */
 function nameTag(name: string, color: string): Sprite {
@@ -82,31 +89,35 @@ function decal(
 }
 
 export interface PlayersView {
-  update(): void;
+  /** `dt` = seconds of the match in this frame. */
+  update(events: Array<VolleyEvent>, dt: number): void;
   dispose(): void;
 }
 
-/** A flat shell with two claws, as wide as what trips. */
-function crabShape(keep: (mesh: Mesh<BufferGeometry, Material>) => void): Group {
+/** The ball of a kind: its model, made as big as the ball the rules fly. */
+function ballShape(asset: "ball" | "coconut", part: string): BufferGeometry {
+  const geometry = MODELS.get(asset).get(part)!.geometry.clone();
+  geometry.computeBoundingBox();
+  const k = BALL.radius / geometry.boundingBox!.max.y;
+  return geometry.scale(k, k, k);
+}
+
+function crabModel(keep: (material: Material) => void): Group {
   const crab = new Group();
-  const part = (size: number, x: number, y: number, z: number) => {
-    const mesh = new Mesh(new SphereGeometry(size, 16, 12), toyMaterial({ color: PALETTE.brick }));
-    mesh.position.set(x, y, z);
+  for (const { geometry, color } of MODELS.get("crab").values()) {
+    const material = toyMaterial({ color });
+    keep(material);
+    const mesh = new Mesh(geometry, material);
     mesh.castShadow = true;
-    keep(mesh);
     crab.add(mesh);
-    return mesh;
-  };
-  part(CRAB.radius * 0.6, 0, CRAB.radius * 0.3, 0).scale.y = 0.5;
-  for (const side of [-1, 1]) {
-    part(CRAB.radius * 0.25, side * CRAB.radius * 0.7, CRAB.radius * 0.35, CRAB.radius * 0.4);
   }
+  crab.scale.setScalar((2 * CRAB.radius) / CRAB_WIDE);
   return crab;
 }
 
 /**
- * The players (capsules with a floor ring and their name), the ball, the shadow straight under each
- * of them, the ring where the ball will come down, and the crab.
+ * The players (with a floor ring and their name), the ball, the shadow straight under each of them,
+ * the ring where the ball will come down, and the crab.
  */
 export function createPlayers(
   scene: Scene,
@@ -125,52 +136,68 @@ export function createPlayers(
 
   const players = match.players.map((p) => {
     const { name, color } = who.get(p.id)!;
-    const body = keep(
-      new Mesh(new CapsuleGeometry(BODY, PLAYER.height - 2 * BODY, 8, 20), toyMaterial({ color })),
-    );
-    body.castShadow = true;
+    const model = createPlayerModel(color, p.team);
+    parts.push(model);
     const shadow = keep(decal(new CircleGeometry(BODY, 24), PALETTE.wood, 0.3));
     const ring = keep(decal(new RingGeometry(RING.inner, RING.outer, 32), color, 1));
     const tag = nameTag(name, color);
     // All sprites share one geometry, which is not ours to free.
     parts.push(tag.material, tag.material.map!);
-    group.add(body, shadow, ring, tag);
-    return { body, shadow, ring, tag };
+    group.add(model.group, shadow, ring, tag);
+    /** For the drawing only: how far it has walked and where it was, and its arm after a hit. */
+    const seen = { x: p.pos.x, z: p.pos.z, walked: 0, walking: 0, swing: 0 };
+    return { model, shadow, ring, tag, seen };
   });
 
-  const ball = keep(
-    new Mesh(new SphereGeometry(BALL.radius, 24, 16), toyMaterial({ color: PALETTE.cream })),
-  );
-  ball.castShadow = true;
+  const shapes = { ball: ballShape("ball", "ball"), coconut: ballShape("coconut", "husk") };
+  parts.push(shapes.ball, shapes.coconut);
+  const husk = MODELS.get("coconut").get("husk")!.color;
+  const ball = new Mesh(shapes.ball, toyMaterial({ color: PALETTE.cream }));
+  parts.push(ball.material);
+  // It casts no shadow from the sun: that one falls aside and reads as where the ball is.
   const ballShadow = keep(decal(new CircleGeometry(BALL.radius, 24), PALETTE.wood, 0.45));
   const mark = keep(decal(new RingGeometry(MARK.inner, MARK.outer, 32), PALETTE.brick, 0.9));
-  const crab = crabShape(keep);
+  const crab = crabModel((material) => parts.push(material));
   group.add(ball, ballShadow, mark, crab);
 
   const at: Vec3 = { x: 0, y: 0, z: 0 };
-  const way = new Vector3();
+  let time = 0;
 
   return {
-    update() {
-      players.forEach(({ body, shadow, ring, tag }, i) => {
+    update(events, dt) {
+      time += dt;
+      players.forEach(({ model, shadow, ring, tag, seen }, i) => {
         const { x, y, z } = drawnPlayer(match, i, at);
-        const { mode, heading } = match.players[i];
-        // Diving or on the sand, they lie along the way they went.
+        const { id, mode, heading, armed } = match.players[i];
+        const far = Math.hypot(x - seen.x, z - seen.z);
+        // A longer way than anyone walks in a frame is a new serve, not a step.
+        const moved = far > 0.001 && far < 1;
+        seen.walked += moved ? far : 0;
+        seen.walking = Math.max(0, Math.min(1, seen.walking + (moved ? 8 : -8) * dt));
+        const hit = events.some((e) => (e.type === "spike" || e.type === "super") && e.id === id);
+        seen.swing = hit ? 1 : Math.max(0, seen.swing - dt / SWING);
+        seen.x = x;
+        seen.z = z;
+        model.pose(x, y, z, {
+          mode,
+          heading,
+          walked: seen.walked,
+          walking: seen.walking,
+          armed: armed > 0,
+          swing: seen.swing,
+        });
         const flat = mode === "dive" || mode === "down";
-        body.position.set(x, y + (flat ? BODY : PLAYER.height / 2), z);
-        if (flat) {
-          body.quaternion.setFromUnitVectors(UP, way.set(heading.x, 0, heading.z));
-        } else {
-          body.quaternion.identity();
-        }
         shadow.position.set(x, FLOOR.shadow, z);
         ring.position.set(x, FLOOR.ring, z);
-        tag.position.set(x, y + PLAYER.height + TAG.above, z);
+        tag.position.set(x, y + (flat ? LOW_TAG : PLAYER.height + TAG.above), z);
       });
       const { x, y, z } = drawnBall(match, at);
       ball.position.set(x, y, z);
-      ball.material.color.set(BALLS[match.kind]);
-      crab.position.set(match.crab.pos.x, 0, match.crab.pos.z);
+      ball.geometry = match.kind === "coconut" ? shapes.coconut : shapes.ball;
+      ball.material.color.set(match.kind === "coconut" ? husk : BALLS[match.kind]);
+      const rock = Math.sin(time * SCUTTLE.speed);
+      crab.position.set(match.crab.pos.x, Math.abs(rock) * SCUTTLE.bob, match.crab.pos.z);
+      crab.rotation.y = rock * SCUTTLE.turn;
       ballShadow.position.set(x, FLOOR.shadow, z);
       mark.visible = match.phase === "rally";
       if (mark.visible) {

@@ -47,7 +47,7 @@ Power-ups, healing, combo counters, chest physics, comeback mechanics (user). Te
 
 ## Fighting
 
-- A ship has 5 health. A shot does 1 damage and a small bump; a ram does 1–3 damage and a bigger bump, both by speed.
+- A ship has 6 health (5 at first; see Tuning). A shot does 1 damage and a small bump; a ram does 1–3 damage and a bigger bump, both by speed.
 - The rammer bounces back, so ships never stick together.
 - Hits can be chained freely; there is no protection after a hit (user).
 - A bump never takes away steering for more than half a second after the last hit.
@@ -62,7 +62,7 @@ Power-ups, healing, combo counters, chest physics, comeback mechanics (user). Te
 | Big | 3 | 15% |
 
 - One of each, starting apart on the map. Sailing over one takes it; it shows stacked on the ship.
-- The bar is full at 400 points.
+- The bar is full at 300 points (400 at first; see Tuning).
 - When a ship sinks, its chests hop in different directions and land a few ship-lengths away, in open water and too far apart to sweep up together. They can be taken once they land, about 1 s later.
 
 ## Map
@@ -87,6 +87,18 @@ Picked at random for each match. Each has its own look and island layout; the ru
 ## Phone
 
 One new layout, usable by any game: a stick, a draggable A that sends its direction, and B. The `stick` layout has only A, and no button sends a direction today. The pad shows no hints about the game.
+
+## Tuning
+
+Medians of 60 seeded bot matches, after building it:
+
+| Ships | 5 health, 400 points | 6 health, 300 points |
+|---|---|---|
+| 2 | 151 s, a chest stays 14 s | 108 s, 17 s |
+| 4 | 294 s, 6.0 s | 193 s, 7.5 s |
+| 6 | 441 s, 4.3 s | 305 s, 5.0 s |
+
+With the first numbers a full table took over seven minutes and chests changed hands too often. Bots fill the map to four ships, so four to six is what is played.
 
 ## Constraints
 

@@ -1,12 +1,12 @@
 import type { GameDefinition, GameInstance } from "../types.ts";
-import { NO_COLOR } from "../colors.ts";
+import { botPlayers, createBots } from "./bots.ts";
 import { createHud } from "./hud.ts";
 import { PirateMatch } from "./match.ts";
 import { createRenderer } from "./render.ts";
 import { LAYOUT_IDS } from "./sea.ts";
 
 const MAX_DT = 1 / 20; // s of real time; a stalled tab resumes without a huge step
-const FILL_TO = 4; // ships
+const FILL_TO = 4; // ships; bots take the free places
 
 export const pirates: GameDefinition = {
   id: "pirates",
@@ -16,16 +16,18 @@ export const pirates: GameDefinition = {
   controller: "stick-aim",
   create(ctx): GameInstance {
     const setting = LAYOUT_IDS[Math.floor(Math.random() * LAYOUT_IDS.length)];
-    // They only sail in circles until there are bots.
-    const spare = Array.from({ length: Math.max(0, FILL_TO - ctx.players.length) }, (_, i) => ({
-      id: `bot-${i + 1}`,
-      name: `Bot ${i + 1}`,
-      color: NO_COLOR,
-    }));
-    const entrants = [...ctx.players, ...spare];
+    const bots = botPlayers(
+      Math.max(0, FILL_TO - ctx.players.length),
+      ctx.players.flatMap((p) => [p.color, p.name]),
+    );
+    const entrants = [...ctx.players, ...bots];
     const match = new PirateMatch(
       entrants.map((e) => e.id),
       setting,
+    );
+    const driveBots = createBots(
+      match,
+      bots.map((b) => b.id),
     );
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const colors = Object.fromEntries(entrants.map((e) => [e.id, e.color]));
@@ -36,7 +38,7 @@ export const pirates: GameDefinition = {
     const result = () => ({
       scores: match
         .result()
-        .scores.map((s) => ({ ...s, name: spare.find((b) => b.id === s.playerId)?.name })),
+        .scores.map((s) => ({ ...s, name: bots.find((b) => b.id === s.playerId)?.name })),
     });
 
     let frame = 0;
@@ -45,9 +47,7 @@ export const pirates: GameDefinition = {
       frame = requestAnimationFrame(loop);
       const dt = last === null ? 0 : Math.min((now - last) / 1000, MAX_DT);
       last = now;
-      for (const { id } of spare) {
-        match.input(id, { stick: { x: Math.cos(match.time) / 2, y: Math.sin(match.time) / 2 } });
-      }
+      driveBots(dt);
       match.update(dt);
       const events = match.takeEvents();
       renderer.update(events, dt, dt);

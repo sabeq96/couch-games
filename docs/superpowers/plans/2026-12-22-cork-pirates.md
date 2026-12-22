@@ -267,10 +267,10 @@ export function createBots(match: PirateMatch, ids: Array<string>, random?: () =
 
 **Decisions:** Every 0.25–0.45 s a bot picks a target: the loose chest or the loaded ship with the most points per metre away. It steers round islands, turns sideways to fire within 11 m with up to 0.2 rad of error, and rams when the target is within 0.25 rad of its bow and 9 m. With two or more chests it flees and shoots at whoever follows. It acts only through `match.input`.
 
-- [ ] **Step 1: Failing tests:** names and colours are never taken ones; a bot reaches a chest behind an island within 15 s; no bot stays within 1 m for 5 s during a match. In `balance.test.ts`, 60 seeded matches of four bots: median length 180–300 s, none over 480 s, and the median time a chest stays with one ship is at least 5 s.
-- [ ] **Step 2:** Implement, then tune. If chests change hands too often, set health to 6 first, as the spec says. Record changed numbers in the spec.
-- [ ] **Step 3:** Replace the circling ships in `index.ts` with bots up to four ships; bots get a `name` in the result.
-- [ ] **Step 4:** Commit: `Pirates: bots and balance`.
+- [x] **Step 1: Failing tests:** names and colours are never taken ones; a bot reaches a chest behind an island within 15 s; no bot stays within 1 m for 5 s during a match. In `balance.test.ts`, 60 seeded matches of four bots: median length 180–300 s, none over 480 s, and the median time a chest stays with one ship is at least 5 s.
+- [x] **Step 2:** Implement, then tune. If chests change hands too often, set health to 6 first, as the spec says. Record changed numbers in the spec.
+- [x] **Step 3:** Replace the circling ships in `index.ts` with bots up to four ships; bots get a `name` in the result.
+- [x] **Step 4:** Commit: `Pirates: bots and balance`.
 
 ### Task 7: The look
 

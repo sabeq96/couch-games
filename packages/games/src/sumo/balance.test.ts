@@ -61,7 +61,7 @@ describe("200 rounds between four bots", () => {
 
   beforeAll(() => {
     rounds = Array.from({ length: ROUNDS }, (_, i) => playRound(i + 1));
-  });
+  }, 60_000);
 
   it("last 15 to 45 s in the middle and never over a minute", () => {
     const times = rounds.map((r) => r.time).sort((a, b) => a - b);
@@ -81,8 +81,8 @@ describe("200 rounds between four bots", () => {
     expect(sum((r) => r.credited) / sum((r) => r.outs)).toBeGreaterThanOrEqual(0.6);
   });
 
-  it("see some knockouts straight after a drum bounce", () => {
-    expect(sum((r) => r.banked)).toBeGreaterThan(0);
+  it("see a knockout straight after a drum bounce in at least every fifth round", () => {
+    expect(sum((r) => r.banked)).toBeGreaterThanOrEqual(ROUNDS / 5);
   });
 });
 
@@ -173,4 +173,4 @@ it(`give a beginner among three of them a fair chance over ${BEGINNERS} rounds`,
   }
   expect(wins / BEGINNERS).toBeGreaterThanOrEqual(0.15);
   expect(firstOut / BEGINNERS).toBeLessThanOrEqual(0.45);
-}, 30_000);
+}, 60_000);

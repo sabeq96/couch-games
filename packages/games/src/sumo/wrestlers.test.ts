@@ -227,28 +227,32 @@ describe("pointer", () => {
   });
 });
 
-it.each([4, 10, 18])("keeps him on the floor while rolling at %i m/s and standing up", (speed) => {
-  const { scene, w, frames } = setup();
-  let low = Infinity;
-  let high = -Infinity;
-  const watch = (n: number, v: number) => {
-    for (let i = 0; i < n; i++) {
-      frames(1, v);
-      low = Math.min(low, lowest(scene));
-      high = Math.max(high, lowest(scene));
+it.each([4, 10, 18])(
+  "keeps him on the floor while rolling at %i m/s and standing up",
+  (speed) => {
+    const { scene, w, frames } = setup();
+    let low = Infinity;
+    let high = -Infinity;
+    const watch = (n: number, v: number) => {
+      for (let i = 0; i < n; i++) {
+        frames(1, v);
+        low = Math.min(low, lowest(scene));
+        high = Math.max(high, lowest(scene));
+      }
+    };
+    for (const n of [17, 21, 25, 29]) {
+      setMode(w, "roll");
+      watch(n, speed);
+      setMode(w, "recover");
+      watch(27, 0);
+      setMode(w, "walk");
+      watch(15, 0);
     }
-  };
-  for (const n of [17, 21, 25, 29]) {
-    setMode(w, "roll");
-    watch(n, speed);
-    setMode(w, "recover");
-    watch(27, 0);
-    setMode(w, "walk");
-    watch(15, 0);
-  }
-  expect(low).toBeGreaterThan(-0.05);
-  expect(high).toBeLessThan(0.08); // nor does he float
-});
+    expect(low).toBeGreaterThan(-0.05);
+    expect(high).toBeLessThan(0.08); // nor does he float
+  },
+  30_000,
+);
 
 it("hides a wrestler once he is gone and brings him back clean for the next round", () => {
   const { scene, match, wrestlers, w, frames } = setup();

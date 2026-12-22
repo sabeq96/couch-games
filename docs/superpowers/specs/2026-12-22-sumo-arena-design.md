@@ -81,7 +81,7 @@ New layout `stick`: the left half is a stick that appears under the thumb, the r
 
 ## Tuned in play
 
-The values live in `SUMO` (`sumo.ts`). Changed after seeing the first playable version: wrestlers and drums about 30% bigger on the same platform, because they looked too small from a sofa; shorter rolls, because 42% of falls were wrestlers rolling off on their own (now about 25%). Playing against simulated beginners then led to bots who go for each other first, never two on one person, and aim worse (a beginner among three bots won 6% of rounds, now about 20%), and to drums that no longer add speed.
+The values live in `SUMO` (`sumo.ts`). Changed after seeing the first playable version: wrestlers and drums about 30% bigger on the same platform, because they looked too small from a sofa; shorter rolls, because 42% of falls were wrestlers rolling off on their own (now 34% with four bots). Playing against simulated beginners then led to bots who aim worse and, until the first ring falls, go for each other first and never two at one person (a beginner among three bots won 6% of rounds, now about 19%; just standing in the middle won 38%, now 24%, since bots no longer spare whoever stands still), and to drums that no longer add speed.
 
 ## Success checks
 

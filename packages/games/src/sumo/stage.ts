@@ -47,7 +47,6 @@ import type { RingLook, Shedding } from "./stageMotion.ts";
 import { SUMO } from "./sumo.ts";
 
 export interface Stage {
-  sun: DirectionalLight;
   update(events: Array<SumoEvent>, dt: number): void;
   dispose(): void;
 }
@@ -99,7 +98,6 @@ export function createStage(scene: Scene, match: SumoMatch, setting: Setting): S
   ];
 
   return {
-    sun,
     update(events, dt) {
       shared.time.value += dt;
       shared.radius.value = match.radius;

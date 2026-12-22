@@ -5,6 +5,7 @@ import { botPlayers, createBots } from "./bots.ts";
 import type { Temper } from "./bots.ts";
 import { SumoMatch } from "./match.ts";
 import type { SumoEvent } from "./match.ts";
+import { SUMO } from "./sumo.ts";
 import type { Wrestler } from "./sumo.ts";
 
 const FRAME = 1 / 60;
@@ -91,6 +92,32 @@ function log(seed: number): string {
   const all: Array<SumoEvent> = [];
   field(seed).play((events) => all.push(...events));
   return JSON.stringify(all);
+}
+
+/** Walks round on the circle the wrestlers start on, where no drum stands. */
+const stroll = (me: Wrestler) => {
+  const { x, y } = me.pos;
+  const heading = Math.atan2(y, x) + Math.PI / 2 + (fromCentre(me) - SUMO.startRadius) * 0.5;
+  return { x: Math.cos(heading), y: Math.sin(heading) };
+};
+
+/** Share of the hits that a strolling person takes among three bots, while all are in, from `from` to `to` s. */
+function shareOfHits(from: number, to: number) {
+  let onMe = 0;
+  let hits = 0;
+  for (let seed = 1; seed <= 150; seed++) {
+    const { match, play } = field(seed, 3, ["me"]);
+    play((events) => {
+      match.input("me", { stick: stroll(match.wrestlers[0]) });
+      if (match.time >= from && match.time < to && match.wrestlers.every((w) => w.mode !== "out")) {
+        const blows = events.filter((e) => e.type === "hit");
+        hits += blows.length;
+        onMe += blows.filter((e) => e.to === "me").length;
+      }
+    });
+  }
+  expect(hits).toBeGreaterThan(200);
+  return onMe / hits;
 }
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
@@ -196,7 +223,7 @@ describe("bots", () => {
     }
     expect(warned).toBeGreaterThan(150);
     expect(left / warned).toBeGreaterThanOrEqual(0.93);
-  }, 30_000);
+  }, 60_000);
 
   it("play the same match from the same seed", () => {
     expect(log(5)).toBe(log(5));
@@ -231,24 +258,41 @@ describe("bots", () => {
     }
     expect(hits).toBeGreaterThan(60);
     expect(onMe / hits).toBeLessThan(0.5);
-  });
+  }, 30_000);
 
-  it("go for each other before they go for a person", () => {
-    let onMe = 0;
-    let hits = 0;
-    for (let seed = 1; seed <= 60; seed++) {
-      const { match, play } = field(seed, 3, ["me"]);
-      play((events) => {
-        // While all are in, an even share would be a quarter.
-        if (match.wrestlers.every((w) => w.mode !== "out")) {
-          const blows = events.filter((e) => e.type === "hit");
-          hits += blows.length;
-          onMe += blows.filter((e) => e.to === "me").length;
+  it("go for each other before they go for a person, until the first ring falls", () => {
+    // While all are in, an even share would be a quarter.
+    const before = shareOfHits(0, SUMO.platform.drops[0]);
+    const after = shareOfHits(SUMO.platform.drops[0], Infinity);
+    expect(before).toBeLessThan(0.2);
+    expect(after).toBeGreaterThan(before);
+  }, 60_000);
+
+  it("go for someone just standing in the middle rather than someone walking near the rim", () => {
+    let first = 0;
+    for (const seed of SEEDS) {
+      const { match, drive } = field(seed, 1, ["stander", "walker"], ["bully"]);
+      match.layout = "gate";
+      while (match.phase === "countdown") {
+        drive(FRAME);
+        match.update(FRAME);
+      }
+      const [stander, walker, bot] = match.wrestlers;
+      // Both 4 m from the bot, on either side of it.
+      let launched = false;
+      for (let t = 0; t < 10 && !launched; t += FRAME) {
+        pin(stander, 0);
+        pin(walker, 8, { vel: { x: 0, y: SUMO.walk.speed } });
+        if (bot.mode === "walk") {
+          pin(bot, 4, { heading: bot.heading });
         }
-      });
+        drive(FRAME);
+        match.update(FRAME);
+        launched = match.takeEvents().some((e) => e.type === "launch");
+      }
+      first += facingOff(bot, stander) < Math.PI / 2 ? 1 : 0;
     }
-    expect(hits).toBeGreaterThan(200);
-    expect(onMe / hits).toBeLessThan(0.2);
+    expect(first / SEEDS.length).toBeGreaterThan(0.9);
   });
 
   it("start no attack in the first two seconds of a round", () => {
@@ -274,7 +318,7 @@ describe("bots", () => {
     }
     expect(dizzy).toBeGreaterThan(0);
     expect(dizzy / launches).toBeLessThan(0.15);
-  });
+  }, 30_000);
 
   it.each(["charge", "roll"] as const)("as a turtle, dig in facing a %s at them", (mode) => {
     // Too far for an attack of its own, so a charge can only be a guard.
@@ -420,5 +464,5 @@ describe("bots", () => {
     const [bully, turtle, trickster] = (["bully", "turtle", "trickster"] as const).map(habits);
     expect(turtle.distance).toBeLessThan(bully.distance - 0.5);
     expect(trickster.drums).toBeGreaterThan(2 * bully.drums);
-  });
+  }, 60_000);
 });

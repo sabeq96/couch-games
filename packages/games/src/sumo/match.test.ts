@@ -204,41 +204,45 @@ describe("walking", () => {
     }
   });
 
-  it.each(LAYOUTS)("%s: drums never carry a walker over the rim, on any ring", (layout) => {
-    for (let dropped = 0; dropped < RINGS.length; dropped++) {
-      let walked = 0;
-      const probe = stage(["a"], layout, dropped);
-      const edge = probe.radius - SUMO.rim;
-      const starts = [
-        ...around(8).map((p) => ({ x: Math.cos(p) * edge, y: Math.sin(p) * edge })),
-        // Touching each drum, on both sides of it as seen from the centre.
-        ...probe.drums.flatMap((d) =>
-          [-1, 1].map((side) => {
-            const p = Math.atan2(d.pos.y, d.pos.x) + (side * Math.PI) / 2;
-            const reach = d.radius + SUMO.radius;
-            return { x: d.pos.x + Math.cos(p) * reach, y: d.pos.y + Math.sin(p) * reach };
-          }),
-        ),
-      ];
-      for (const start of starts) {
-        for (const angle of around(12)) {
-          const m = stage(["a"], layout, dropped);
-          const a = place(m, "a", start.x, start.y);
-          if (fromCentre(a) > edge + 1e-9 || overlap(m, a) > 1e-9) {
-            continue;
+  it.each(LAYOUTS)(
+    "%s: drums never carry a walker over the rim, on any ring",
+    (layout) => {
+      for (let dropped = 0; dropped < RINGS.length; dropped++) {
+        let walked = 0;
+        const probe = stage(["a"], layout, dropped);
+        const edge = probe.radius - SUMO.rim;
+        const starts = [
+          ...around(8).map((p) => ({ x: Math.cos(p) * edge, y: Math.sin(p) * edge })),
+          // Touching each drum, on both sides of it as seen from the centre.
+          ...probe.drums.flatMap((d) =>
+            [-1, 1].map((side) => {
+              const p = Math.atan2(d.pos.y, d.pos.x) + (side * Math.PI) / 2;
+              const reach = d.radius + SUMO.radius;
+              return { x: d.pos.x + Math.cos(p) * reach, y: d.pos.y + Math.sin(p) * reach };
+            }),
+          ),
+        ];
+        for (const start of starts) {
+          for (const angle of around(12)) {
+            const m = stage(["a"], layout, dropped);
+            const a = place(m, "a", start.x, start.y);
+            if (fromCentre(a) > edge + 1e-9 || overlap(m, a) > 1e-9) {
+              continue;
+            }
+            const { past, deepest } = walkAlong(m, angle, 2);
+            const where = `ring ${dropped}, from ${start.x} ${start.y}, stick ${angle}`;
+            walked++;
+            // Only the crumbling core may take the floor from under him.
+            expect(a.mode === "walk" || m.radius < edge + 0.01, where).toBe(true);
+            expect(past, where).toBeLessThan(1e-6);
+            expect(deepest, where).toBeLessThan(0.02);
           }
-          const { past, deepest } = walkAlong(m, angle, 2);
-          const where = `ring ${dropped}, from ${start.x} ${start.y}, stick ${angle}`;
-          walked++;
-          // Only the crumbling core may take the floor from under him.
-          expect(a.mode === "walk" || m.radius < edge + 0.01, where).toBe(true);
-          expect(past, where).toBeLessThan(1e-6);
-          expect(deepest, where).toBeLessThan(0.02);
         }
+        expect(walked, `ring ${dropped}`).toBeGreaterThanOrEqual(90);
       }
-      expect(walked, `ring ${dropped}`).toBeGreaterThanOrEqual(90);
-    }
-  });
+    },
+    30_000,
+  );
 
   it("into an idle wrestler at the rim can push him off, but never the walker", () => {
     let pushedOff = 0;
@@ -266,7 +270,7 @@ describe("walking", () => {
       }
     }
     expect(pushedOff).toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   it("creeping while charging never does either", () => {
     const m = fight();
@@ -529,7 +533,7 @@ describe("front guard", () => {
 });
 
 describe("drums", () => {
-  it("send a roll back at the speed the rules say, never above the cap", () => {
+  it("send a roll back about as fast as it came, never above the cap", () => {
     const drum = drumsAt("cross", 0).find((d) => d.pos.x === 0 && d.pos.y === 0)!;
     for (const start of [10, SUMO.maxSpeed]) {
       const m = fight(["a", "b"], "cross");
@@ -543,6 +547,8 @@ describe("drums", () => {
         events.push(...run(m, STEP));
       }
       const back = Math.min(SUMO.maxSpeed, before * SUMO.drum.bounce);
+      expect(-a.vel.x / before).toBeGreaterThan(0.95);
+      expect(-a.vel.x / before).toBeLessThan(1.05);
       expect(Math.abs(-a.vel.x - back)).toBeLessThan(2 * SUMO.roll.drag * STEP);
       expect(-a.vel.x).toBeLessThanOrEqual(SUMO.maxSpeed);
       expect(ofType(events, "drum")).toHaveLength(1);

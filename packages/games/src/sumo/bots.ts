@@ -1,7 +1,7 @@
 import { NO_COLOR, PLAYER_COLORS } from "../colors.ts";
 import { RINGS } from "./arena.ts";
 import type { SumoMatch } from "./match.ts";
-import { SUMO, canCharge } from "./sumo.ts";
+import { SUMO, angleDelta, canCharge } from "./sumo.ts";
 import type { Mode, Vec2, Wrestler } from "./sumo.ts";
 
 export type Temper = "bully" | "turtle" | "trickster";
@@ -46,7 +46,7 @@ const BOT = {
   tooLong: 1.7,
   /** How much a metre of floor behind a target counts against a metre of distance to him. */
   edge: 1,
-  /** m further off a person counts than a bot: bots go for each other first. */
+  /** m further off a person counts than a bot until the first ring falls, unless he just stands there. */
   person: 6,
   /** s more of prowling at the start of a round, so that everyone can find himself. */
   peace: 2,
@@ -237,6 +237,9 @@ export function createBots(
 
   const isBot = (id: string) => ids.includes(id);
 
+  /** Whether bots still go easy on someone: a person who joins in, before the first ring falls. */
+  const spared = (s: Sight) => !isBot(s.id) && match.radius === RINGS[0] && !isStill(s);
+
   /** Radius of the floor that will still be there in a moment. */
   const floor = () => (match.cracking === null ? match.radius : RINGS[match.cracking + 1]);
 
@@ -290,7 +293,7 @@ export function createBots(
     charge.heading = inward.heading;
     if (charge.guard) {
       charge.hold = Math.max(0, Math.min(charge.wish, safeHold(inward.room * care)));
-      charge.feint = turnTo(inward.heading, aim.heading);
+      charge.feint = angleDelta(inward.heading, aim.heading);
     } else {
       charge.hold = 0;
     }
@@ -314,23 +317,24 @@ export function createBots(
     }
   };
 
-  /** Picks someone near, but leaves anyone enough others are already after: for a person, one. */
+  /** Picks someone near, but leaves anyone enough others are already after: one for anyone spared. */
   const chooseTarget = (b: Bot): string | null => {
     const style = STYLES[b.temper];
     const inPlay = bots.filter((o) => o.me.mode !== "out").length;
     const most = Math.max(1, Math.min(2, inPlay - 1));
     const hunters = (id: string) => bots.filter((o) => o !== b && o.target === id).length;
     const others = b.seen.filter((s) => s.mode !== "out");
-    const free = others.filter((s) => hunters(s.id) < (isBot(s.id) ? most : 1) && s.spikes === 0);
+    const free = others.filter((s) => hunters(s.id) < (spared(s) ? 1 : most) && s.spikes === 0);
     let best: string | null = null;
     let least = Infinity;
     for (const s of free.length > 0 ? free : others) {
-      // The less floor behind him, the sooner he is off it.
-      const behind = roomAhead(s.pos, angleTo(b.me.pos, s.pos), floor(), []);
+      // The less floor behind him, the sooner he is off it. Someone just standing there is easy to
+      // hit anywhere, so that waiting in the middle is no way to win.
+      const behind = isStill(s) ? 0 : roomAhead(s.pos, angleTo(b.me.pos, s.pos), floor(), []);
       const cost =
         gap(b.me.pos, s.pos) +
         BOT.edge * behind +
-        (isBot(s.id) ? 0 : BOT.person) +
+        (spared(s) ? BOT.person : 0) +
         random() * style.whim;
       if (cost < least) {
         best = s.id;
@@ -353,7 +357,7 @@ export function createBots(
   /** Walks away from `s`, bending toward the side that leads back from the rim. */
   const evade = (b: Bot, s: Sight): void => {
     const away = angleTo(s.pos, b.me.pos);
-    const inward = turnTo(away, angleTo(b.me.pos, CENTRE));
+    const inward = angleDelta(away, angleTo(b.me.pos, CENTRE));
     const edge = Math.hypot(b.me.pos.x, b.me.pos.y) / floor();
     b.goal = ahead(b.me.pos, away + Math.sign(inward || 1) * BOT.bend * edge, BOT.steps);
   };
@@ -462,7 +466,7 @@ export function createBots(
       const pretends = me.mode !== "charge" || me.modeTime < charge.hold - BOT.turn;
       const heading = charge.heading + charge.error + (pretends ? charge.feint : 0);
       match.input(me.id, { stick: { x: Math.cos(heading), y: Math.sin(heading) } });
-      const faces = Math.abs(turnTo(me.heading, heading)) < BOT.facing;
+      const faces = Math.abs(angleDelta(me.heading, heading)) < BOT.facing;
       const done = me.mode === "charge" && me.modeTime >= charge.hold && faces && !pretends;
       match.input(me.id, { button: "dash", down: !done });
       if (done) {
@@ -546,7 +550,7 @@ function findThreat(b: Bot): Sight | null {
     const distance = Math.hypot(dx, dy);
     const moves =
       distance < STYLES[b.temper].wary || s.mode === "charge" || s.mode === "roll" || s.spikes > 0;
-    const aimed = Math.abs(turnTo(s.heading, Math.atan2(dy, dx))) < BOT.threatAngle;
+    const aimed = Math.abs(angleDelta(s.heading, Math.atan2(dy, dx))) < BOT.threatAngle;
     if (moves && aimed && distance < nearest) {
       threat = s;
       nearest = distance;
@@ -577,8 +581,8 @@ const gap = (a: Vec2, b: Vec2): number => Math.hypot(b.x - a.x, b.y - a.y);
 
 const angleTo = (from: Vec2, to: Vec2): number => Math.atan2(to.y - from.y, to.x - from.x);
 
-/** Shortest turn from angle `a` to angle `b`. */
-const turnTo = (a: number, b: number): number => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+/** Whether he is on his feet and hardly moving. */
+const isStill = (s: Sight): boolean => s.mode === "walk" && Math.hypot(s.vel.x, s.vel.y) < 1;
 
 interface Round {
   pos: Vec2;
@@ -622,7 +626,8 @@ function roomAhead(
 ): number {
   const bounce = bounceAhead(from, heading, drums);
   if (bounce) {
-    // The bounce takes speed away, so the way after it counts for more.
+    // A roll's way grows with the square of its speed, so the way after a bounce counts for what it
+    // would take at the speed before it.
     const after = roomAhead(bounce.touch, bounce.heading, floor, []);
     return bounce.way + (BOT.trust * after) / SUMO.drum.bounce ** 2;
   }
@@ -655,7 +660,7 @@ function wayRound(
 ): number {
   for (const d of drums) {
     const to = gap(pos, d.pos);
-    const off = turnTo(heading, angleTo(pos, d.pos));
+    const off = angleDelta(heading, angleTo(pos, d.pos));
     const touch = d.radius + SUMO.radius;
     const wide = Math.asin(Math.min(1, (touch + 0.1) / to));
     if (to < touch + BOT.bypass && to < distance + d.radius && Math.abs(off) < wide) {

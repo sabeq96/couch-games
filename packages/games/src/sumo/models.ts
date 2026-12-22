@@ -1,5 +1,8 @@
 import { modelSet } from "../stl.ts";
 import drum from "../assets/drum/colors.json";
+import fish from "../assets/fish/colors.json";
+import fishBarrel from "../assets/fish_barrel/colors.json";
+import gong from "../assets/gong/colors.json";
 import islet from "../assets/islet/colors.json";
 import maple from "../assets/maple/colors.json";
 import pagoda from "../assets/pagoda/colors.json";
@@ -12,6 +15,9 @@ import wrestler from "../assets/wrestler/colors.json";
 
 const colors = {
   drum,
+  fish,
+  fish_barrel: fishBarrel,
+  gong,
   islet,
   maple,
   pagoda,

@@ -19,6 +19,8 @@ import { RINGS, drumsAt } from "./arena.ts";
 import type { Drum } from "./arena.ts";
 import type { Setting } from "./conditions.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
+import { createBarrels } from "./barrelView.ts";
+import { createGong } from "./gongView.ts";
 import { buildScenery, drumGeometry } from "./props.ts";
 import { CLOUD_LEVEL, LOOKS } from "./settings.ts";
 import type { Look } from "./settings.ts";
@@ -73,6 +75,8 @@ export function createStage(scene: Scene, match: SumoMatch, setting: Setting): S
   const parts = [
     createPlatform(group, match, look, shared, random),
     createDrums(group, match, look, shared),
+    createGong(group, match, look, shared),
+    createBarrels(group, match, look, shared),
   ];
 
   return {
@@ -107,7 +111,7 @@ const isMesh = (o: Object3D): o is Mesh<BufferGeometry, Material> => "isMesh" in
 const isInstanced = (o: Object3D): o is InstancedMesh => "isInstancedMesh" in o;
 
 /** A piece of the stage that follows the match. */
-interface Part {
+export interface Part {
   update(events: Array<SumoEvent>, dt: number): void;
   /** Frees what is not in the scene at the moment. */
   dispose?(): void;
@@ -516,7 +520,7 @@ function createDrums(group: Group, match: SumoMatch, look: Look, shared: Shared)
         }
         slot.hit = Math.min(HIT, slot.hit + dt);
         const fall = Math.max(0, slot.fall);
-        const beat = Math.sin(slot.hit * 32) * (1 - slot.hit / HIT) * 0.2;
+        const beat = Math.sin(slot.hit * 32) * (1 - slot.hit / HIT) * 0.35;
         const lean = fall * 1.4;
         const away = Math.atan2(slot.z, slot.x);
         spot.position.set(slot.x, -10 * fall * fall, slot.z);

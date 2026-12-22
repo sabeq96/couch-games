@@ -26,6 +26,7 @@ const jolt = (e: SumoEvent): number => {
       return 0;
     case "win":
       return SHAKE.last;
+    case "gong":
     case "drop":
       return SHAKE.drop;
     default:
@@ -83,7 +84,7 @@ export function createRenderer(
       stage.update(events, dt);
       wrestlers.update(events, dt);
       fx.update(events, dt);
-      view.update(match, real);
+      view.update(match, real, !calm);
 
       if (!calm) {
         clock += real;

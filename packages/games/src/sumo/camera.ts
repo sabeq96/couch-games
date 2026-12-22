@@ -10,6 +10,9 @@ export const CARDS = 0.11;
 /** The platform and everyone on it stay between these edges of the picture (−1…1). */
 export const FRAME = { side: 0.96, bottom: -0.94, top: 1 - 2 * CARDS };
 
+/** How far the picture rolls with a tipped platform, rad. */
+export const CAMERA_ROLL = (4 * Math.PI) / 180;
+
 const VIEW = {
   fov: 40,
   /** Angle above the platform. */
@@ -36,8 +39,8 @@ const SPREAD = Math.tan((VIEW.fov * Math.PI) / 360);
 const LOST = -8;
 
 /**
- * The one camera everybody shares. It moves but never turns, so up on the stick is always up on
- * the TV.
+ * The one camera everybody shares. It moves but never turns, but for the small roll of a tipped
+ * platform, so up on the stick is always up on the TV.
  */
 export class ArenaCamera {
   readonly camera = new PerspectiveCamera(VIEW.fov, 1, VIEW.near, VIEW.far);
@@ -45,6 +48,7 @@ export class ArenaCamera {
   private readonly at = newDrawn();
   private leanX = 0;
   private leanZ = 0;
+  private roll = 0;
 
   constructor() {
     this.camera.rotation.x = -VIEW.pitch;
@@ -57,8 +61,16 @@ export class ArenaCamera {
     this.place();
   }
 
-  /** `dt` in real seconds: slow motion does not slow the camera. */
-  update(match: SumoMatch, dt: number): void {
+  /**
+   * `dt` in real seconds: slow motion does not slow the camera. `sway` = whether it rolls along
+   * with a tipped platform.
+   */
+  update(match: SumoMatch, dt: number, sway = true): void {
+    const tilt = match.gong.tilt;
+    const low = sway && tilt && tilt.warn <= 0 ? Math.cos(tilt.dir) : 0;
+    this.roll += (low * CAMERA_ROLL - this.roll) * (1 - Math.exp(-dt / 0.2));
+    this.camera.rotation.z = this.roll;
+
     // Once the end has been seen it backs out to the whole platform.
     const slow = PACE.slow * PACE.slowFor;
     const closeUp = match.phase === "fight" || (match.phase === "final" && match.phaseTime < slow);

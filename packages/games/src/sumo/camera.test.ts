@@ -3,7 +3,7 @@ import { Quaternion, Scene, Vector3 } from "three";
 import type { Object3D, SkinnedMesh } from "three";
 import { describe, expect, it } from "vite-plus/test";
 import { RINGS } from "./arena.ts";
-import { ArenaCamera, FRAME } from "./camera.ts";
+import { ArenaCamera, CAMERA_ROLL, FRAME } from "./camera.ts";
 import { SumoMatch } from "./match.ts";
 import { SUMO } from "./sumo.ts";
 import { createWrestlers } from "./wrestlers.ts";
@@ -70,6 +70,25 @@ const crowd = (match: SumoMatch, x: number, y: number) => {
 };
 
 describe("ArenaCamera", () => {
+  it.each([
+    [0, true, 1],
+    [Math.PI, true, -1],
+    [0, false, 0],
+  ])("rolls the picture toward the low side %s of a tipped platform", (dir, sway, side) => {
+    const match = newMatch();
+    match.gong.tilt = { dir, warn: 0, left: 3, by: "a" };
+    const view = new ArenaCamera();
+    for (let i = 0; i < 120; i++) {
+      view.update(match, 1 / 60, sway);
+    }
+    expect(view.camera.rotation.z).toBeCloseTo(side * CAMERA_ROLL, 3);
+    match.gong.tilt = null;
+    for (let i = 0; i < 300; i++) {
+      view.update(match, 1 / 60, sway);
+    }
+    expect(view.camera.rotation.z).toBeCloseTo(0, 3);
+  });
+
   describe.each(SCREENS)("at %s", (_name, width, height) => {
     it.each([...RINGS, 2])("shows all of a platform of %s m below the HUD", (radius) => {
       const match = newMatch();

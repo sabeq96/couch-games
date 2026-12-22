@@ -111,6 +111,24 @@ class Kit {
 // --- Drum -----------------------------------------------------------------------------------------
 
 /** A standing taiko, as wide as the rules say, its foot at y = 0. */
+/** The frame the gong hangs in. */
+export function gongFrameGeometry(): BufferGeometry {
+  return new Kit().model("gong", { colors: { disc: null, glow_boss: null } }).build();
+}
+
+/** What swings when it is struck. */
+export function gongDiscGeometry(): BufferGeometry {
+  return new Kit().model("gong", { colors: { frame: null }, glows: { glow_boss: 0.3 } }).build();
+}
+
+export function barrelGeometry(): BufferGeometry {
+  return new Kit().model("fish_barrel").build();
+}
+
+export function fishGeometry(): BufferGeometry {
+  return new Kit().model("fish").build();
+}
+
 export function drumGeometry(): BufferGeometry {
   return new Kit().model("drum", { glows: { glow_studs: 0.1 } }).build();
 }

@@ -207,7 +207,9 @@ export function createHud(
       announce("");
     } else {
       shout("");
-      if (cracking !== null) {
+      if (match.gong.tilt) {
+        announce("The floor tips!", PALETTE.gold);
+      } else if (cracking !== null) {
         const left = SUMO.platform.dropAt - match.time;
         announce(`The edge falls in ${Math.max(1, Math.ceil(left))}`, PALETTE.brick, true);
         fuse!.style.transform = `scaleX(${Math.max(0, left / SUMO.platform.warning).toFixed(3)})`;

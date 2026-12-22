@@ -618,6 +618,20 @@ export function createFx(
       onHit(e);
     } else if (e.type === "out") {
       onOut(e);
+    } else if (e.type === "gongUp") {
+      puffs(clay, e.pos.x, e.pos.y, 12, 4, 0.7);
+    } else if (e.type === "gong") {
+      const { x, y: z } = e.pos;
+      mark(RIPPLE, hot, 1.3, x, 0.07, z, 5, 0.8);
+      spray(hot, 2.2, x, 1.4, z, 18, 8);
+    } else if (e.type === "barrel") {
+      const { x, y: z } = e.pos;
+      puffs(new Color(PALETTE.wood), x, z, 18, 6, 0.6, 0.7);
+      mark(RIPPLE, hot, 1.3, x, 0.07, z, 2.6, 0.4);
+    } else if (e.type === "splat") {
+      const { x, y: z } = e.pos;
+      spray(new Color(PALETTE.blue), 2.2, x, 1.3, z, 22, 7);
+      mark(BURST, hot, 1.2, x, 1.4, z, 2.6, 0.3);
     } else if (e.type === "throw") {
       const w = find(e.by);
       puffs(clay, w.pos.x, w.pos.y, 10, 4, 0.55);

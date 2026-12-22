@@ -7,6 +7,17 @@ import { createSession } from "./session.ts";
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
+const stubGame = (id: string): GameDefinition => ({
+  id,
+  name: id,
+  minPlayers: 1,
+  maxPlayers: 4,
+  controller: "tilt",
+  manual: "",
+  box: { color: "#000000", art: "none" },
+  create: () => ({ input: () => {}, stop: () => {} }),
+});
+
 function setup(maxPlayers = 2) {
   const sent: Array<{ connId: string; msg: HostMessage }> = [];
   const host = { send: (connId: string, msg: HostMessage) => void sent.push({ connId, msg }) };
@@ -19,6 +30,8 @@ function setup(maxPlayers = 2) {
     minPlayers: 2,
     maxPlayers,
     controller: "tilt",
+    manual: "",
+    box: { color: "#000000", art: "none" },
     create: () => instance,
   };
   const session = createSession(host, [game]);
@@ -250,6 +263,15 @@ describe("session", () => {
     expect(session.state.focus).toBe(0);
     press("c1", "a");
     expect(session.state.focus).toBe(0);
+  });
+
+  test("left and right move along the shelf, as up and down do", () => {
+    const session = createSession({ send: () => {} }, ["a", "b", "c"].map(stubGame));
+    session.menu({ dpad: "right" });
+    session.menu({ dpad: "right" });
+    expect(session.state.focus).toBe(2);
+    session.menu({ dpad: "left" });
+    expect(session.state.focus).toBe(1);
   });
 
   test("leader disconnect mid-game and rejoin reclaims slot and leadership", () => {

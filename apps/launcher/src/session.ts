@@ -150,8 +150,8 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
     menu(input) {
       const pressed = "button" in input ? input.button : input.dpad;
       if (state.screen === "home") {
-        if (pressed === "up" || pressed === "down") {
-          const next = state.focus + (pressed === "down" ? 1 : -1);
+        if (pressed !== "a" && pressed !== "b") {
+          const next = state.focus + (pressed === "right" || pressed === "down" ? 1 : -1);
           state.focus = Math.max(0, Math.min(games.length - 1, next));
         } else if (pressed === "a") {
           const game = games[state.focus];

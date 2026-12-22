@@ -3,6 +3,7 @@ import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { pickConditions } from "../home/conditions.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import { createHud } from "./hud.ts";
+import { menu } from "./menu.ts";
 import { SumoMatch } from "./match.ts";
 import { MODELS } from "./models.ts";
 import { paceOf } from "./pace.ts";
@@ -81,6 +82,7 @@ export const sumo: GameDefinition = {
   minPlayers: 1,
   maxPlayers: 6,
   controller: "stick",
+  ...menu,
   create(ctx): GameInstance {
     const game = whenLoaded(MODELS.load(), () => start(ctx));
     return {

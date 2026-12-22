@@ -10,13 +10,6 @@
     border-radius: calc(1.4 * var(--u));
     box-shadow: 0 calc(0.6 * var(--u)) 0 rgb(0 0 0 / 0.28);
   }
-  /* The focused one lifts and gets a gold ring. */
-  .toy-block.focused {
-    translate: 0 calc(-0.8 * var(--u));
-    box-shadow:
-      0 0 0 calc(0.6 * var(--u)) var(--gold),
-      0 calc(1.6 * var(--u)) 0 rgb(0 0 0 / 0.28);
-  }
   /* Big words for a moment, standing out from the page. */
   .toy-title {
     font-weight: 900;

@@ -31,15 +31,13 @@ export type VolleyEvent =
   | { type: "end" };
 
 /**
- * `length` s of play; the server has `serveWait` s before the ball serves itself (`firstServeWait`
- * for the first one, while how to play is up), and for `serveGrace` s after it their A does not
+ * `length` s of play; the server has `serveWait` s before the ball serves itself, and for `serveGrace` s after it their A does not
  * dive. `touches` = the most a side may take.
  */
 export const MATCH = {
   step: 1 / 60,
   length: 240,
   serveWait: 3,
-  firstServeWait: 6,
   serveGrace: 0.6,
   pointPause: 1.5,
   endPause: 2,
@@ -205,9 +203,7 @@ export class VolleyMatch {
       this.rally(dt);
     } else if (this.phase === "serve") {
       // Time may run out while the server waits.
-      const first = this.serves.left + this.serves.right === 1;
-      const wait = first ? MATCH.firstServeWait : MATCH.serveWait;
-      if (!this.judge() && this.phaseTime >= wait - 1e-9) {
+      if (!this.judge() && this.phaseTime >= MATCH.serveWait - 1e-9) {
         this.serve();
       }
     } else if (this.winner) {

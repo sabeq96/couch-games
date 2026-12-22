@@ -79,9 +79,9 @@ One look for the launcher, the phones and what games draw over their picture.
 - **Cards in a row at the top centre**, one per player: name, then what they hold, then their bar or points. Border or fill in the player's colour.
 - **The top right is the launcher's**: keep 92 px clear on each side of the row for Quit.
 - **The middle is for moments**: countdown, calls, the winner. Big, outlined in wood, gone quickly.
-- **How to play** shows in the middle during the countdown, as control → what it does.
+- **How to play** is on the menu, beside the game being picked. Games draw none over their picture.
 - Split screen: each view carries its own card at its top left; shared cards stay top centre.
-- Menus are few large cards with room round them; the focused one lifts and gets a gold ring.
+- Menus are few large things with room round them; the picked one stands out from the row with a gold ring.
 - Keys are chunky: a darker edge below that shrinks when pushed.
 
 ### Motion

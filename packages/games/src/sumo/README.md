@@ -56,7 +56,7 @@ Layout `stick`, read in `SumoMatch.input`.
 | Models                 | `models.ts` lists `../assets/<asset>/` (see [games](../../README.md))                                                                                                                                                                                               |
 | Drawing: the rest      | `render.ts`, `camera.ts`, `fx.ts`, `hud.ts`                                                                                                                                                                                                                         |
 | Sound                  | `sound.ts`                                                                                                                                                                                                                                                          |
-| Wiring                 | `index.ts` (the game), `preview.ts` (the dev app's view)                                                                                                                                                                                                            |
+| Wiring                 | `index.ts` (the game), `menu.ts` (the manual and box on the menu), `preview.ts` (the dev app's view)                                                                                                                                                                |
 
 The rules run in fixed steps with a random source passed in, so a match can be replayed in a test. Drawing runs up to a step behind and blends the last two (`drawn.ts`). The weather and time of day are only drawn.
 

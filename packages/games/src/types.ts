@@ -43,5 +43,12 @@ export interface GameDefinition {
   minPlayers: number;
   maxPlayers: number;
   controller: ControllerLayout;
+  /**
+   * How to play, shown on the library screen. Plain text: three panels split by an empty line
+   * (controls, the game, what things do), the first line of each its heading.
+   */
+  manual: string;
+  /** The game's box on the shelf: its colour and a CSS `background-image` printed on it. */
+  box: { color: string; art: string };
   create(ctx: GameContext): GameInstance;
 }

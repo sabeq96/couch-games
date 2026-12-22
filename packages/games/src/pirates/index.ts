@@ -1,6 +1,7 @@
 import type { GameDefinition, GameInstance } from "../types.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import { createHud } from "./hud.ts";
+import { menu } from "./menu.ts";
 import { PirateMatch } from "./match.ts";
 import { createRenderer } from "./render.ts";
 import { LAYOUT_IDS } from "./sea.ts";
@@ -14,6 +15,7 @@ export const pirates: GameDefinition = {
   minPlayers: 1,
   maxPlayers: 6,
   controller: "stick-aim",
+  ...menu,
   create(ctx): GameInstance {
     const setting = LAYOUT_IDS[Math.floor(Math.random() * LAYOUT_IDS.length)];
     const bots = botPlayers(

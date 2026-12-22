@@ -34,7 +34,7 @@ watchEffect(async () => {
       alt="Scan to join"
       class="aspect-square w-[min(20rem,35vh)] shrink-0 rounded-box bg-white p-2 shadow-(--toy-shadow)"
     />
-    <p class="text-8xl font-black tracking-widest text-primary tabular-nums">
+    <p class="text-7xl font-black 2xl:text-8xl tracking-widest text-primary tabular-nums">
       {{ code || "----" }}
     </p>
     <!-- Players wrap into rows and the list scrolls last, so the screen never grows past its height. -->

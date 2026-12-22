@@ -3,23 +3,25 @@ import { createFreeCamera } from "../freeCamera.ts";
 import type { GamePreview, PreviewScene } from "../preview.ts";
 import { VIEW, VIEW_CHOICE } from "../preview.ts";
 import { whenLoaded } from "../stl.ts";
+import { TIMES, WEATHERS } from "../home/conditions.ts";
+import type { Time, Weather } from "../home/conditions.ts";
 import { botPlayers, createBots } from "./bots.ts";
-import type { Setting } from "./conditions.ts";
-import { SETTINGS } from "./conditions.ts";
 import { SumoMatch } from "./match.ts";
 import { MODELS } from "./models.ts";
 import type { Picked } from "../preview.ts";
 import { createRenderer } from "./render.ts";
 
 const WRESTLERS = 6;
-const NAMES: Record<Setting, string> = {
-  sunset: "Sunset",
-  lanterns: "Lanterns",
+const TIME_NAMES: Record<Time, string> = { day: "Day", evening: "Evening", night: "Night" };
+const WEATHER_NAMES: Record<Weather, string> = {
+  clear: "Clear",
+  overcast: "Overcast",
+  rain: "Rain",
   snow: "Snow",
 };
 
 /** The match itself, once the models are there. */
-function start(container: HTMLElement, { setting, view }: Picked): PreviewScene {
+function start(container: HTMLElement, { time, weather, view }: Picked): PreviewScene {
   const bots = botPlayers(WRESTLERS, []);
   const ids = bots.map((b) => b.id);
   const match = new SumoMatch(ids);
@@ -34,8 +36,11 @@ function start(container: HTMLElement, { setting, view }: Picked): PreviewScene 
           farthest: 60,
         });
   const colors = Object.fromEntries(bots.map((b) => [b.id, b.color]));
-  const place = SETTINGS.find((s) => s === setting) ?? SETTINGS[0];
-  const renderer = createRenderer(container, match, colors, place, free !== undefined, free);
+  const conditions = {
+    time: TIMES.find((t) => t === time) ?? TIMES[0],
+    weather: WEATHERS.find((w) => w === weather) ?? WEATHERS[0],
+  };
+  const renderer = createRenderer(container, match, colors, conditions, free !== undefined, free);
   return {
     update(dt) {
       driveBots(dt);
@@ -51,15 +56,20 @@ function start(container: HTMLElement, { setting, view }: Picked): PreviewScene 
   };
 }
 
-/** The platform and its surroundings, with bots wrestling on it. */
+/** The pizza in its kitchen, with bots wrestling on it. */
 export const sumoPreview: GamePreview = {
   id: "sumo",
   name: "Sumo",
   choices: () => [
     {
-      id: "setting",
-      name: "Setting",
-      options: SETTINGS.map((value) => ({ value, name: NAMES[value] })),
+      id: "time",
+      name: "Time",
+      options: TIMES.map((value) => ({ value, name: TIME_NAMES[value] })),
+    },
+    {
+      id: "weather",
+      name: "Weather",
+      options: WEATHERS.map((value) => ({ value, name: WEATHER_NAMES[value] })),
     },
     VIEW_CHOICE,
   ],

@@ -68,18 +68,18 @@ function isDash(data: unknown): boolean {
   );
 }
 
-/** One temper among three bullies over 60 rounds: its drum bounces and mean m from the centre. */
+/** One temper among three bullies over 60 rounds: its mushroom bounces and mean m from the centre. */
 function habits(temper: Temper) {
-  let drums = 0;
+  let mushrooms = 0;
   let distance = 0;
   let frames = 0;
   for (let seed = 1; seed <= 60; seed++) {
     const { match, play, ids } = field(seed, 4, [], [temper, "bully", "bully", "bully"]);
     const me = match.wrestlers[0];
     play((events) => {
-      // Only off a roll: walkers are kicked by drums too.
+      // Only off a roll: walkers are kicked by mushrooms too.
       if (me.mode === "roll") {
-        drums += events.filter((e) => e.type === "drum" && e.id === ids[0]).length;
+        mushrooms += events.filter((e) => e.type === "mushroom" && e.id === ids[0]).length;
       }
       if (match.phase === "fight" && me.mode !== "out") {
         distance += fromCentre(me);
@@ -87,7 +87,7 @@ function habits(temper: Temper) {
       }
     });
   }
-  return { drums, distance: distance / frames };
+  return { mushrooms, distance: distance / frames };
 }
 
 /** Everything that happens in a round, as text. */
@@ -97,7 +97,7 @@ function log(seed: number): string {
   return JSON.stringify(all);
 }
 
-/** Walks round on the circle the wrestlers start on, where no drum stands. */
+/** Walks round on the circle the wrestlers start on, where no mushroom stands. */
 const stroll = (me: Wrestler) => {
   const { x, y } = me.pos;
   const heading = Math.atan2(y, x) + Math.PI / 2 + (fromCentre(me) - SUMO.startRadius) * 0.5;
@@ -125,7 +125,7 @@ function shareOfHits(from: number, to: number) {
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
 
-/** One bot and "me" alone in a fight that has just begun, the middle free of drums. */
+/** One bot and "me" alone in a fight that has just begun, the middle free of mushrooms. */
 function duel(seed: number, temper: Temper) {
   const { match, drive, ids } = field(seed, 1, ["me"], [temper]);
   match.layout = "gate";
@@ -190,7 +190,7 @@ describe("bots", () => {
     const { match, drive } = field(2);
     match.update(4);
     match.input = () => {};
-    const state = () => JSON.stringify([match.wrestlers, match.drums]);
+    const state = () => JSON.stringify([match.wrestlers, match.mushrooms]);
     const before = state();
     for (let i = 0; i < 120; i++) {
       drive(FRAME);
@@ -297,7 +297,7 @@ describe("bots", () => {
         if (bot.mode === "charge") {
           offs.push(facingOff(bot, me));
         } else {
-          // Facing "me" already, and too far from every drum for a bank shot.
+          // Facing "me" already, and too far from every mushroom for a bank shot.
           Object.assign(bot, { pos: { x: 2.5, y: 0 }, heading: Math.PI });
         }
         frame();
@@ -334,10 +334,10 @@ describe("bots", () => {
     }
   });
 
-  it("have temper: turtles keep to the centre, tricksters use the drums", () => {
+  it("have temper: turtles keep to the centre, tricksters use the mushrooms", () => {
     const [bully, turtle, trickster] = (["bully", "turtle", "trickster"] as const).map(habits);
     expect(turtle.distance).toBeLessThan(bully.distance - 0.5);
-    expect(trickster.drums).toBeGreaterThan(1.5 * bully.drums);
+    expect(trickster.mushrooms).toBeGreaterThan(1.5 * bully.mushrooms);
   }, 60_000);
 });
 
@@ -386,7 +386,7 @@ describe("bots with the new moves", () => {
     const d = duel(1, "bully");
     pin(d.me, 0, { pos: { x: 8, y: 8 } });
     pin(d.bot, -8);
-    d.match.gong.tilt = { dir: Math.PI, warn: 0, left: 5, by: "me" };
+    d.match.lid.tilt = { dir: Math.PI, warn: 0, left: 5, by: "me" };
     watch(d, 1.5, () => false);
     expect(d.bot.pos.x).toBeGreaterThan(-7);
   });
@@ -420,14 +420,14 @@ describe("bots with the new moves", () => {
     ).toBeGreaterThan(0.8);
   });
 
-  it("step aside from a fish", () => {
+  it("step aside from an anchovy", () => {
     expect(
       share((seed) => {
         const d = duel(seed, "bully");
         pin(d.me, 0, { pos: { x: -8, y: 8 } });
         pin(d.bot, 0);
         const pos = { x: 14, y: 0 };
-        d.match.barrels.fish.push({
+        d.match.tins.anchovies.push({
           id: 1,
           by: "me",
           target: d.bot.id,
@@ -464,16 +464,16 @@ describe("bots with the new moves", () => {
     ).toBeGreaterThan(0.7);
   });
 
-  it("burst a barrel when the way is clear, as a trickster", () => {
+  it("burst a tin when the way is clear, as a trickster", () => {
     expect(
       share((seed) => {
         const d = duel(seed, "trickster");
-        d.match.barrels.barrels = [{ id: 99, pos: { x: 0, y: 0 } }];
+        d.match.tins.tins = [{ id: 99, pos: { x: 0, y: 0 } }];
         pin(d.bot, -5);
         return watch(
           d,
           8,
-          (e) => e.type === "barrel",
+          (e) => e.type === "tin",
           () => pin(d.me, 0, { pos: { x: 7, y: 7 } }),
         );
       }),

@@ -79,29 +79,29 @@ export const sumoSound: GameSound = {
       },
     },
     boing: {
-      name: "Rope bounce",
+      name: "Mushroom bounce",
       play: (o, t) => {
         sweep(o, t, { from: 140, to: 420, dur: 0.16, gain: 0.4 });
         sweep(o, t + 0.14, { from: 400, to: 210, dur: 0.28, gain: 0.28 });
       },
     },
     fall: {
-      name: "Out of the ring",
+      name: "Off the pizza",
       play: (o, t) => {
         sweep(o, t, { from: 880, to: 160, dur: 0.75, gain: 0.25, attack: 0.02 });
         hiss(o, t + 0.75, { from: 700, to: 220, dur: 0.45, gain: 0.5 });
         sweep(o, t + 0.75, { from: 110, to: 40, dur: 0.3, gain: 0.6 });
       },
     },
-    gong: {
-      name: "Gong",
+    lid: {
+      name: "Pot lid",
       play: (o, t) =>
         [
-          [98, 0.35, 3],
-          [147, 0.2, 2.6],
-          [233, 0.14, 2],
-          [311, 0.09, 1.5],
-          [466, 0.05, 1],
+          [310, 0.3, 1.4],
+          [523, 0.2, 1.1],
+          [838, 0.16, 0.9],
+          [1310, 0.09, 0.6],
+          [1975, 0.05, 0.4],
         ].forEach(([f, gain, dur]) =>
           sweep(o, t, { type: "sine", from: f * 1.01, to: f, dur, gain, attack: 0.01 }),
         ),

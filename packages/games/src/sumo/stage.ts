@@ -1,88 +1,93 @@
 import {
-  BufferGeometry,
-  Float32BufferAttribute,
+  BoxGeometry,
+  CircleGeometry,
+  DoubleSide,
   Group,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
   InstancedMesh,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   Object3D,
-  PlaneGeometry,
-  PointLight,
-  SphereGeometry,
-  Vector3,
 } from "three";
-import type { DirectionalLight, Material, Scene } from "three";
-import { createLights } from "../look.ts";
-import { RINGS, drumsAt } from "./arena.ts";
-import type { Drum } from "./arena.ts";
-import type { Setting } from "./conditions.ts";
+import type { Material, Scene, BufferGeometry } from "three";
+import { toyMaterial } from "../look.ts";
+import type { Conditions } from "../home/conditions.ts";
+import { mergeModel } from "../home/model.ts";
+import { mushroomsAt } from "./arena.ts";
+import type { Mushroom } from "./arena.ts";
+import { COUNTER, THICK } from "./counter.ts";
+import { createTins } from "./tinView.ts";
+import { RADIUS, SLICE, onFloor } from "./floor.ts";
+import { createKitchen } from "./kitchen.ts";
+import { createLid } from "./lidView.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
-import { createBarrels } from "./barrelView.ts";
-import { createGong } from "./gongView.ts";
-import { buildScenery, drumGeometry } from "./props.ts";
-import { CLOUD_LEVEL, LOOKS } from "./settings.ts";
-import type { Look } from "./settings.ts";
-import {
-  airMaterial,
-  cloudMaterial,
-  groundMaterial,
-  haloMaterial,
-  noiseTexture,
-  sceneryMaterial,
-  skyMaterial,
-} from "./stageShaders.ts";
-import type { GroundState, Shared } from "./stageShaders.ts";
-import { stepRing } from "./stageMotion.ts";
-import type { RingLook } from "./stageMotion.ts";
+import { MODELS } from "./models.ts";
+import { pizzaPiece, standShape } from "./pizza.ts";
+import { SUMO } from "./sumo.ts";
 
 export interface Stage {
   update(events: Array<SumoEvent>, dt: number): void;
   dispose(): void;
 }
 
-const CORE = RINGS.length - 1;
-/** Half the thickness of the straw rope; its outer side is the exact edge of the platform. */
-const ROPE = 0.17;
-const NODES = 192; // corners round each circle
-/** Rows and chunks per row of each breaking ring, and how deep its rock reaches. */
-const CHUNKS = [{ rows: 2, count: 30, deep: 2.6 }];
-const CORE_DEEP = 5.5;
-const FALL_SHOWN = 1.8; // s until the clouds have swallowed a ring
-const DRUMS = 6; // most in any layout
-const HIT = 0.45; // s a drum shakes after a hit
+/** A piece of the stage that follows the match. */
+export interface Part {
+  update(events: Array<SumoEvent>, dt: number): void;
+  /** Frees what is not in the scene at the moment. */
+  dispose?(): void;
+}
 
-/** Small seeded generator: the scenery only decorates, and is the same every time. */
+/** How far the slice has been pulled from its place; what stood on it goes along. */
+export interface Pull {
+  x: number;
+  /** It is out of the picture. */
+  gone: boolean;
+}
+
+const MUSHROOMS = 6; // most in any layout
+const HIT = 0.45; // s a mushroom shakes after a hit
+/** m/s² the slice is pulled with, and how far it goes before it is out of sight. */
+const PULL = { speed: 28, away: 42 };
+/** The bread bin the cat lies on: its middle, and how high its top is above the counter. */
+const BIN = { x: 25.5, z: -3.5, height: 9.2 };
+/** Blue enamel and narrow: warm and wide it looked like a ledge to step onto. */
+const ENAMEL = { body: "#6c8fb4", door: "#53769c", trim: "#f4ead0" };
+/** Where the cat lies, where it takes hold of the crust, and how big it is. */
+const CAT = { rest: [27, -5], hold: [20.5, -3], turn: -1.15, size: 1.4 };
+const EMBER = "#ff2a00";
+
+/** Small seeded generator: the kitchen only decorates, and is the same every time. */
 function seeded(seed: number): () => number {
   let s = seed;
   return () => (s = (s * 16_807) % 2_147_483_647) / 2_147_483_647;
 }
 
-export function createStage(scene: Scene, match: SumoMatch, setting: Setting): Stage {
-  const look = LOOKS[setting];
-  const random = seeded(20_261);
-  const shared: Shared = {
-    time: { value: 0 },
-    noise: { value: noiseTexture(random) },
-    radius: { value: match.radius },
-  };
+export function createStage(scene: Scene, match: SumoMatch, conditions: Conditions): Stage {
   const group = new Group();
   scene.add(group);
+  const kitchen = createKitchen(scene, group, conditions, seeded(20_261));
+  // Just the counter round the pizza as the sun sees it.
+  Object.assign(kitchen.sun.shadow.camera, {
+    left: -40,
+    right: 40,
+    top: 40,
+    bottom: -40,
+    near: 4,
+    far: 90,
+  });
 
-  const sun = addLights(group, look);
-  addSurroundings(group, look, setting, shared, random);
+  const pull: Pull = { x: 0, gone: false };
+  addProps(group);
   const parts = [
-    createPlatform(group, match, look, shared, random),
-    createDrums(group, match, look, shared),
-    createGong(group, match, look, shared),
-    createBarrels(group, match, look, shared),
+    createPizza(group, match, pull),
+    createMushrooms(group, match, pull),
+    createLid(group, match, pull),
+    createTins(group, match, pull),
   ];
 
   return {
     update(events, dt) {
-      shared.time.value += dt;
-      shared.radius.value = match.radius;
+      kitchen.update(dt);
       for (const part of parts) {
         part.update(events, dt);
       }
@@ -91,6 +96,7 @@ export function createStage(scene: Scene, match: SumoMatch, setting: Setting): S
       for (const part of parts) {
         part.dispose?.();
       }
+      kitchen.dispose();
       scene.remove(group);
       group.traverse((o) => {
         if (isMesh(o)) {
@@ -101,8 +107,6 @@ export function createStage(scene: Scene, match: SumoMatch, setting: Setting): S
           o.dispose();
         }
       });
-      sun.dispose();
-      shared.noise.value.dispose();
     },
   };
 }
@@ -110,380 +114,162 @@ export function createStage(scene: Scene, match: SumoMatch, setting: Setting): S
 const isMesh = (o: Object3D): o is Mesh<BufferGeometry, Material> => "isMesh" in o;
 const isInstanced = (o: Object3D): o is InstancedMesh => "isInstancedMesh" in o;
 
-/** A piece of the stage that follows the match. */
-export interface Part {
-  update(events: Array<SumoEvent>, dt: number): void;
-  /** Frees what is not in the scene at the moment. */
-  dispose?(): void;
-}
+// --- The counter ----------------------------------------------------------------------------------
 
-// --- Light and surroundings -----------------------------------------------------------------------
+/** Where the kitchen things lie: model, x, z, size, turn. All clear of the pizza. */
+const PROPS = [
+  ["flour_bag", -24.5, -9.5, 1.15, 0.45],
+  ["lemonade", -25.5, -1, 1.4, 0],
+  ["rolling_pin", -26, 8.5, 0.95, 1.15],
+  ["tomato", 22, 9.5, 0.75, 0],
+  ["tomato", 25.5, 7.5, 0.65, 2],
+  ["sauce_bottle", 17.5, -19, 1.5, 0.4],
+  ["herb_pot", 24, -18, 1.7, 0],
+] as const;
 
-function addLights(group: Group, look: Look): DirectionalLight {
-  const { key, fill, lamps } = look;
-  const from = new Vector3(...key.from).normalize();
-  const { sun, sky } = createLights({
-    sun: { color: key.color, strength: key.intensity },
-    sky: { above: fill.sky, below: fill.ground, strength: fill.intensity },
-  });
-  sun.position.copy(from).multiplyScalar(30);
-  // Just the platform as the light sees it, plus the height of what stands on it.
-  const wide = RINGS[0] + 0.5;
-  const tall = wide * from.y + 3;
-  Object.assign(sun.shadow.camera, {
-    left: -wide,
-    right: wide,
-    top: tall,
-    bottom: -wide * from.y - 0.5,
-    near: 8,
-    far: 48,
-  });
-  group.add(sun, sun.target, sky);
-  for (const at of lamps.at) {
-    const lamp = new PointLight(lamps.color, lamps.intensity, 30);
-    lamp.position.set(...at);
-    group.add(lamp);
-  }
-  return sun;
-}
-
-function addSurroundings(
-  group: Group,
-  look: Look,
-  setting: Setting,
-  shared: Shared,
-  random: () => number,
-): void {
-  const sky = new Mesh(new SphereGeometry(170, 32, 20), skyMaterial(look));
-  sky.renderOrder = -1;
-  const clouds = new Mesh(
-    new PlaneGeometry(300, 240, 200, 160).rotateX(-Math.PI / 2).translate(0, 0, -50),
-    cloudMaterial(look, shared),
-  );
-  clouds.position.y = CLOUD_LEVEL;
-  clouds.renderOrder = 2; // last of the solid things: most of it is hidden
-  group.add(sky, clouds);
-
-  const { fixed, repeats } = buildScenery(setting, random);
-  const standing = new Mesh(fixed, sceneryMaterial(look, shared, { melts: true }));
-  standing.renderOrder = 2.5; // over the clouds, under everything else see-through
-  group.add(standing);
-  const spot = new Object3D();
-  for (const { geometry, spots, sway } of repeats) {
-    const mesh = new InstancedMesh(geometry, sceneryMaterial(look, shared, { sway }), spots.length);
-    spots.forEach(({ at, turn, size }, i) => {
-      spot.position.set(...at);
-      spot.rotation.y = turn;
-      spot.scale.setScalar(size);
-      spot.updateMatrix();
-      mesh.setMatrixAt(i, spot.matrix);
-    });
+/** The stand under the pizza and what has been left on the counter. */
+function addProps(group: Group): void {
+  const painted = toyMaterial({ vertexColors: true });
+  const stand = new Mesh(standShape(), toyMaterial({ vertexColors: true, side: DoubleSide }));
+  stand.castShadow = stand.receiveShadow = true;
+  const bin = new Mesh(mergeModel(MODELS.get("bread_bin"), ENAMEL), painted);
+  bin.position.set(BIN.x, COUNTER, BIN.z);
+  bin.scale.set(0.75, 1, 0.85);
+  bin.castShadow = bin.receiveShadow = true;
+  group.add(stand, bin);
+  for (const [model, x, z, size, turn] of PROPS) {
+    const mesh = new Mesh(mergeModel(MODELS.get(model)), painted);
+    mesh.position.set(x, COUNTER, z);
+    mesh.rotation.y = turn;
+    mesh.scale.setScalar(size);
+    mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
-    if (sway) {
-      const halos = new InstancedMesh(
-        new PlaneGeometry(1, 1),
-        haloMaterial(look.lamps.color),
-        spots.length,
-      );
-      halos.instanceMatrix.copy(mesh.instanceMatrix);
-      halos.frustumCulled = false;
-      group.add(halos);
-    }
   }
+}
 
-  const air = new InstancedBufferGeometry();
-  const quad = new PlaneGeometry(1, 1);
-  air.index = quad.index;
-  air.setAttribute("position", quad.getAttribute("position"));
-  air.setAttribute(
-    "seed",
-    new InstancedBufferAttribute(Float32Array.from({ length: look.air.count * 3 }, random), 3),
+// --- Pizza and cat --------------------------------------------------------------------------------
+
+/** Unseen, only there to cast a shadow: from the top itself the pizza would shade itself. */
+function underside(from: number, wide: number): Mesh {
+  const mesh = new Mesh(
+    new CircleGeometry(RADIUS, 48, from, wide).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: DoubleSide }),
   );
-  air.instanceCount = look.air.count;
-  const flakes = new Mesh(air, airMaterial(look, shared));
-  flakes.frustumCulled = false;
-  flakes.renderOrder = 4;
-  group.add(flakes);
+  mesh.position.y = -THICK;
+  mesh.castShadow = true;
+  return mesh;
 }
 
-// --- Platform -------------------------------------------------------------------------------------
+function createPizza(group: Group, match: SumoMatch, pull: Pull): Part {
+  const paint = toyMaterial({ vertexColors: true, side: DoubleSide });
+  const rest = new Mesh(pizzaPiece(false), paint);
+  const slice = new Mesh(pizzaPiece(true), paint.clone());
+  rest.receiveShadow = slice.receiveShadow = true;
+  // Its shadow on the counter shows how far down that is.
+  rest.add(underside(SLICE, 2 * Math.PI - 2 * SLICE));
+  slice.add(underside(-SLICE, 2 * SLICE));
+  group.add(rest, slice);
 
-/** Kind of ground, as the shader reads it. */
-const CLAY = 0;
-const STRAW = 1;
-const ROCK = 2;
+  const cat = new Mesh(mergeModel(MODELS.get("cat")), toyMaterial({ vertexColors: true }));
+  cat.castShadow = cat.receiveShadow = true;
+  cat.scale.setScalar(CAT.size);
+  cat.rotation.y = CAT.turn;
+  group.add(cat);
 
-type Point = readonly [x: number, y: number, z: number];
-
-/** Collects triangles that know which chunk they belong to. */
-class Ground {
-  private position: Array<number> = [];
-  private normal: Array<number> = [];
-  private pivot: Array<number> = [];
-  private chunk: Array<number> = [];
-  /** Chunk the next triangles belong to. */
-  centre: Point = [0, 0, 0];
-  seed = 0;
-
-  /** `border` = metres from each corner to the chunk's border; flat unless normals are given. */
-  triangle(
-    corners: readonly [Point, Point, Point],
-    kind: number,
-    border: readonly [number, number, number] = [0, 0, 0],
-    normals?: readonly [Point, Point, Point],
-  ): void {
-    const [a, b, c] = corners;
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    const long = Math.hypot(n[0], n[1], n[2]) || 1;
-    corners.forEach((p, i) => {
-      this.position.push(...p);
-      this.normal.push(...(normals ? normals[i] : [n[0] / long, n[1] / long, n[2] / long]));
-      this.pivot.push(...this.centre);
-      this.chunk.push(this.seed, border[i], kind);
-    });
-  }
-
-  quad(a: Point, b: Point, c: Point, d: Point, kind: number): void {
-    this.triangle([a, b, c], kind);
-    this.triangle([a, c, d], kind);
-  }
-
-  /** Straw rope on the circle of radius `outer`, between two nodes. */
-  rope(outer: number, from: number, to: number): void {
-    const sides = 8;
-    const at = (node: number, k: number) => {
-      const a = (node / NODES) * 2 * Math.PI;
-      const b = (k / sides) * 2 * Math.PI;
-      const n: Point = [Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)];
-      const r = outer - ROPE + ROPE * Math.cos(b);
-      // Half sunk into the clay.
-      const p: Point = [Math.cos(a) * r, ROPE * Math.sin(b) - 0.05, Math.sin(a) * r];
-      return { p, n };
-    };
-    for (let node = from; node < to; node++) {
-      for (let k = 0; k < sides; k++) {
-        const [a, b, c, d] = [at(node, k), at(node, k + 1), at(node + 1, k + 1), at(node + 1, k)];
-        this.triangle([a.p, b.p, c.p], STRAW, [0, 0, 0], [a.n, b.n, c.n]);
-        this.triangle([a.p, c.p, d.p], STRAW, [0, 0, 0], [a.n, c.n, d.n]);
-      }
-    }
-  }
-
-  build(): BufferGeometry {
-    const g = new BufferGeometry();
-    g.setAttribute("position", new Float32BufferAttribute(this.position, 3));
-    g.setAttribute("normal", new Float32BufferAttribute(this.normal, 3));
-    g.setAttribute("pivot", new Float32BufferAttribute(this.pivot, 3));
-    g.setAttribute("chunk", new Float32BufferAttribute(this.chunk, 3));
-    return g;
-  }
-}
-
-const onCircle = (node: number, radius: number, y = 0): Point => {
-  const a = (node / NODES) * 2 * Math.PI;
-  return [Math.cos(a) * radius, y, Math.sin(a) * radius];
-};
-
-/** A ring already cut into the chunks it will break into; whole, the cuts cannot be seen. */
-function ringGeometry(ring: number, random: () => number): BufferGeometry {
-  const { rows, count, deep } = CHUNKS[ring];
-  const inner = RINGS[ring + 1];
-  const outer = RINGS[ring] - ROPE; // the clay ends under the rope
-  const wobble = Float32Array.from({ length: NODES }, () => (random() - 0.5) * 0.45);
-  /** Corner on the circle between two rows; true circles at the ring's own edges. */
-  const corner = (row: number, node: number): Point => {
-    const n = (node + NODES) % NODES;
-    const r = inner + ((outer - inner) * row) / rows;
-    return onCircle(n, row === 0 || row === rows ? r : r + wobble[n]);
-  };
-
-  const ground = new Ground();
-  for (let row = 0; row < rows; row++) {
-    // Rows are staggered like bricks, and no two chunks are equally wide.
-    const cuts = Array.from({ length: count }, (_, i) =>
-      Math.round(((i + (row % 2) * 0.5 + (random() - 0.5) * 0.5) * NODES) / count),
-    );
-    const middles = cuts.map((cut): Array<Point> => {
-      const [a, b] = [corner(row, cut), corner(row + 1, cut)];
-      return [0.35, 0.7].map((t) => {
-        const slide = (random() - 0.5) * 0.5;
-        const long = Math.hypot(a[0], a[2]);
-        return [
-          a[0] + (b[0] - a[0]) * t - (a[2] / long) * slide,
-          0,
-          a[2] + (b[2] - a[2]) * t + (a[0] / long) * slide,
-        ];
-      });
-    });
-    for (let i = 0; i < count; i++) {
-      const next = (i + 1) % count;
-      const from = cuts[i];
-      const to = cuts[next] + (next === 0 ? NODES : 0);
-      const outline: Array<Point> = [];
-      for (let node = from; node <= to; node++) {
-        outline.push(corner(row, node));
-      }
-      outline.push(...middles[next]);
-      for (let node = to; node >= from; node--) {
-        outline.push(corner(row + 1, node));
-      }
-      outline.push(...[...middles[i]].reverse());
-      ground.seed = random();
-      addChunk(ground, outline, deep * (0.65 + 0.7 * random()), random);
-      if (row === rows - 1) {
-        ground.rope(RINGS[ring], from, to);
-      }
-    }
-  }
-  return ground.build();
-}
-
-/** Clay lid, straight clay sides, then rock narrowing to a tip. `outline` runs so its lid faces up. */
-function addChunk(ground: Ground, outline: Array<Point>, deep: number, random: () => number): void {
-  let [x, z] = [0, 0];
-  for (const p of outline) {
-    x += p[0] / outline.length;
-    z += p[2] / outline.length;
-  }
-  ground.centre = [x, -0.5, z];
-  const lid: Point = [x, 0, z];
-  const tip: Point = [x + (random() - 0.5) * 0.6, -deep, z + (random() - 0.5) * 0.6];
-  const clay = outline.map((p): Point => [p[0], -0.45, p[2]]);
-  const rock = outline.map((p, i): Point => {
-    const k = 0.74 + 0.14 * Math.sin(i * 1.9);
-    return [x + (p[0] - x) * k, -deep * 0.55, z + (p[2] - z) * k];
+  // The two cut lines: they grow from the rim to the middle as the time runs out.
+  const glow = new MeshBasicMaterial({ color: EMBER, transparent: true, depthWrite: false });
+  const lines = [-SLICE, SLICE].map((angle) => {
+    const line = new Mesh(new BoxGeometry(1, 0.08, 0.9).translate(-0.5, 0, 0), glow);
+    line.position.set(Math.cos(angle) * RADIUS, 0.22, Math.sin(angle) * RADIUS);
+    line.rotation.y = -angle;
+    line.visible = false;
+    group.add(line);
+    return line;
   });
-  outline.forEach((p, i) => {
-    const j = (i + 1) % outline.length;
-    const q = outline[j];
-    const far = Math.abs((q[0] - p[0]) * (z - p[2]) - (q[2] - p[2]) * (x - p[0]));
-    // Not less than 0.5: a side seen edge-on from the middle would glow all over.
-    const border = Math.max(0.5, far / (Math.hypot(q[0] - p[0], q[2] - p[2]) || 1));
-    ground.triangle([lid, p, q], CLAY, [border, 0, 0]);
-    ground.quad(p, clay[i], clay[j], q, ROCK);
-    ground.quad(clay[i], rock[i], rock[j], clay[j], ROCK);
-    ground.triangle([rock[i], tip, rock[j]], ROCK);
-  });
-}
 
-/** The core never breaks: its shader pulls the rim in, so it needs circles to pull. */
-function coreGeometry(random: () => number): BufferGeometry {
-  const ground = new Ground();
-  const outer = RINGS[CORE];
-  const circles = 9;
-  const step = 2;
-  const lid = (node: number, k: number) => onCircle(node, ((outer - ROPE) * k) / circles);
-  const levels = [
-    [1, -0.02],
-    [1, -0.45],
-    [0.84, -CORE_DEEP * 0.4],
-    [0.45, -CORE_DEEP * 0.75],
-    [0.02, -CORE_DEEP],
-  ];
-  const rough = Array.from({ length: NODES / step }, () => 1 - 0.2 * random());
-  const side = (node: number, k: number): Point => {
-    const [r, y] = levels[k];
-    const own = k < 2 ? 1 : rough[(node / step + k * 7) % rough.length];
-    return onCircle(node, (outer - ROPE) * r * own, y);
-  };
-  for (let node = 0; node < NODES; node += step) {
-    const next = (node + step) % NODES;
-    for (let k = 0; k < circles; k++) {
-      const [a, b, c, d] = [lid(node, k), lid(next, k), lid(next, k + 1), lid(node, k + 1)];
-      ground.triangle([a, c, d], CLAY);
-      if (k > 0) {
-        ground.triangle([a, b, c], CLAY);
-      }
-    }
-    for (let k = 0; k + 1 < levels.length; k++) {
-      ground.quad(side(node, k), side(next, k), side(next, k + 1), side(node, k + 1), ROCK);
-    }
-  }
-  ground.rope(outer, 0, NODES);
-  return ground.build();
-}
+  // And the whole of what is going is stained, so nobody has to guess the side.
+  const stain = new MeshBasicMaterial({ color: EMBER, transparent: true, depthWrite: false });
+  const area = new Mesh(
+    new CircleGeometry(RADIUS, 32, -SLICE, 2 * SLICE).rotateX(-Math.PI / 2),
+    stain,
+  );
+  area.position.y = 0.2;
+  area.visible = false;
+  group.add(area);
 
-function createPlatform(
-  group: Group,
-  match: SumoMatch,
-  look: Look,
-  shared: Shared,
-  random: () => number,
-): Part {
-  const rings = RINGS.map((outer, i) => {
-    const moving: RingLook = { crack: 0, fall: 0 };
-    const state: GroundState = { crack: { value: 0 }, fall: { value: 0 } };
-    const core = i === CORE;
-    const material = groundMaterial(look, shared, state, {
-      inner: core ? -1 : RINGS[i + 1],
-      outer,
-      rope: ROPE,
-      core,
-    });
-    const mesh = new Mesh(core ? coreGeometry(random) : ringGeometry(i, random), material);
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false; // the shader moves it
-    group.add(mesh);
-    return { mesh, state, look: moving };
-  });
+  let creep = 0;
+  let gone = 0;
   return {
     update(_events, dt) {
-      for (let i = 0; i < CORE; i++) {
-        const { mesh, state, look } = rings[i];
-        stepRing(look, i, match, dt);
-        state.crack.value = look.crack;
-        state.fall.value = look.fall;
-        mesh.visible = look.fall < FALL_SHOWN;
+      const { dropAt, warning } = SUMO.platform;
+      const left = Math.max(0, dropAt - match.time);
+      const share = match.cracking ? Math.min(1, 1 - left / warning) : 0;
+      for (const line of lines) {
+        line.visible = match.cracking;
+        line.scale.x = Math.max(0.01, share * RADIUS);
       }
+      glow.opacity = 0.85 + 0.15 * Math.sin(left * 9);
+      area.visible = match.cracking;
+      stain.opacity = 0.12 + 0.2 * share + 0.06 * Math.sin(left * 9);
+
+      // The cat takes hold while the lines glow, then pulls.
+      if (match.cracking || match.sliced) {
+        creep = Math.min(1, creep + dt / (warning * 0.8));
+      }
+      if (match.sliced) {
+        gone += dt;
+      }
+      const far = Math.min(PULL.away, (PULL.speed / 2) * gone * gone);
+      pull.x = far;
+      pull.gone = far >= PULL.away;
+      slice.position.set(pull.x, 0, 0);
+      const step = creep * creep * (3 - 2 * creep);
+      const [x, z] = [0, 1].map((i) => CAT.rest[i] + (CAT.hold[i] - CAT.rest[i]) * step);
+      cat.position.set(x + pull.x, COUNTER + BIN.height, z);
+      slice.visible = cat.visible = !pull.gone;
     },
   };
 }
 
-// --- Drums ----------------------------------------------------------------------------------------
+// --- Mushrooms ------------------------------------------------------------------------------------
 
-function createDrums(group: Group, match: SumoMatch, look: Look, shared: Shared): Part {
-  const mesh = new InstancedMesh(drumGeometry(), sceneryMaterial(look, shared), DRUMS);
+function createMushrooms(group: Group, match: SumoMatch, pull: Pull): Part {
+  const mesh = new InstancedMesh(
+    mergeModel(MODELS.get("mushroom")),
+    toyMaterial({ vertexColors: true }),
+    MUSHROOMS,
+  );
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   group.add(mesh);
-  // The match forgets a drum once its floor is gone; here it still has to fall.
-  const slots = Array.from({ length: DRUMS }, () => ({
+  // The match forgets a mushroom on the slice; here it still has to go with it.
+  const slots = Array.from({ length: MUSHROOMS }, () => ({
     x: 0,
     z: 0,
-    fall: -1,
+    taken: false,
     hit: HIT,
     used: false,
   }));
   const spot = new Object3D();
-  const gone = new Matrix4().makeScale(0, 0, 0);
-
-  const place = () => {
-    slots.forEach((slot, i) => {
-      const drum: Drum | undefined = match.drums[i];
-      slot.used = drum !== undefined;
-      slot.fall = -1;
-      slot.hit = HIT;
-      if (drum) {
-        slot.x = drum.pos.x;
-        slot.z = drum.pos.y;
-      }
-    });
-  };
-  place();
+  const none = new Matrix4().makeScale(0, 0, 0);
+  slots.forEach((slot, i) => {
+    const mushroom: Mushroom | undefined = match.mushrooms[i];
+    if (mushroom) {
+      Object.assign(slot, { used: true, x: mushroom.pos.x, z: mushroom.pos.y });
+    }
+  });
 
   return {
     update(events, dt) {
       for (const e of events) {
-        if (e.type === "drum") {
-          // By place: the event's index counts the drums that stood at that moment.
+        if (e.type === "mushroom") {
+          // By place: the event's index counts the mushrooms that stood at that moment.
           let nearest = slots[0];
           let least = Infinity;
           for (const slot of slots) {
             const d = Math.hypot(slot.x - e.pos.x, slot.z - e.pos.y);
-            if (slot.used && d < least) {
+            if (slot.used && !slot.taken && d < least) {
               least = d;
               nearest = slot;
             }
@@ -492,43 +278,28 @@ function createDrums(group: Group, match: SumoMatch, look: Look, shared: Shared)
         }
       }
       // Slots keep the order of the layout. Only the carousel moves.
-      const drawn = match.layout === "carousel" ? drumsAt("carousel", match.drawnTime) : null;
-      for (let i = 0; i < slots.length; i++) {
-        const slot = slots[i];
-        if (!slot.used || slot.fall > FALL_SHOWN) {
-          mesh.setMatrixAt(i, gone);
-          continue;
+      const drawn =
+        match.layout === "carousel"
+          ? mushroomsAt("carousel", Math.min(match.drawnTime, SUMO.platform.dropAt))
+          : null;
+      slots.forEach((slot, i) => {
+        if (slot.used && !slot.taken && drawn) {
+          slot.x = drawn[i].pos.x;
+          slot.z = drawn[i].pos.y;
         }
-        if (slot.fall < 0) {
-          // Drums stand well over a metre apart and move a few centimetres a frame.
-          let stands = false;
-          for (const { pos } of match.drums) {
-            if (Math.hypot(pos.x - slot.x, pos.y - slot.z) < 0.8) {
-              if (drawn) {
-                slot.x = drawn[i].pos.x;
-                slot.z = drawn[i].pos.y;
-              }
-              stands = true;
-              break;
-            }
-          }
-          if (!stands) {
-            slot.fall = 0;
-          }
-        } else {
-          slot.fall += dt;
+        slot.taken ||=
+          match.sliced && !onFloor({ x: slot.x, y: slot.z }, true, SUMO.mushroom.radius);
+        if (!slot.used || (slot.taken && pull.gone)) {
+          mesh.setMatrixAt(i, none);
+          return;
         }
         slot.hit = Math.min(HIT, slot.hit + dt);
-        const fall = Math.max(0, slot.fall);
         const beat = Math.sin(slot.hit * 32) * (1 - slot.hit / HIT) * 0.35;
-        const lean = fall * 1.4;
-        const away = Math.atan2(slot.z, slot.x);
-        spot.position.set(slot.x, -10 * fall * fall, slot.z);
-        spot.rotation.set(Math.sin(away) * lean, 0, -Math.cos(away) * lean);
+        spot.position.set(slot.x + (slot.taken ? pull.x : 0), 0, slot.z);
         spot.scale.set(1 + beat * 0.5, 1 - beat, 1 + beat * 0.5);
         spot.updateMatrix();
         mesh.setMatrixAt(i, spot.matrix);
-      }
+      });
       mesh.instanceMatrix.needsUpdate = true;
     },
   };

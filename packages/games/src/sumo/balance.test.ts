@@ -8,7 +8,7 @@ const MATCHES = 40;
 const FRAME = 1 / 60;
 const TEMPERS: ReadonlyArray<Temper> = ["bully", "turtle", "trickster"];
 const IDS = botPlayers(4, []).map((b) => b.id);
-const WAYS = ["shove", "throw", "tilt", "drum"] as const;
+const WAYS = ["shove", "throw", "tilt", "mushroom"] as const;
 
 /** Repeatable random numbers in [0, 1). */
 function seeded(seed: number): () => number {
@@ -47,7 +47,7 @@ function playMatch(seed: number) {
     for (const e of match.takeEvents()) {
       if (e.type === "throw") {
         thrown.set(e.to, match.time);
-      } else if (e.type === "drum") {
+      } else if (e.type === "mushroom") {
         bounced.set(e.id, match.time);
       } else if (e.type === "win" && e.id !== null) {
         winner = tempers[IDS.indexOf(e.id)];
@@ -55,10 +55,10 @@ function playMatch(seed: number) {
         const lately = (at: number | undefined) => match.time - (at ?? -Infinity) <= 1.5;
         const way = lately(thrown.get(e.id))
           ? "throw"
-          : match.gong.tilt
+          : match.lid.tilt
             ? "tilt"
             : lately(bounced.get(e.id)) || lately(bounced.get(e.by))
-              ? "drum"
+              ? "mushroom"
               : "shove";
         knockouts.push({ at: match.time, way });
       }

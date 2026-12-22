@@ -8,6 +8,7 @@ import { SUMO, setMode } from "./sumo.ts";
 import { BONES } from "./wrestlerModel.ts";
 import { createWrestlers } from "./wrestlers.ts";
 import { MODELS } from "./models.ts";
+import { COUNTER } from "./counter.ts";
 
 await MODELS.load(async (url) => new Uint8Array(readFileSync(url)).buffer);
 
@@ -95,9 +96,21 @@ describe("head", () => {
     frames(90);
     expect(wrestlers.head("a").y).toBeCloseTo(standing, 0);
     setMode(w, "out");
+    w.pos = { x: 40, y: 0 };
     w.height = -10;
     frames(1);
     expect(wrestlers.head("a").y).toBeLessThan(-10 + 1.2 * standing);
+  });
+
+  it("comes to rest on the counter when it falls off the pizza", () => {
+    const { wrestlers, w, frames } = setup();
+    setMode(w, "out");
+    w.pos = { x: 16, y: 0 };
+    w.height = -20;
+    frames(1);
+    const { y } = wrestlers.head("a");
+    expect(y).toBeGreaterThan(COUNTER);
+    expect(y).toBeLessThan(COUNTER + 3 * SUMO.radius);
   });
 
   it("stays right over a rolling ball, with no lag", () => {
@@ -137,15 +150,15 @@ it("draws him and his ground ring as big as the rules say", () => {
   expect(Math.abs(lowest(scene))).toBeLessThan(0.05);
 });
 
-it("does not flip him when a launch bounces off a drum in the same frame", () => {
+it("does not flip him when a launch bounces off a mushroom in the same frame", () => {
   const { scene, match, wrestlers, w } = setup();
   match.update(SUMO.countdown);
-  const [drum] = match.drums;
+  const [mushroom] = match.mushrooms;
   const heading = 0.52;
-  const gap = SUMO.radius + drum.radius + 0.02;
+  const gap = SUMO.radius + mushroom.radius + 0.02;
   w.pos = {
-    x: drum.pos.x - Math.cos(heading) * gap,
-    y: drum.pos.y - Math.sin(heading) * gap,
+    x: mushroom.pos.x - Math.cos(heading) * gap,
+    y: mushroom.pos.y - Math.sin(heading) * gap,
   };
   w.heading = heading;
   match.input("a", { button: "a", down: true });

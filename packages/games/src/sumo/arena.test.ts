@@ -1,25 +1,27 @@
 import { describe, expect, it } from "vite-plus/test";
-import { LAYOUTS, RINGS, drumsAt, findSpot, pickLayout, startPose } from "./arena.ts";
+import { LAYOUTS, mushroomsAt, findSpot, pickLayout, startPose } from "./arena.ts";
+import { RADIUS } from "./floor.ts";
 import { SUMO } from "./sumo.ts";
 
 const TIMES = [0, 1.3, 5, 11.7, 26, 40];
 const extent = (d: { pos: { x: number; y: number }; radius: number }) =>
   Math.hypot(d.pos.x, d.pos.y) + d.radius;
 
-describe("drumsAt", () => {
-  it.each(LAYOUTS)("%s: drums stand on the ring they drop with, never over its edge", (layout) => {
+const onLeft = (p: { x: number }) => p.x < 0;
+
+describe("mushroomsAt", () => {
+  it.each(LAYOUTS)("%s: no mushroom hangs over the edge", (layout) => {
     for (const time of TIMES) {
-      for (const d of drumsAt(layout, time)) {
-        expect(extent(d)).toBeLessThan(RINGS[d.ring]);
-        expect(extent(d)).toBeGreaterThan(RINGS[d.ring + 1] ?? 0);
+      for (const d of mushroomsAt(layout, time)) {
+        expect(extent(d)).toBeLessThan(RADIUS);
       }
     }
   });
 
-  it.each(LAYOUTS)("%s: a wrestler fits between any two drums", (layout) => {
-    const drums = drumsAt(layout, 0);
-    drums.forEach((a, i) => {
-      for (const b of drums.slice(i + 1)) {
+  it.each(LAYOUTS)("%s: a wrestler fits between any two mushrooms", (layout) => {
+    const mushrooms = mushroomsAt(layout, 0);
+    mushrooms.forEach((a, i) => {
+      for (const b of mushrooms.slice(i + 1)) {
         const gap = Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y) - a.radius - b.radius;
         expect(gap).toBeGreaterThan(2 * SUMO.radius);
       }
@@ -30,7 +32,7 @@ describe("drumsAt", () => {
     for (let count = 1; count <= 6; count++) {
       for (let seat = 0; seat < count; seat++) {
         const { pos } = startPose(seat, count);
-        for (const d of drumsAt(layout, 0)) {
+        for (const d of mushroomsAt(layout, 0)) {
           const distance = Math.hypot(d.pos.x - pos.x, d.pos.y - pos.y);
           expect(distance).toBeGreaterThan(d.radius + SUMO.radius);
         }
@@ -40,8 +42,8 @@ describe("drumsAt", () => {
 
   it("turns only the carousel, about the centre", () => {
     for (const layout of LAYOUTS) {
-      const before = drumsAt(layout, 0);
-      const after = drumsAt(layout, 2);
+      const before = mushroomsAt(layout, 0);
+      const after = mushroomsAt(layout, 2);
       if (layout === "carousel") {
         after.forEach((d, i) => {
           expect(d.pos).not.toEqual(before[i].pos);
@@ -54,12 +56,12 @@ describe("drumsAt", () => {
   });
 
   it("makes every layout differ clearly from the others", () => {
-    // Some drum of one layout has no drum of the other within a wrestler's width.
+    // Some mushroom of one layout has no mushroom of the other within a wrestler's width.
     LAYOUTS.forEach((a, i) => {
       for (const b of LAYOUTS.slice(i + 1)) {
         const alone = (from: typeof a, to: typeof a) =>
-          drumsAt(from, 0).some((d) =>
-            drumsAt(to, 0).every(
+          mushroomsAt(from, 0).some((d) =>
+            mushroomsAt(to, 0).every(
               (e) => Math.hypot(d.pos.x - e.pos.x, d.pos.y - e.pos.y) > 2 * SUMO.radius,
             ),
           );
@@ -91,6 +93,11 @@ describe("free spots", () => {
     const spot = findSpot(sequence([0.1, 0.01, 0.3, 0.64]), 8, taken)!;
     expect(Math.hypot(spot.x, spot.y)).toBeLessThanOrEqual(8);
     expect(Math.hypot(spot.x, spot.y)).toBeGreaterThan(3);
+  });
+
+  it("are only where allowed", () => {
+    const spot = findSpot(sequence([0.0, 0.5, 0.5, 0.5]), 8, [], onLeft)!;
+    expect(spot.x).toBeLessThan(0);
   });
 
   it("are none when there is no room", () => {

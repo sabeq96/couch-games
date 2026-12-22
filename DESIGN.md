@@ -6,7 +6,7 @@ This is the target. What does not follow it yet is changed to follow it; new thi
 
 ## Principles
 
-1. **It is a toy.** Every world is a playset somebody could put on a table: a small stage with a visible edge, standing in a calm room or sky. Never a realistic place, never a void.
+1. **It is a toy.** Every world is toys in a home or its yard: a small stage with a visible edge, standing among things everybody knows. Never a realistic place, never a void.
 2. **Cozy before cool.** Warm light, soft shapes, cheerful colours. No neon, no darkness for drama, no grit.
 3. **Read it from the sofa.** What matters is bigger and brighter than what decorates. The players' things stand out most.
 4. **Smooth and flat.** One colour per part, gentle gradients, big simple patterns. No photographic texture or fine noise.

@@ -1,8 +1,8 @@
 import { Scene, WebGLRenderer } from "three";
 import type { FreeCamera } from "../freeCamera.ts";
 import { setupRenderer } from "../look.ts";
+import type { Conditions } from "../home/conditions.ts";
 import { ArenaCamera } from "./camera.ts";
-import type { Setting } from "./conditions.ts";
 import { createFx } from "./fx.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
 import { createStage } from "./stage.ts";
@@ -26,7 +26,7 @@ const jolt = (e: SumoEvent): number => {
       return 0;
     case "win":
       return SHAKE.last;
-    case "gong":
+    case "lid":
     case "drop":
       return SHAKE.drop;
     default:
@@ -42,7 +42,7 @@ export function createRenderer(
   container: HTMLElement,
   match: SumoMatch,
   colors: Record<string, string>,
-  setting: Setting,
+  conditions: Conditions,
   calm: boolean,
   free?: FreeCamera,
 ): SumoRenderer {
@@ -57,9 +57,9 @@ export function createRenderer(
   setupRenderer(renderer);
 
   const scene = new Scene();
-  const stage = createStage(scene, match, setting);
+  const stage = createStage(scene, match, conditions);
   const wrestlers = createWrestlers(scene, match, colors);
-  const fx = createFx(scene, match, colors, setting);
+  const fx = createFx(scene, match, colors);
   const view = new ArenaCamera();
   const { camera } = view;
 

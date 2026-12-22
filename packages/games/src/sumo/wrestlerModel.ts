@@ -5,8 +5,9 @@ import { MODELS } from "./models.ts";
 import { SUMO } from "./sumo.ts";
 
 /**
- * Sumo wrestler, about 2 m tall: forward +x, up +y, right +z, soles on y = 0. His parts are a
- * model (`models/wrestler/`); all of him is one skinned geometry, so a wrestler is one draw call.
+ * A wrestler is a chunk of pineapple, about 2 m tall: forward +x, up +y, right +z, soles on y = 0.
+ * Its parts are a model (`../assets/pineapple/`); all of it is one skinned geometry, so a wrestler
+ * is one draw call.
  * Torso parts are modelled where they stand; limbs, head and ball round their own joint.
  */
 export const BONES = [
@@ -38,7 +39,7 @@ export const RIG = {
   belly: new Vector3(0.12, 0.92, 0),
   chest: new Vector3(0, 1.1, 0),
   head: new Vector3(0.07, 1.6, 0),
-  strands: new Vector3(0.66, 0.6, 0),
+  strands: new Vector3(0.57, 0.6, 0),
   /** Middle of the ball, and what he turns about. */
   middle: new Vector3(0, 0.9, 0),
   hip: new Vector3(0, 0.6, 0.33),
@@ -48,7 +49,7 @@ export const RIG = {
   shin: 0.29,
   arm: 0.36,
   fore: 0.36,
-  /** Topknot top above the head's joint. */
+  /** Where the tips of the leaves are above the head's joint. */
   top: 0.5,
   /** The ball with its belt. */
   ball: 0.865,
@@ -122,16 +123,18 @@ type PartName = string;
 /** Which bone each part of the model is on; a limb part is on the bone of both sides. */
 const BONE_OF = {
   skin_torso: torsoWeights,
+  rind_marks: torsoWeights,
   belt_waist: "hips",
-  navel: "belly",
-  skin_head: "head",
-  hair: "head",
-  face: "head",
-  cheek: "head",
-  belt_knot: "head",
+  edge_waist: "hips",
+  face: "chest",
+  glint: "chest",
+  cheek: "chest",
+  leaves: "head",
   belt_strands: "strands",
   skin_ball: "ball",
+  ball_marks: "ball",
   belt_ball: "ball",
+  edge_ball: "ball",
 } satisfies Record<PartName, BoneName | Weights>;
 const LIMBS = {
   skin_arm: "arm",
@@ -143,7 +146,7 @@ const LIMBS = {
 
 /** A part of the loaded model on its bone, dyed by its name. */
 function fromModel(name: PartName, bone: BoneName | Weights): BufferGeometry {
-  const { geometry, color } = MODELS.get("wrestler").get(name)!;
+  const { geometry, color } = MODELS.get("pineapple").get(name)!;
   // His front is +x.
   const g = geometry.clone().rotateY(Math.PI / 2);
   const dye = name.startsWith("skin_") ? DYE.skin : name.startsWith("belt_") ? DYE.belt : DYE.none;

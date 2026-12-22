@@ -207,11 +207,11 @@ export function createHud(
       announce("");
     } else {
       shout("");
-      if (match.gong.tilt) {
-        announce("The floor tips!", PALETTE.gold);
-      } else if (cracking !== null) {
+      if (match.lid.tilt) {
+        announce("The pizza tips!", PALETTE.gold);
+      } else if (cracking) {
         const left = SUMO.platform.dropAt - match.time;
-        announce(`The edge falls in ${Math.max(1, Math.ceil(left))}`, PALETTE.brick, true);
+        announce(`The cat takes a slice in ${Math.max(1, Math.ceil(left))}`, PALETTE.brick, true);
         fuse!.style.transform = `scaleX(${Math.max(0, left / SUMO.platform.warning).toFixed(3)})`;
       } else {
         announce(match.sudden ? "Sudden death: next knockout wins" : "", PALETTE.brick);

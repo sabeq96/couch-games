@@ -25,7 +25,7 @@ The contract also names the controller layouts and what they send:
 
 ### Rules every game follows
 
-- A game imports only its own folder and what games share: `../types.ts`, `../colors.ts`, `../stl.ts`, `../look.ts`, `../hudKit.ts`, `@couch/theme`, `../assets/`, `../sound/`, and for its preview `../preview.ts` and `../freeCamera.ts`. Never another game.
+- A game imports only its own folder and what games share: `../types.ts`, `../colors.ts`, `../stl.ts`, `../look.ts`, `../hudKit.ts`, `../home/`, `@couch/theme`, `../assets/`, `../sound/`, and for its preview `../preview.ts` and `../freeCamera.ts`. Never another game.
 - Its rules are pure TypeScript modules with unit tests. Three.js is a thin drawing layer over them.
 - Rules report what happened as plain events, which the drawing takes each frame to drive effects.
 - Input comes from outside, so a game ignores what it does not understand.
@@ -35,6 +35,10 @@ The contract also names the controller layouts and what they send:
 A thing with a shape of its own is a model: a folder `src/assets/<asset>/`, with an STL file per part and their colours in `colors.json`, in mm, up is z, the front toward -y. All games share them, so an asset's name is unique and it does not belong to a game. A game lists the ones it uses in its `models.ts`, and `stl.ts` loads them all before it draws anything, so the game starts once they are there. A test reads them from disk. Surfaces (ground, road, water, sky) and particles are code.
 
 `assetExplorer.ts` lists them all for the [dev app](../../apps/dev/README.md) as `@couch/games/assets`: what each is made of and who uses it (`assetList.ts`), and a viewer for one (`assetViewer.ts`).
+
+### The home
+
+Games share one home: `src/home/` picks a match's weather and time of day (`conditions.ts`), lights a room with it (`light.ts`) and paints a loaded model in one piece (`model.ts`). A game builds its own room. Only drawn: no rules read it.
 
 ### Sound
 

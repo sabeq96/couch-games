@@ -11,7 +11,7 @@ it("lists every asset folder, by name", () => {
 
 it("says which games use an asset", () => {
   expect(named("car").usedBy).toEqual(["kart"]);
-  expect(named("frosted_pine").usedBy).toEqual(["sumo"]);
+  expect(named("pineapple").usedBy).toEqual(["sumo"]);
   expect(named("ship").usedBy).toEqual(["pirates"]);
   expect(named("ball").usedBy).toEqual(["volley"]);
   expect(named("crab").usedBy).toEqual(["volley"]);

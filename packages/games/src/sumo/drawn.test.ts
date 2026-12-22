@@ -7,6 +7,7 @@ import { SumoMatch } from "./match.ts";
 import { PACE } from "./pace.ts";
 import { SUMO } from "./sumo.ts";
 import { createWrestlers } from "./wrestlers.ts";
+import { RADIUS } from "./floor.ts";
 import { MODELS } from "./models.ts";
 
 await MODELS.load(async (url) => new Uint8Array(readFileSync(url)).buffer);
@@ -98,7 +99,7 @@ describe("drawn motion", () => {
     for (let i = 0; i < 2000 && !(other.mode === "walk" && other.height === 0 && i > 10); i++) {
       match.update(0.003);
     }
-    expect(Math.hypot(other.pos.x, other.pos.y)).toBeLessThan(match.radius);
+    expect(Math.hypot(other.pos.x, other.pos.y)).toBeLessThan(RADIUS);
     drawnAt(match, other, at);
     expect(Math.hypot(at.x - other.pos.x, at.y - other.pos.y)).toBeLessThan(0.1);
     expect(at.height).toBe(0);
@@ -113,7 +114,7 @@ describe("drawn motion", () => {
     expect(Math.cos(drawnAt(match, w, newDrawn()).heading)).toBeLessThan(-0.99);
   });
 
-  it("moves the drums of the carousel evenly, and holds them when the fight is over", () => {
+  it("moves the mushrooms of the carousel evenly, and holds them when the fight is over", () => {
     const { match } = rolling();
     let last = match.drawnTime;
     for (let i = 0; i < 60; i++) {

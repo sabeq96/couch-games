@@ -1,7 +1,7 @@
 import { NO_COLOR, PLAYER_COLORS } from "../colors.ts";
-import { RINGS } from "./arena.ts";
 import type { SumoMatch } from "./match.ts";
-import { FISH } from "./barrels.ts";
+import { ANCHOVY } from "./tins.ts";
+import { RADIUS, keepOff, sliceGap, toSlice } from "./floor.ts";
 import { angleTo, bankShot, gap, isClear, offLine, roomAhead, wayRound } from "./botSteering.ts";
 import { SUMO, angleDelta, canCharge } from "./sumo.ts";
 import type { Mode, Vec2, Wrestler } from "./sumo.ts";
@@ -24,7 +24,8 @@ const NAMES = [
 ];
 
 const CENTRE: Vec2 = { x: 0, y: 0 };
-const CORE = RINGS[1];
+/** Where they go to be safe while the middle is the corner of the slice. */
+const AWAY: Vec2 = { x: -5, y: 0 };
 
 type Range = readonly [number, number];
 
@@ -35,11 +36,11 @@ const BOT = {
   aim: 0.16,
   /** Share of the target's movement it allows for. */
   lead: 0.7,
-  /** m it keeps from the edge of the floor that will stay. */
+  /** m it keeps from the edge of the floor, and from the gap. */
   margin: 0.8,
-  /** The same while a ring is cracking, so that a push does not put it back there. */
+  /** The same while the slice is cracking, so that a push does not put it back there. */
   clear: 2.6,
-  /** s before a ring falls in which it starts no attack: it is busy getting to safety. */
+  /** s before the slice goes in which it starts no attack: it is busy getting to safety. */
   hush: 2,
   /** Share of the room to the edge it lets a roll use; above 1 a miss rolls off. */
   care: [1, 2.2] as Range,
@@ -70,8 +71,6 @@ const BOT = {
   dodge: 0.5,
   /** s: it does not attack where there is room for less. */
   minHold: 0.25,
-  /** m of room it pretends to have on the core, where nobody can attack safely. */
-  lastStand: 8,
   /** rad off within which it lets go. */
   facing: 0.08,
   /** Seconds before it lets go that it turns from where it pretended to aim. */
@@ -94,7 +93,7 @@ interface Style {
   /** Chances to guard a roll that is about to land, and to sidestep a threat seen coming. */
   guard: number;
   dodge: number;
-  /** Chance to go for a gong or barrel rather than a wrestler. */
+  /** Chance to go for a lid or tin rather than a wrestler. */
   strike: number;
   /** m from the centre it prowls. */
   roam: number;
@@ -157,8 +156,8 @@ interface Aim {
 }
 
 /**
- * A charge under way: at a wrestler to push them, at a stunned one to grab them, at a gong or
- * barrel, or held for a moment as a guard.
+ * A charge under way: at a wrestler to push them, at a stunned one to grab them, at a lid or
+ * tin, or held for a moment as a guard.
  */
 interface Charge {
   kind: "hunt" | "grab" | "strike" | "guard";
@@ -251,14 +250,28 @@ export function createBots(
   /** Whether bots still go easy on someone: a person who joins in, at the start. */
   const spared = (s: Sight) => !isBot(s.id) && match.time < BOT.easy && !isStill(s);
 
-  /** Radius of the floor that will still be there in a moment. */
-  const floor = () => (match.cracking === null ? match.radius : RINGS[1]);
+  /** Whether the slice is gone, or as good as. */
+  const gone = () => match.sliced || match.cracking;
 
-  /** How far from the centre it goes by itself. */
-  const safe = () => floor() - (match.cracking === null ? BOT.margin : BOT.clear);
+  /** m it keeps from the edges by itself. */
+  const keep = () => (match.cracking ? BOT.clear : BOT.margin);
 
-  /** Seconds until the cracking ring falls. */
-  const dropsIn = () => (match.cracking === null ? Infinity : SUMO.platform.dropAt - match.time);
+  /** Where it heads to be safe. */
+  const home = () => (gone() ? AWAY : CENTRE);
+
+  /** `p`, or the nearest spot to it that it dares to go to by itself. */
+  const within = (p: Vec2): Vec2 => {
+    const share = Math.min(1, (RADIUS - keep()) / Math.max(1e-9, Math.hypot(p.x, p.y)));
+    const inside = { x: p.x * share, y: p.y * share };
+    return gone() ? keepOff(inside, keep()) : inside;
+  };
+
+  /** Seconds until the slice goes. */
+  const dropsIn = () => (match.cracking ? SUMO.platform.dropAt - match.time : Infinity);
+
+  /** Whether it can roll `distance` m that way without going over the gap. */
+  const noGap = (from: Vec2, heading: number, distance: number) =>
+    !gone() || toSlice(from, heading) > distance;
 
   /** Prowls to a new spot for a while. */
   const relax = (b: Bot): void => {
@@ -267,21 +280,20 @@ export function createBots(
     b.target = null;
     b.judged = null;
     const angle = random() * 2 * Math.PI;
-    const distance = Math.sqrt(random()) * Math.min(style.roam, safe());
-    b.goal = { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance };
+    const distance = Math.sqrt(random()) * Math.min(style.roam, RADIUS - keep());
+    b.goal = within({ x: Math.cos(angle) * distance, y: Math.sin(angle) * distance });
   };
 
   /**
-   * Allows for aiming a little off, which matters most when a drum is in the way, and for all of it
-   * while a ring is cracking.
+   * Allows for aiming a little off, which matters most when a mushroom is in the way, and for all of it
+   * while the slice is cracking.
    */
   const aimAlong = (b: Bot, heading: number): Aim => {
-    const off = match.cracking === null ? BOT.aim : STYLES[b.temper].miss;
+    const off = match.cracking ? STYLES[b.temper].miss : BOT.aim;
     const rooms = [heading - off, heading, heading + off].map((h) =>
-      roomAhead(b.me.pos, h, floor(), match.drums),
+      roomAhead(b.me.pos, h, gone(), match.mushrooms),
     );
-    const least = floor() <= CORE ? BOT.lastStand : 0;
-    return { heading, room: Math.max(least, Math.min(...rooms)) };
+    return { heading, room: Math.min(...rooms) };
   };
 
   /**
@@ -289,14 +301,14 @@ export function createBots(
    * in it faces the threat until just before.
    */
   const point = (b: Bot, charge: Charge, aim: Aim): void => {
-    const care = match.cracking === null ? charge.care : Math.min(1, charge.care);
+    const care = match.cracking ? Math.min(1, charge.care) : charge.care;
     const longest = safeHold(aim.room * care);
     if (longest > 0) {
       charge.heading = aim.heading;
       charge.hold = Math.min(charge.wish, longest);
       return;
     }
-    const inward = aimAlong(b, angleTo(b.me.pos, CENTRE));
+    const inward = aimAlong(b, angleTo(b.me.pos, home()));
     charge.heading = inward.heading;
     charge.hold = 0;
   };
@@ -312,19 +324,20 @@ export function createBots(
   const holdFor = (distance: number): number =>
     Math.max(BOT.minHold, Math.min(SUMO.charge.full, safeHold(distance + 1.5)));
 
-  /** A gong or a barrel it can roll into from where it stands. */
+  /** A lid or a tin it can roll into from where it stands. */
   const strike = (b: Bot): boolean => {
     const { pos } = b.me;
     const things = [
-      ...(match.gong.pos ? [{ at: match.gong.pos, stops: true }] : []),
-      ...match.barrels.barrels.map((x) => ({ at: x.pos, stops: false })),
+      ...(match.lid.pos ? [{ at: match.lid.pos, stops: true }] : []),
+      ...match.tins.tins.map((x) => ({ at: x.pos, stops: false })),
     ];
     for (const { at, stops } of things) {
       const distance = gap(pos, at);
       const heading = angleTo(pos, at);
-      // Through a barrel it rolls on, so there has to be floor behind it.
-      const room = stops || roomAhead(pos, heading, floor(), match.drums) > distance + 1.5;
-      if (distance < STYLES[b.temper].range + 2 && room && isClear(pos, at, match.drums)) {
+      // Through a tin it rolls on, so there has to be floor behind it.
+      const room = stops || roomAhead(pos, heading, gone(), match.mushrooms) > distance + 1.5;
+      const near = distance < STYLES[b.temper].range + 2 && noGap(pos, heading, distance);
+      if (near && room && isClear(pos, at, match.mushrooms)) {
         lunge(b, "strike", heading, holdFor(distance));
         return true;
       }
@@ -332,18 +345,22 @@ export function createBots(
     return false;
   };
 
-  /** Out of the way of a fish that is coming for it. */
-  const fleeFish = (b: Bot): void => {
+  /** Out of the way of an anchovy that is coming for it. */
+  const fleeAnchovies = (b: Bot): void => {
     const { pos } = b.me;
-    for (const fish of match.barrels.fish) {
-      const dx = pos.x - fish.pos.x;
-      const dy = pos.y - fish.pos.y;
-      const along = (dx * fish.vel.x + dy * fish.vel.y) / FISH.speed;
-      const across = (fish.vel.x * dy - fish.vel.y * dx) / FISH.speed;
-      if (fish.by !== b.me.id && along > 0 && Math.abs(across) < FISH.radius + SUMO.radius + 0.3) {
+    for (const anchovy of match.tins.anchovies) {
+      const dx = pos.x - anchovy.pos.x;
+      const dy = pos.y - anchovy.pos.y;
+      const along = (dx * anchovy.vel.x + dy * anchovy.vel.y) / ANCHOVY.speed;
+      const across = (anchovy.vel.x * dy - anchovy.vel.y * dx) / ANCHOVY.speed;
+      if (
+        anchovy.by !== b.me.id &&
+        along > 0 &&
+        Math.abs(across) < ANCHOVY.radius + SUMO.radius + 0.3
+      ) {
         // Further off the line, on the side it is already on.
-        const side = (across < 0 ? -3 : 3) / Math.hypot(fish.vel.x, fish.vel.y);
-        b.goal = { x: pos.x - fish.vel.y * side, y: pos.y + fish.vel.x * side };
+        const side = (across < 0 ? -3 : 3) / Math.hypot(anchovy.vel.x, anchovy.vel.y);
+        b.goal = { x: pos.x - anchovy.vel.y * side, y: pos.y + anchovy.vel.x * side };
         b.dodging = BOT.dodge;
       }
     }
@@ -440,7 +457,7 @@ export function createBots(
     for (const s of free.length > 0 ? free : others) {
       // The less floor behind him, the sooner he is off it. Someone just standing there is easy to
       // hit anywhere, so that waiting in the middle is no way to win.
-      const behind = isStill(s) ? 0 : roomAhead(s.pos, angleTo(b.me.pos, s.pos), floor(), []);
+      const behind = isStill(s) ? 0 : roomAhead(s.pos, angleTo(b.me.pos, s.pos), gone(), []);
       const cost =
         gap(b.me.pos, s.pos) +
         BOT.edge * behind +
@@ -454,11 +471,11 @@ export function createBots(
     return best;
   };
 
-  /** Direction to roll in to hit the target: tricksters look for a drum to bounce off first. */
+  /** Direction to roll in to hit the target: tricksters look for a mushroom to bounce off first. */
   const aimAt = (b: Bot, s: Sight): Aim | null => {
     const to = expected(b.me.pos, s);
-    const bank = b.temper === "trickster" ? bankShot(b.me.pos, to, match.drums) : null;
-    if (bank === null && !isClear(b.me.pos, to, match.drums)) {
+    const bank = b.temper === "trickster" ? bankShot(b.me.pos, to, match.mushrooms) : null;
+    if (bank === null && !isClear(b.me.pos, to, match.mushrooms)) {
       return null;
     }
     return aimAlong(b, bank ?? angleTo(b.me.pos, to));
@@ -481,8 +498,9 @@ export function createBots(
       return;
     }
 
-    if (Math.hypot(me.pos.x, me.pos.y) > safe()) {
-      b.goal = CENTRE;
+    const nearGap = gone() && sliceGap(me.pos) < keep();
+    if (Math.hypot(me.pos.x, me.pos.y) > RADIUS - keep() || nearGap) {
+      b.goal = home();
       b.target = null;
       return;
     }
@@ -496,14 +514,16 @@ export function createBots(
     if (prey) {
       b.target = prey.id;
       const distance = gap(me.pos, prey.pos);
-      if (distance < BOT.grabSight && isClear(me.pos, prey.pos, match.drums)) {
-        lunge(b, "grab", angleTo(me.pos, prey.pos), holdFor(distance));
+      const heading = angleTo(me.pos, prey.pos);
+      const near = distance < BOT.grabSight && noGap(me.pos, heading, distance);
+      if (near && isClear(me.pos, prey.pos, match.mushrooms)) {
+        lunge(b, "grab", heading, holdFor(distance));
       } else {
         b.goal = prey.pos;
       }
       return;
     }
-    fleeFish(b);
+    fleeAnchovies(b);
 
     const threat = findThreat(b);
     if (!threat) {
@@ -548,22 +568,26 @@ export function createBots(
 
   /** Where to get to while the platform is tipped, unless it is high enough up already. */
   const climb = (pos: Vec2): Vec2 | null => {
-    const { tilt } = match.gong;
+    const { tilt } = match.lid;
     if (!tilt) {
       return null;
     }
     const x = Math.cos(tilt.dir);
     const y = Math.sin(tilt.dir);
-    const high = 0.5 * floor();
+    const high = 0.5 * RADIUS;
     return pos.x * x + pos.y * y > -0.8 * high ? { x: -x * high, y: -y * high } : null;
   };
 
   /** Holds the stick and Dash the way it decided, for one frame. */
   const act = (b: Bot): void => {
     const { me } = b;
-    // Swinging someone round: let them fly at the nearest edge.
+    // Swinging someone round: let them fly at the nearest edge, or over the gap.
     if (me.mode === "grab") {
-      const out = Math.atan2(me.pos.y, me.pos.x);
+      const far = Math.hypot(me.pos.x, me.pos.y);
+      const out =
+        gone() && sliceGap(me.pos) < RADIUS - far
+          ? angleTo(me.pos, { x: far + 1, y: 0 })
+          : Math.atan2(me.pos.y, me.pos.x);
       match.input(me.id, { button: "a", down: false });
       match.input(me.id, { stick: { x: Math.cos(out), y: Math.sin(out) } });
       return;
@@ -593,12 +617,12 @@ export function createBots(
     match.input(me.id, { button: "a", down: false });
     const helpless = me.mode !== "walk" || me.knocked > 0;
     const uphill = climb(me.pos);
-    const goal = uphill ?? (helpless ? CENTRE : within(b.goal, safe()));
+    const goal = helpless && !uphill ? home() : within(uphill ?? b.goal);
     const near = gap(me.pos, goal) < 0.3;
     const heading =
       helpless || uphill
         ? angleTo(me.pos, goal)
-        : wayRound(me.pos, angleTo(me.pos, goal), gap(me.pos, goal), match.drums);
+        : wayRound(me.pos, angleTo(me.pos, goal), gap(me.pos, goal), match.mushrooms);
     match.input(me.id, {
       stick: near ? { x: 0, y: 0 } : { x: Math.cos(heading), y: Math.sin(heading) },
     });
@@ -674,12 +698,6 @@ function findThreat(b: Bot): Sight | null {
 function expected(from: Vec2, s: Sight): Vec2 {
   const time = BOT.lead * (gap(from, s.pos) / SUMO.launch.max + BOT.reaction[0]);
   return { x: s.pos.x + s.vel.x * time, y: s.pos.y + s.vel.y * time };
-}
-
-/** `p`, or the nearest point to it at most `limit` m from the centre. */
-function within(p: Vec2, limit: number): Vec2 {
-  const share = Math.min(1, Math.max(0, limit) / Math.max(1e-9, Math.hypot(p.x, p.y)));
-  return { x: p.x * share, y: p.y * share };
 }
 
 /** Whether he is on his feet and hardly moving. */

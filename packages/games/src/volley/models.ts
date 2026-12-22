@@ -1,19 +1,29 @@
 import { modelSet } from "../stl.ts";
 import ball from "../assets/ball/colors.json";
-import beachPlayer from "../assets/beach_player/colors.json";
-import coconut from "../assets/coconut/colors.json";
+import bucket from "../assets/bucket/colors.json";
+import cat from "../assets/cat/colors.json";
 import crab from "../assets/crab/colors.json";
-import netPost from "../assets/net_post/colors.json";
-import palm from "../assets/palm/colors.json";
-import palmIsland from "../assets/palm_island/colors.json";
+import daisy from "../assets/daisy/colors.json";
+import dumpTruck from "../assets/dump_truck/colors.json";
+import flipFlop from "../assets/flip_flop/colors.json";
+import gummyBear from "../assets/gummy_bear/colors.json";
+import paperLantern from "../assets/paper_lantern/colors.json";
+import potato from "../assets/potato/colors.json";
+import sandcastle from "../assets/sandcastle/colors.json";
+import toySpade from "../assets/toy_spade/colors.json";
 
 /** The models of beach volley, from the STL files in `../assets/`. */
 export const MODELS = modelSet({
   ball,
-  beach_player: beachPlayer,
-  coconut,
+  bucket,
+  cat,
   crab,
-  net_post: netPost,
-  palm,
-  palm_island: palmIsland,
+  daisy,
+  dump_truck: dumpTruck,
+  flip_flop: flipFlop,
+  gummy_bear: gummyBear,
+  paper_lantern: paperLantern,
+  potato,
+  sandcastle,
+  toy_spade: toySpade,
 });

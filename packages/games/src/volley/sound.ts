@@ -8,7 +8,7 @@ export const volleySound: GameSound = {
     name: "Low Tide",
     bpm: 112,
     swing: 0.22,
-    look: "Reedy lead, off-beat chords, a lazy beach bounce",
+    look: "Reedy lead, off-beat chords, a lazy summer bounce",
     voices: { lead: "bamboo", keys: "stab", drums: "pop" },
     sections: [
       { bars: "A", lead: false, drums: true },

@@ -19,10 +19,10 @@ export const HOOKS = {
 export const ODD = {
   every: [4, 6],
   balloon: { gravity: 0.55, drift: 1 },
-  coconut: { gravity: 1.7, drift: 0 },
+  potato: { gravity: 1.7, drift: 0 },
 };
 
-export type Kind = "ball" | "balloon" | "coconut";
+export type Kind = "ball" | "balloon" | "potato";
 
 /** `timeLeft` s of the match; below 0 while a tie is played off. */
 export const worthOf = (crossings: number, timeLeft: number): 1 | 2 =>

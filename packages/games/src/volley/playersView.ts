@@ -1,4 +1,5 @@
 import {
+  BackSide,
   CanvasTexture,
   CircleGeometry,
   Group,
@@ -19,11 +20,14 @@ import type { VolleyEvent, VolleyMatch } from "./match.ts";
 import { MODELS } from "./models.ts";
 import { PLAYER } from "./player.ts";
 import { createPlayerModel } from "./playerModel.ts";
+import { mergeModel } from "../home/model.ts";
 import { toyMaterial } from "../look.ts";
 
-const BODY = 0.35; // m, radius of the shadow under a player
-/** s an arm takes to come down after a hit. */
+const BODY = 0.4; // m, radius of the shadow under a player
+const BALL_EDGE = 1.18; // times the ball, the dark edge round it
+/** s an arm takes to come down after a hit, and a bear to spring back after a landing. */
 const SWING = 0.3;
+const SQUASH = 0.22;
 /** Its model is this wide, in m, and it is drawn as wide as what trips. */
 const CRAB_WIDE = 0.996;
 /** How it rocks as it walks: radians and m, `speed` rad/s. */
@@ -31,12 +35,12 @@ const SCUTTLE = { turn: 0.18, bob: 0.05, speed: 11 };
 /** m above the player's feet of the name over someone lying down. */
 const LOW_TAG = 1;
 const RING = { inner: 0.45, outer: 0.62 };
-const MARK = { inner: 0.36, outer: 0.52 };
+/** The landing ring, and the pale rim that keeps it readable on dark and wet sand. */
+const MARK = { inner: 0.36, outer: 0.52, rim: 0.62, dot: 0.13 };
 /** m above the sand, so that flat things do not flicker: lines, shadows, rings. */
 const FLOOR = { shadow: 0.03, ring: 0.04 };
 const TAG = { wide: 2.4, tall: 0.6, above: 0.45, pixels: 128 };
 
-/** A coconut keeps the colour of its model. */
 const BALLS = { ball: PALETTE.cream, balloon: PALETTE.blush };
 
 /** A name in the player's colour that always faces the camera. */
@@ -94,9 +98,8 @@ export interface PlayersView {
   dispose(): void;
 }
 
-/** The ball of a kind: its model, made as big as the ball the rules fly. */
-function ballShape(asset: "ball" | "coconut", part: string): BufferGeometry {
-  const geometry = MODELS.get(asset).get(part)!.geometry.clone();
+/** A model of the ball, made as big as the ball the rules fly. */
+function ballSized(geometry: BufferGeometry): BufferGeometry {
   geometry.computeBoundingBox();
   const k = BALL.radius / geometry.boundingBox!.max.y;
   return geometry.scale(k, k, k);
@@ -135,7 +138,7 @@ export function createPlayers(
 
   // Copies of the loaded shapes: drawing hangs on to a geometry until it is disposed.
   const body = new Map(
-    [...MODELS.get("beach_player")].map(([name, { geometry, color }]) => {
+    [...MODELS.get("gummy_bear")].map(([name, { geometry, color }]) => {
       const copy = geometry.clone();
       parts.push(copy);
       return [name, { geometry: copy, color }];
@@ -153,20 +156,38 @@ export function createPlayers(
     parts.push(tag.material, tag.material.map!);
     group.add(model.group, shadow, ring, tag);
     /** For the drawing only: how far it has walked and where it was, and its arm after a hit. */
-    const seen = { x: p.pos.x, z: p.pos.z, walked: 0, walking: 0, swing: 0 };
+    const seen = { x: p.pos.x, z: p.pos.z, walked: 0, walking: 0, swing: 0, air: false, squash: 0 };
     return { model, shadow, ring, tag, seen };
   });
 
-  const shapes = { ball: ballShape("ball", "ball"), coconut: ballShape("coconut", "husk") };
-  parts.push(shapes.ball, shapes.coconut);
-  const husk = MODELS.get("coconut").get("husk")!.color;
-  const ball = new Mesh(shapes.ball, toyMaterial({ color: PALETTE.cream }));
-  parts.push(ball.material);
+  const round = ballSized(MODELS.get("ball").get("ball")!.geometry.clone());
+  const ball = keep(new Mesh(round, toyMaterial({ color: PALETTE.cream })));
+  const potato = keep(
+    new Mesh(ballSized(mergeModel(MODELS.get("potato"))), toyMaterial({ vertexColors: true })),
+  );
   // It casts no shadow from the sun: that one falls aside and reads as where the ball is.
   const ballShadow = keep(decal(new CircleGeometry(BALL.radius, 24), PALETTE.wood, 0.45));
   const mark = keep(decal(new RingGeometry(MARK.inner, MARK.outer, 32), PALETTE.brick, 0.9));
+  const rim = keep(decal(new RingGeometry(MARK.outer, MARK.rim, 32), PALETTE.cream, 0.95));
+  rim.rotation.x = 0; // it lies in the mark, which is already flat
+  // A dot in the middle tells it from the rings the players stand in.
+  const dot = keep(decal(new CircleGeometry(MARK.dot, 16), PALETTE.brick, 0.9));
+  dot.rotation.x = 0;
+  mark.add(rim, dot);
   const crab = crabModel((...made) => parts.push(...made));
-  group.add(ball, ballShadow, mark, crab);
+  // A dark edge, so that a pale ball reads on pale sand and against the snow.
+  const edge = new MeshBasicMaterial({ color: PALETTE.wood, side: BackSide, transparent: true });
+  parts.push(edge);
+  for (const thrown of [ball, potato]) {
+    const outline = new Mesh(thrown.geometry, edge);
+    outline.scale.setScalar(BALL_EDGE);
+    thrown.add(outline);
+    // Drawn after the names, so that one behind it does not cover it.
+    thrown.material.transparent = true;
+    thrown.renderOrder = 1;
+    outline.renderOrder = 1;
+  }
+  group.add(ball, potato, ballShadow, mark, crab);
 
   const at: Vec3 = { x: 0, y: 0, z: 0 };
   let time = 0;
@@ -184,6 +205,9 @@ export function createPlayers(
         seen.walking = Math.max(0, Math.min(1, seen.walking + (moved ? 8 : -8) * dt));
         const hit = events.some((e) => (e.type === "spike" || e.type === "super") && e.id === id);
         seen.swing = hit ? 1 : Math.max(0, seen.swing - dt / SWING);
+        const landed = seen.air && mode !== "air";
+        seen.air = mode === "air";
+        seen.squash = landed ? 1 : Math.max(0, seen.squash - dt / SQUASH);
         seen.x = x;
         seen.z = z;
         model.pose(x, y, z, {
@@ -193,6 +217,7 @@ export function createPlayers(
           walking: seen.walking,
           armed: armed > 0,
           swing: seen.swing,
+          squash: seen.squash,
         });
         const flat = mode === "dive" || mode === "down";
         shadow.position.set(x, FLOOR.shadow, z);
@@ -201,8 +226,12 @@ export function createPlayers(
       });
       const { x, y, z } = drawnBall(match, at);
       ball.position.set(x, y, z);
-      ball.geometry = match.kind === "coconut" ? shapes.coconut : shapes.ball;
-      ball.material.color.set(match.kind === "coconut" ? husk : BALLS[match.kind]);
+      potato.position.copy(ball.position);
+      potato.visible = match.kind === "potato";
+      ball.visible = !potato.visible;
+      if (match.kind !== "potato") {
+        ball.material.color.set(BALLS[match.kind]);
+      }
       const rock = Math.sin(time * SCUTTLE.speed);
       crab.position.set(match.crab.pos.x, Math.abs(rock) * SCUTTLE.bob, match.crab.pos.z);
       crab.rotation.y = rock * SCUTTLE.turn;

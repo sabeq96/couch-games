@@ -1,3 +1,4 @@
+import { pickConditions } from "../home/conditions.ts";
 import { whenLoaded } from "../stl.ts";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { botPlayers, createBots } from "./bots.ts";
@@ -26,6 +27,7 @@ function start(ctx: GameContext): GameInstance {
     ctx.container,
     match,
     Object.fromEntries(entrants.map((e) => [e.id, e.color])),
+    pickConditions(Math.random),
     undefined,
     Object.fromEntries(entrants.map((e) => [e.id, e.name])),
   );

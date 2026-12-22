@@ -17,8 +17,8 @@ describe("models", () => {
     }
   });
 
-  it("stands a beach player as tall as the rules have them, on the sand", () => {
-    const { group } = createPlayerModel(MODELS.get("beach_player"), "#ff0000", "left");
+  it("stands a gummy bear as tall as the rules have it, on the sand", () => {
+    const { group } = createPlayerModel(MODELS.get("gummy_bear"), "#ff0000", "left");
     const box = new Box3().setFromObject(group);
     expect(box.max.y - box.min.y).toBeGreaterThan(PLAYER.height * 0.9);
     expect(box.max.y - box.min.y).toBeLessThan(PLAYER.height * 1.1);

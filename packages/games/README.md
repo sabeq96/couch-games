@@ -38,7 +38,7 @@ A thing with a shape of its own is a model: a folder `src/assets/<asset>/`, with
 
 ### The home
 
-Games share one home: `src/home/` picks a match's weather and time of day (`conditions.ts`), lights a room with it (`light.ts`) and paints a loaded model in one piece (`model.ts`). A game builds its own room. Only drawn: no rules read it.
+Games share one home: `src/home/` picks a match's weather and time of day (`conditions.ts`), lights a room with it (`light.ts`), paints a loaded model in one piece (`model.ts`), builds coloured shapes in code (`shapes.ts`) and gives a preview its time and weather controls (`preview.ts`). A game builds its own room. Only drawn: no rules read it.
 
 ### Sound
 

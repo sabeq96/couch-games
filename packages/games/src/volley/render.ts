@@ -1,4 +1,5 @@
 import { Scene, WebGLRenderer } from "three";
+import type { Conditions } from "../home/conditions.ts";
 import type { FreeCamera } from "../freeCamera.ts";
 import { setupRenderer } from "../look.ts";
 import { VolleyCamera } from "./camera.ts";
@@ -21,6 +22,7 @@ export function createRenderer(
   container: HTMLElement,
   match: VolleyMatch,
   colors: Record<string, string>,
+  conditions: Conditions,
   free?: FreeCamera,
   names: Record<string, string> = {},
 ): VolleyRenderer {
@@ -35,7 +37,7 @@ export function createRenderer(
   setupRenderer(renderer);
 
   const scene = new Scene();
-  const beach = createScene(scene);
+  const sandbox = createScene(scene, conditions);
   const players = createPlayers(
     scene,
     match,
@@ -61,6 +63,7 @@ export function createRenderer(
   return {
     update(events, dt) {
       players.update(events, dt);
+      sandbox.update(dt);
       fx.update();
       free?.move(camera);
       renderer.render(scene, camera);
@@ -69,7 +72,7 @@ export function createRenderer(
       observer.disconnect();
       players.dispose();
       fx.dispose();
-      beach.dispose();
+      sandbox.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();

@@ -2,8 +2,8 @@
 import type { BufferGeometry } from "three";
 import { RADIUS, SLICE } from "./floor.ts";
 import { COUNTER, PLATE, THICK } from "./counter.ts";
-import { Shapes, at } from "./shapes.ts";
-import type { Point, Rim } from "./shapes.ts";
+import { Shapes, at } from "../home/shapes.ts";
+import type { Point, Rim } from "../home/shapes.ts";
 
 /** Where the cheese ends and the crust begins. */
 const CHEESE = 14;

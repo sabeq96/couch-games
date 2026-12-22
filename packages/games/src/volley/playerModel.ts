@@ -1,22 +1,26 @@
-import { Group, Mesh } from "three";
+import { Color, Group, Mesh, MeshStandardMaterial } from "three";
 import type { Team } from "./court.ts";
 import type { Part } from "../stl.ts";
 import { PLAYER } from "./player.ts";
 import type { Mode } from "./player.ts";
-import { toyMaterial } from "../look.ts";
 
-// The beach player: a body, a head, two arms and two legs, and how they are held. The models face
-// +z, with their feet at the origin; an arm or a leg has its joint at its own origin and hangs down.
+// The gummy bear: a body, a head with its face, two arms and two legs, and how they are held. The
+// models face +z, with their feet at the origin; an arm or a leg has its joint at its own origin and
+// hangs down.
 
 /** m from the middle and up, as the models were made. */
-const SHOULDER = { x: 0.33, y: 0.9 };
-const HIP = { x: 0.13, y: 0.52 };
+const SHOULDER = { x: 0.3, y: 0.92 };
+const HIP = { x: 0.16, y: 0.5 };
+/** A sweet shines, and light seems to come through it. */
+const JELLY = { roughness: 0.22, glow: 0.22, face: 0.35 };
 /** How far they turn from the camera toward the net, so that both the face and the side show. */
 const FACING = 0.2 * Math.PI;
 /** m above the sand of the middle of someone lying on it. */
 const LIE = 0.3;
 /** Radians of the walking cycle per metre, and how far the legs and arms swing in it. */
 const WALK = { stride: 4.5, legs: 0.7, arms: 0.6 };
+/** How much shorter and how much wider a full squash makes it. */
+const SQUASH = { low: 0.25, wide: 0.18 };
 
 export interface Posture {
   mode: Mode;
@@ -27,6 +31,8 @@ export interface Posture {
   armed: boolean;
   /** 1 as a hit lands, down to 0. */
   swing: number;
+  /** 1 as it lands on the sand, down to 0. */
+  squash: number;
   /** Which way a dive or a fall went. */
   heading: { x: number; z: number };
 }
@@ -38,7 +44,7 @@ export interface PlayerModel {
   dispose(): void;
 }
 
-/** `parts` are of the `beach_player` model; their geometries stay the caller's to free. */
+/** `parts` are of the `gummy_bear` model; their geometries stay the caller's to free. */
 export function createPlayerModel(
   parts: ReadonlyMap<string, Part>,
   color: string,
@@ -46,17 +52,25 @@ export function createPlayerModel(
 ): PlayerModel {
   const group = new Group();
   group.rotation.order = "YXZ";
-  const materials: Array<{ dispose(): void }> = [];
-  const part = (name: string, tint = parts.get(name)!.color): Mesh => {
-    const material = toyMaterial({ color: tint });
-    materials.push(material);
+  const jelly = (tint: Color): MeshStandardMaterial =>
+    new MeshStandardMaterial({
+      color: tint,
+      emissive: tint,
+      emissiveIntensity: JELLY.glow,
+      roughness: JELLY.roughness,
+      metalness: 0,
+    });
+  const whole = jelly(new Color(color));
+  const dark = jelly(new Color(color).multiplyScalar(JELLY.face));
+  const part = (name: string, material = whole): Mesh => {
     const mesh = new Mesh(parts.get(name)!.geometry, material);
     mesh.castShadow = true;
     group.add(mesh);
     return mesh;
   };
-  part("body", color);
+  part("body");
   part("head");
+  part("face", dark);
   const limb = (name: string, joint: { x: number; y: number }, side: number): Mesh => {
     const mesh = part(name);
     mesh.position.set(side * joint.x, joint.y, 0);
@@ -71,16 +85,20 @@ export function createPlayerModel(
 
   return {
     group,
-    pose(x, y, z, { mode, walked, walking, armed, swing, heading }) {
+    pose(x, y, z, { mode, walked, walking, armed, swing, squash, heading }) {
       const flat = mode === "dive" || mode === "down";
       if (flat) {
         // On their front, head the way they went.
         const half = PLAYER.height / 2;
         group.position.set(x - heading.x * half, y + LIE, z - heading.z * half);
         group.rotation.set(Math.PI / 2, Math.atan2(heading.x, heading.z), 0);
+        // Its own front is down now, so that is what gets pressed flat.
+        group.scale.set(1 + SQUASH.wide, 1, 1 - SQUASH.low);
       } else {
         group.position.set(x, y, z);
         group.rotation.set(0, facing, 0);
+        const wide = 1 + SQUASH.wide * squash;
+        group.scale.set(wide, 1 - SQUASH.low * squash, wide);
       }
       const step = Math.sin(walked * WALK.stride) * walking;
       sides.forEach((side, i) => {
@@ -107,9 +125,8 @@ export function createPlayerModel(
       });
     },
     dispose() {
-      for (const material of materials) {
-        material.dispose();
-      }
+      whole.dispose();
+      dark.dispose();
     },
   };
 }

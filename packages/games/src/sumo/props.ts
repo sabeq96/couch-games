@@ -352,8 +352,3 @@ function snow(random: Random): Scenery {
     ],
   };
 }
-
-/** Loose piece of ground. */
-export function chunkGeometry(color: string): BufferGeometry {
-  return new Kit().model("chunk", { colors: { rock: color } }).build();
-}

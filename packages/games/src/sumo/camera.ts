@@ -19,7 +19,7 @@ const VIEW = {
   /** m a wrestler reaches up, topknot included. */
   tall: 2.34 * SUMO.radius,
   /** Radius of the smallest platform it goes closer for: there has to be room to fall into. */
-  smallest: 6.8,
+  smallest: 11.5,
   /** m it moves at most toward the fight, and which share of the way there it goes. */
   lean: 0.7,
   share: 0.14,
@@ -59,10 +59,9 @@ export class ArenaCamera {
 
   /** `dt` in real seconds: slow motion does not slow the camera. */
   update(match: SumoMatch, dt: number): void {
-    // Once the last fall has been seen it backs out, so the next round starts in full view.
+    // Once the end has been seen it backs out to the whole platform.
     const slow = PACE.slow * PACE.slowFor;
-    const closeUp =
-      match.phase === "fight" || (match.phase === "roundEnd" && match.phaseTime < slow);
+    const closeUp = match.phase === "fight" || (match.phase === "final" && match.phaseTime < slow);
     const want = closeUp ? Math.max(VIEW.smallest, match.radius) : RINGS[0];
     const tau = want < this.radius ? VIEW.closer : VIEW.back;
     this.radius += (want - this.radius) * (1 - Math.exp(-dt / tau));

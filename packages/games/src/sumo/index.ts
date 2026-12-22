@@ -19,7 +19,6 @@ function start(ctx: GameContext): GameInstance {
     ctx.players.flatMap((p) => [p.color, p.name]),
   );
   const entrants = [...ctx.players, ...bots];
-  const people = ctx.players.map((p) => p.id);
   const match = new SumoMatch(entrants.map((e) => e.id));
   const driveBots = createBots(
     match,
@@ -28,7 +27,7 @@ function start(ctx: GameContext): GameInstance {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const colors = Object.fromEntries(entrants.map((e) => [e.id, e.color]));
   const renderer = createRenderer(ctx.container, match, colors, setting, calm);
-  const hud = createHud(ctx.container, match, entrants, people, calm);
+  const hud = createHud(ctx.container, match, entrants, calm);
 
   /** The final order, with names for the bots. */
   const result = () => ({
@@ -39,20 +38,20 @@ function start(ctx: GameContext): GameInstance {
 
   let frame = 0;
   let last: number | null = null;
-  let sinceLastOut = Infinity;
+  let sinceEnd = Infinity;
   const loop = (now: number) => {
     frame = requestAnimationFrame(loop);
     const real = last === null ? 0 : Math.min((now - last) / 1000, MAX_DT);
     last = now;
-    sinceLastOut += real;
-    const dt = real * paceOf(match, people, calm ? Infinity : sinceLastOut);
+    sinceEnd += real;
+    const dt = real * paceOf(calm ? Infinity : sinceEnd);
 
     driveBots(dt);
     match.update(dt);
     const events = match.takeEvents();
     for (const e of events) {
-      if (e.type === "out" && e.last) {
-        sinceLastOut = 0;
+      if (e.type === "win") {
+        sinceEnd = 0;
       }
     }
     renderer.update(events, dt, real);

@@ -25,9 +25,9 @@ function field(seed: number, bots = 4, people: Array<string> = [], tempers?: Arr
   const ids = botPlayers(bots, []).map((b) => b.id);
   const match = new SumoMatch([...people, ...ids], random);
   const drive = createBots(match, ids, random, tempers);
-  /** Plays until the first round is decided, or `limit` s. */
+  /** Plays for `limit` s of match. */
   const play = (each: (events: Array<SumoEvent>) => void = () => {}, limit = 70) => {
-    for (let t = 0; t < limit && (match.phase === "countdown" || match.phase === "fight");) {
+    for (let t = 0; t < limit && match.phase !== "over";) {
       drive(FRAME);
       match.update(FRAME);
       each(match.takeEvents());
@@ -200,15 +200,6 @@ describe("bots", () => {
     expect(log(5)).not.toBe(log(6));
   });
 
-  it("finish the round when the only person is out", () => {
-    for (let seed = 1; seed <= 10; seed++) {
-      const { match, play } = field(seed, 3, ["me"]);
-      match.wrestlers[0].pos = { x: 50, y: 0 };
-      play();
-      expect(match.phase).toBe("roundEnd");
-    }
-  });
-
   it("do not all pick on someone who stands still", () => {
     let onMe = 0;
     let hits = 0;
@@ -230,10 +221,10 @@ describe("bots", () => {
     expect(onMe / hits).toBeLessThan(0.5);
   }, 30_000);
 
-  it("go for each other before they go for a person, until the first ring falls", () => {
+  it("go for each other before they go for a person, at the start", () => {
     // While all are in, an even share would be a quarter.
-    const before = shareOfHits(0, SUMO.platform.drops[0]);
-    const after = shareOfHits(SUMO.platform.drops[0], Infinity);
+    const before = shareOfHits(0, 30);
+    const after = shareOfHits(30, 70);
     expect(before).toBeLessThan(0.2);
     expect(after).toBeGreaterThan(before);
   }, 60_000);
@@ -265,7 +256,7 @@ describe("bots", () => {
     expect(first / SEEDS.length).toBeGreaterThan(0.9);
   });
 
-  it("start no attack in the first two seconds of a round", () => {
+  it("start no attack in the first two seconds", () => {
     for (let seed = 1; seed <= 60; seed++) {
       // Turtles may dig in whenever somebody walks up to them.
       const { match, play } = field(seed, 4, [], ["bully", "trickster"]);

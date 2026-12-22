@@ -40,18 +40,14 @@ export interface Moment {
   power: number;
 }
 
-export interface Stats {
-  knockouts: number;
-}
-
 // Metres, seconds, radians. A wrestler's mass is 1; the `mass` values multiply it.
 export const SUMO = {
   step: 1 / 120,
   countdown: 3,
-  roundEnd: 2.5,
-  wins: 3,
+  /** `time` = s of fight; `final` = s shown after it; sudden death gives up after `suddenLimit`. */
+  match: { time: 240, respawn: 3, suddenLimit: 60, final: 2.5 },
   radius: 1.2,
-  startRadius: 5.75,
+  startRadius: 7.2,
   /** Any speed after a shove or a bounce. */
   maxSpeed: 22,
   walk: { speed: 4, turn: 10 },
@@ -73,8 +69,8 @@ export const SUMO = {
   fall: { gravity: 25, gone: -30 },
   credit: 4,
   drum: { radius: 1.05, bounce: 1, turn: 0.35 },
-  /** Ring drop times, warning before each, then how long the core takes to crumble away. */
-  platform: { drops: [15, 27, 39], warning: 3, crumble: 15 },
+  /** When the outer section falls, and how long before that it warns. */
+  platform: { dropAt: 180, warning: 3 },
 };
 
 export function newWrestler(id: string): Wrestler {

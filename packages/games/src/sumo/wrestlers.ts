@@ -346,7 +346,7 @@ function newFigure(
   };
 }
 
-/** Back to standing at his new place, with nothing left of the last round. */
+/** Back to standing at his new place, with nothing left of the fall. */
 function reset(f: Figure, w: Wrestler): void {
   f.kind = "walk";
   f.blend = 1;
@@ -545,10 +545,9 @@ export function createWrestlers(
       squashBoth(e);
       return;
     }
-    if (e.type === "round") {
-      for (const w of match.wrestlers) {
-        reset(figures.get(w.id)!, w);
-      }
+    if (e.type === "back") {
+      const w = match.wrestlers.find((x) => x.id === e.id)!;
+      reset(figures.get(w.id)!, w);
     } else if (e.type === "launch") {
       const w = match.wrestlers.find((x) => x.id === e.id)!;
       const speed = -SQUASH.launch * (0.4 + 0.6 * e.power);

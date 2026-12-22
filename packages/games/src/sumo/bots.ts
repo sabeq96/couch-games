@@ -22,7 +22,7 @@ const NAMES = [
 ];
 
 const CENTRE: Vec2 = { x: 0, y: 0 };
-const CORE = RINGS[3];
+const CORE = RINGS[1];
 
 type Range = readonly [number, number];
 
@@ -46,7 +46,8 @@ const BOT = {
   tooLong: 1.7,
   /** How much a metre of floor behind a target counts against a metre of distance to him. */
   edge: 1,
-  /** m further off a person counts than a bot until the first ring falls, unless he just stands there. */
+  /** s for which a person counts `person` m further off than a bot, unless he just stands there. */
+  easy: 30,
   person: 6,
   /** s more of prowling at the start of a round, so that everyone can find himself. */
   peace: 2,
@@ -229,18 +230,17 @@ export function createBots(
 
   const isBot = (id: string) => ids.includes(id);
 
-  /** Whether bots still go easy on someone: a person who joins in, before the first ring falls. */
-  const spared = (s: Sight) => !isBot(s.id) && match.radius === RINGS[0] && !isStill(s);
+  /** Whether bots still go easy on someone: a person who joins in, at the start. */
+  const spared = (s: Sight) => !isBot(s.id) && match.time < BOT.easy && !isStill(s);
 
   /** Radius of the floor that will still be there in a moment. */
-  const floor = () => (match.cracking === null ? match.radius : RINGS[match.cracking + 1]);
+  const floor = () => (match.cracking === null ? match.radius : RINGS[1]);
 
   /** How far from the centre it goes by itself. */
   const safe = () => floor() - (match.cracking === null ? BOT.margin : BOT.clear);
 
   /** Seconds until the cracking ring falls. */
-  const dropsIn = () =>
-    match.cracking === null ? Infinity : SUMO.platform.drops[match.cracking] - match.time;
+  const dropsIn = () => (match.cracking === null ? Infinity : SUMO.platform.dropAt - match.time);
 
   /** Prowls to a new spot for a while. */
   const relax = (b: Bot): void => {

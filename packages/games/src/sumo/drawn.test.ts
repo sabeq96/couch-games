@@ -90,16 +90,19 @@ describe("drawn motion", () => {
     }
   });
 
-  it("jumps to the seats of a new round at once", () => {
+  it("jumps to where a fallen one comes back at once", () => {
     const { match, w } = rolling();
     const at = newDrawn();
-    match.wrestlers[1].pos = { x: 0, y: 20 };
-    for (let i = 0; i < 2000 && match.round === 1; i++) {
+    const other = match.wrestlers[1];
+    other.pos = { x: 0, y: 20 };
+    for (let i = 0; i < 2000 && !(other.mode === "walk" && other.height === 0 && i > 10); i++) {
       match.update(0.003);
     }
-    expect(match.round).toBe(2);
-    drawnAt(match, w, at);
-    expect([at.x, at.y, at.height, at.heading]).toEqual([w.pos.x, w.pos.y, 0, w.heading]);
+    expect(Math.hypot(other.pos.x, other.pos.y)).toBeLessThan(match.radius);
+    drawnAt(match, other, at);
+    expect(Math.hypot(at.x - other.pos.x, at.y - other.pos.y)).toBeLessThan(0.1);
+    expect(at.height).toBe(0);
+    expect(w.id).not.toBe(other.id);
   });
 
   it("turns the short way round", () => {
@@ -119,7 +122,7 @@ describe("drawn motion", () => {
       expect(match.drawnTime - last).toBeCloseTo(dt, 6);
       last = match.drawnTime;
     }
-    match.phase = "roundEnd";
+    match.phase = "final";
     match.phaseTime = 0;
     match.update(SUMO.step);
     const held = match.drawnTime;

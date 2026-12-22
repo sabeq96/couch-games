@@ -19,7 +19,7 @@ import { RINGS, drumsAt } from "./arena.ts";
 import type { Drum } from "./arena.ts";
 import type { Setting } from "./conditions.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
-import { buildScenery, chunkGeometry, drumGeometry } from "./props.ts";
+import { buildScenery, drumGeometry } from "./props.ts";
 import { CLOUD_LEVEL, LOOKS } from "./settings.ts";
 import type { Look } from "./settings.ts";
 import {
@@ -32,8 +32,8 @@ import {
   skyMaterial,
 } from "./stageShaders.ts";
 import type { GroundState, Shared } from "./stageShaders.ts";
-import { shed, stepRing } from "./stageMotion.ts";
-import type { RingLook, Shedding } from "./stageMotion.ts";
+import { stepRing } from "./stageMotion.ts";
+import type { RingLook } from "./stageMotion.ts";
 
 export interface Stage {
   update(events: Array<SumoEvent>, dt: number): void;
@@ -45,14 +45,9 @@ const CORE = RINGS.length - 1;
 const ROPE = 0.17;
 const NODES = 192; // corners round each circle
 /** Rows and chunks per row of each breaking ring, and how deep its rock reaches. */
-const CHUNKS = [
-  { rows: 2, count: 24, deep: 1.7 },
-  { rows: 2, count: 18, deep: 2.6 },
-  { rows: 1, count: 14, deep: 3.6 },
-];
+const CHUNKS = [{ rows: 2, count: 30, deep: 2.6 }];
 const CORE_DEEP = 5.5;
 const FALL_SHOWN = 1.8; // s until the clouds have swallowed a ring
-const DEBRIS = { count: 28, life: 1.3 };
 const DRUMS = 6; // most in any layout
 const HIT = 0.45; // s a drum shakes after a hit
 
@@ -429,81 +424,15 @@ function createPlatform(
     group.add(mesh);
     return { mesh, state, look: moving };
   });
-  const debris = createDebris(group, look, shared, random);
-
   return {
-    update(events, dt) {
-      let fresh = false;
-      for (const e of events) {
-        fresh ||= e.type === "round";
-      }
+    update(_events, dt) {
       for (let i = 0; i < CORE; i++) {
         const { mesh, state, look } = rings[i];
-        stepRing(look, i, match, fresh, dt);
+        stepRing(look, i, match, dt);
         state.crack.value = look.crack;
         state.fall.value = look.fall;
         mesh.visible = look.fall < FALL_SHOWN;
       }
-      const { mesh, state } = rings[CORE];
-      const { crack } = state;
-      mesh.visible = match.radius > 0.05;
-      crack.value = match.radius < RINGS[CORE] ? Math.min(1, crack.value + dt * 2) : 0;
-      debris.update(match.radius, dt);
-    },
-  };
-}
-
-/** Lumps breaking off the core's rim while it crumbles. */
-function createDebris(group: Group, look: Look, shared: Shared, random: () => number) {
-  const mesh = new InstancedMesh(
-    chunkGeometry(look.clay),
-    sceneryMaterial(look, shared),
-    DEBRIS.count,
-  );
-  mesh.frustumCulled = false;
-  group.add(mesh);
-  const lumps = Array.from({ length: DEBRIS.count }, () => ({
-    x: 0,
-    z: 0,
-    age: DEBRIS.life,
-    size: 0,
-    spin: 0,
-  }));
-  const spot = new Object3D();
-  const shedding: Shedding = { before: RINGS[0], due: 0 };
-  let next = 0;
-  mesh.visible = false;
-  return {
-    update(radius: number, dt: number) {
-      const fresh = shed(shedding, radius);
-      if (fresh === 0 && !mesh.visible) {
-        return;
-      }
-      for (let i = 0; i < fresh; i++) {
-        const a = random() * 2 * Math.PI;
-        const lump = lumps[next];
-        next = (next + 1) % lumps.length;
-        lump.x = Math.cos(a) * (radius + 0.1);
-        lump.z = Math.sin(a) * (radius + 0.1);
-        lump.age = 0;
-        lump.size = 0.6 + random();
-        lump.spin = 2 + 5 * random();
-      }
-      mesh.visible = false;
-      for (let i = 0; i < lumps.length; i++) {
-        const lump = lumps[i];
-        lump.age = Math.min(DEBRIS.life, lump.age + dt);
-        const { age } = lump;
-        const alive = age < DEBRIS.life;
-        mesh.visible ||= alive;
-        const out = 1 + (0.8 * age) / Math.max(1, radius);
-        spot.position.set(lump.x * out, -0.25 - 10 * age * age, lump.z * out);
-        spot.rotation.set(lump.spin * age, lump.spin, 0);
-        spot.scale.setScalar(alive ? lump.size : 0);
-        spot.updateMatrix();
-        mesh.setMatrixAt(i, spot.matrix);
-      }
-      mesh.instanceMatrix.needsUpdate = true;
     },
   };
 }
@@ -544,9 +473,7 @@ function createDrums(group: Group, match: SumoMatch, look: Look, shared: Shared)
   return {
     update(events, dt) {
       for (const e of events) {
-        if (e.type === "round") {
-          place();
-        } else if (e.type === "drum") {
+        if (e.type === "drum") {
           // By place: the event's index counts the drums that stood at that moment.
           let nearest = slots[0];
           let least = Infinity;

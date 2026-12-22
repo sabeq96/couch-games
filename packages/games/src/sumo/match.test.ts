@@ -73,16 +73,6 @@ function run(m: SumoMatch, limit: number, done: () => boolean = () => false): Ar
 const ofType = <T extends SumoEvent["type"]>(events: Array<SumoEvent>, type: T) =>
   events.filter((e): e is Extract<SumoEvent, { type: T }> => e.type === type);
 
-/** Drops everyone but `winner` off the platform at once. */
-function knockOutAllBut(m: SumoMatch, winner: string | null): void {
-  for (const w of m.wrestlers) {
-    if (w.id !== winner) {
-      w.pos = { x: 50, y: 0 };
-    }
-  }
-  m.update(STEP);
-}
-
 function expectFinite(m: SumoMatch): void {
   for (const w of m.wrestlers) {
     for (const [key, value] of Object.entries({ ...w, ...w.pos, vx: w.vel.x, vy: w.vel.y })) {
@@ -108,7 +98,7 @@ describe("countdown", () => {
     }
     m.update(3 * STEP);
     expect(m.phase).toBe("fight");
-    expect(m.takeEvents().map((e) => e.type)).toEqual(["round", "fight"]);
+    expect(m.takeEvents().map((e) => e.type)).toEqual(["fight"]);
   });
 
   it("starts a charge when Dash was held through it", () => {
@@ -127,15 +117,15 @@ describe("countdown", () => {
   });
 });
 
-/** A fight in which `dropped` rings have just gone, with everyone still in. */
+/** A fight on a platform that has lost its outer section `dropped` times. */
 function stage(ids: Array<string>, layout: LayoutId, dropped: number): SumoMatch {
   const m = fight(ids, layout);
-  for (const drop of SUMO.platform.drops.slice(0, dropped)) {
+  if (dropped > 0) {
     m.wrestlers.forEach((_, i) => place(m, ids[i], 2 * i, 0));
-    m.time = drop;
+    m.time = SUMO.platform.dropAt;
     m.update(STEP);
   }
-  expect(m.radius).toBeCloseTo(RINGS[dropped]);
+  expect(m.radius).toBe(RINGS[dropped]);
   return m;
 }
 
@@ -230,8 +220,7 @@ describe("walking", () => {
             const { past, deepest } = walkAlong(m, angle, 2);
             const where = `ring ${dropped}, from ${start.x} ${start.y}, stick ${angle}`;
             walked++;
-            // Only the crumbling core may take the floor from under him.
-            expect(a.mode === "walk" || m.radius < edge + 0.01, where).toBe(true);
+            expect(a.mode, where).toBe("walk");
             expect(past, where).toBeLessThan(1e-6);
             expect(deepest, where).toBeLessThan(0.02);
           }
@@ -255,15 +244,15 @@ describe("walking", () => {
       for (const angle of around(36)) {
         const m = fight(["a", "b", "c"], "triangle");
         place(m, "a", x, y);
-        const b = place(m, "b", edge, 0);
+        place(m, "b", edge, 0);
         place(m, "c", -8, 0);
         const { past, deepest } = walkAlong(m, angle, 5);
         const where = `from ${x} ${y}, stick ${angle}`;
         expect(past, where).toBeLessThan(1e-6);
         expect(deepest, where).toBeLessThan(0.02);
-        if (b.mode === "out") {
+        // He is back again by now, so the point tells.
+        if (m.points.get("a")! > 0) {
           pushedOff++;
-          expect(m.stats.get("a")!.knockouts).toBe(1);
         }
       }
     }
@@ -321,7 +310,7 @@ describe("dash", () => {
     expect(w.vel.y).toBeCloseTo(0);
     run(m, 5, () => w.mode !== "roll");
     expect(w.mode).toBe("recover");
-    expect(w.pos.x + 8).toBeGreaterThan(RINGS[0]);
+    expect(w.pos.x + 8).toBeGreaterThan(14);
     m.update(SUMO.recover - 0.05);
     expect(w.mode).toBe("recover");
     m.update(0.1);
@@ -355,11 +344,11 @@ describe("dash", () => {
 
   it("rolls over the rim and falls, touching nothing, with finite state", () => {
     const m = fight(["a", "b", "c"]);
-    const w = roll(m, "a", 0, 9, Math.PI / 2);
+    const w = roll(m, "a", 0, 12, Math.PI / 2);
     const events = run(m, 1);
     expect(w.mode).toBe("out");
     expect(w.height).toBeLessThan(0);
-    expect(ofType(events, "out")).toMatchObject([{ id: "a", by: null, last: false }]);
+    expect(ofType(events, "out")).toMatchObject([{ id: "a", by: null }]);
     run(m, 10);
     const height = w.height;
     run(m, 0.1);
@@ -414,13 +403,13 @@ describe("shoves", () => {
 
   it("carry a wrestler near the rim over it, crediting the attacker", () => {
     const m = fight(["a", "b", "c"]);
-    const b = place(m, "b", 0, 10);
+    const b = place(m, "b", 0, 13);
     place(m, "c", 0, -8);
-    roll(m, "a", 0, 7.5, Math.PI / 2).vel.y = 12;
+    roll(m, "a", 0, 10.5, Math.PI / 2).vel.y = 12;
     const events = run(m, 2);
     expect(b.mode).toBe("out");
     expect(ofType(events, "out")[0]).toMatchObject({ id: "b", by: "a" });
-    expect(m.stats.get("a")!.knockouts).toBe(1);
+    expect(m.points.get("a")).toBe(1);
   });
 
   it("are the same whichever wrestler comes first in the match", () => {
@@ -644,145 +633,137 @@ describe("credit", () => {
   it("goes to whoever touched him within the credit time", () => {
     const m = fallAfter(SUMO.credit - 0.1);
     expect(ofType(m.takeEvents(), "out")).toMatchObject([{ id: "b", by: "a" }]);
-    expect(m.stats.get("a")!.knockouts).toBe(1);
+    expect(m.points.get("a")).toBe(1);
   });
 
   it("goes to nobody later", () => {
     const m = fallAfter(SUMO.credit + 0.1);
     expect(ofType(m.takeEvents(), "out")).toMatchObject([{ id: "b", by: null }]);
-    expect(m.stats.get("a")!.knockouts).toBe(0);
+    expect(m.points.get("a")).toBe(0);
   });
 });
 
-describe("platform", () => {
-  it("cracks before each ring drops, by the warning time", () => {
-    const m = fight(["a", "b"], "triangle");
-    const at: Array<[string, number, number]> = [];
-    const { drops, warning } = SUMO.platform;
-    for (let t = 0; t < drops[2] + 1; t += STEP) {
-      m.update(STEP);
-      for (const e of m.takeEvents()) {
-        if (e.type === "crack") {
-          expect(m.cracking).toBe(e.ring);
-          expect(m.radius).toBe(RINGS[e.ring]);
-          at.push(["crack", e.ring, m.time]);
-        } else if (e.type === "drop") {
-          expect(m.cracking).toBeNull();
-          expect(m.radius).toBeCloseTo(RINGS[e.ring + 1]);
-          at.push(["drop", e.ring, m.time]);
-        }
-      }
-      // Kept in the middle and apart, so the round goes on.
-      place(m, "a", -1, 0);
-      place(m, "b", 1, 0);
-    }
-    expect(at.map(([type, ring]) => [type, ring])).toEqual(
-      [0, 1, 2].flatMap((ring) => [
-        ["crack", ring],
-        ["drop", ring],
-      ]),
-    );
-    drops.forEach((drop, i) => {
-      expect(at[2 * i + 1][2]).toBeCloseTo(drop, 1);
-      expect(at[2 * i + 1][2] - at[2 * i][2]).toBeCloseTo(warning, 1);
-    });
+const END = SUMO.match.time;
+
+/** Stands everyone apart near the middle and steps the match to just past `time`. */
+function skipTo(m: SumoMatch, time: number): void {
+  m.wrestlers.forEach((w, i) => place(m, w.id, 3 * i - 3, -2));
+  m.time = time - 0.1;
+  m.update(0.1);
+}
+
+/** Drops `id` off the platform, last touched by `by`. */
+function fell(m: SumoMatch, id: string, by: string | null): Array<SumoEvent> {
+  const touched = { touchedBy: by, touchedLeft: by ? SUMO.credit : 0, pos: { x: 50, y: 0 } };
+  Object.assign(get(m, id), touched);
+  m.update(STEP);
+  return m.takeEvents();
+}
+
+describe("the match", () => {
+  it("scores a point for the last toucher and brings the faller back", () => {
+    const m = fight();
+    expect(ofType(fell(m, "b", "a"), "out")).toMatchObject([{ id: "b", by: "a" }]);
+    expect(m.points.get("a")).toBe(1);
+    const b = get(m, "b");
+    run(m, SUMO.match.respawn - 0.1);
+    expect(b.mode).toBe("out");
+    expect(ofType(run(m, 0.2), "back")).toEqual([{ type: "back", id: "b" }]);
+    expect(b.mode).toBe("walk");
+    expect(fromCentre(b)).toBeLessThan(m.radius - SUMO.rim);
+    expect(b.height).toBe(0);
+    expect(b.touchedBy).toBeNull();
   });
 
-  it("takes drums and idle wrestlers down with a ring", () => {
-    const m = fight(["a", "b", "c"], "scatter");
-    place(m, "a", -1, 0);
-    place(m, "b", 1, 0);
-    const c = place(m, "c", 0, 10.5);
-    const outer = drumsAt("scatter", 0).filter((d) => d.ring === 0).length;
-    expect(outer).toBeGreaterThan(0);
-    const all = m.drums.length;
-    m.update(SUMO.platform.drops[0] - 0.1);
-    expect(c.mode).toBe("walk");
-    m.update(0.2);
+  it("gives nobody a point for falling alone", () => {
+    const m = fight();
+    fell(m, "b", null);
+    expect([...m.points.values()]).toEqual([0, 0]);
+    expect(m.phase).toBe("fight");
+  });
+
+  it("drops the outer section once, in the last minute", () => {
+    const { dropAt, warning } = SUMO.platform;
+    const m = fight(["a", "b"], "triangle");
+    skipTo(m, dropAt - warning - 0.5);
+    expect([m.radius, m.cracking]).toEqual([RINGS[0], null]);
+    skipTo(m, dropAt - warning + 0.2);
+    expect(m.cracking).toBe(0);
+    skipTo(m, dropAt + 0.2);
+    expect([m.radius, m.cracking]).toEqual([RINGS[1], null]);
+    skipTo(m, END - 1);
     expect(m.radius).toBe(RINGS[1]);
+  });
+
+  it("takes drums and idle wrestlers down with the section", () => {
+    const m = fight(["a", "b", "c"], "scatter");
+    const outer = drumsAt("scatter", 0).filter((d) => d.ring === 0).length;
+    const all = drumsAt("scatter", 0).length;
+    expect(outer).toBeGreaterThan(0);
+    skipTo(m, SUMO.platform.dropAt - 1);
+    const c = place(m, "c", 0, 13);
+    run(m, 1.2);
     expect(m.drums).toHaveLength(all - outer);
     expect(c.mode).toBe("out");
   });
 
-  it.each(LAYOUTS)("%s: ends every round within a minute, even with no input", (layout) => {
-    for (const ids of [["a"], ["a", "b"], ["a", "b", "c", "d", "e", "f"]]) {
-      const m = fight(ids, layout);
-      run(m, 60, () => m.phase !== "fight");
-      expect(m.phase).toBe("roundEnd");
-      expect(m.time).toBeLessThan(60);
-    }
-  });
-});
-
-describe("rounds", () => {
-  it("go to the last wrestler standing, who then cannot fall", () => {
+  it("ends at four minutes, the most points winning", () => {
     const m = fight();
-    const a = roll(m, "a", 0, 9, Math.PI / 2);
-    knockOutAllBut(m, "a");
-    const events = m.takeEvents();
-    expect(ofType(events, "out")).toMatchObject([{ id: "b", last: true }]);
-    expect(ofType(events, "win")).toEqual([{ type: "win", id: "a" }]);
-    expect(m.wins.get("a")).toBe(1);
-    expect(m.phase).toBe("roundEnd");
-    m.update(SUMO.roundEnd - 0.1);
-    expect(a.mode).not.toBe("out");
-    expect(fromCentre(a)).toBeLessThan(m.radius);
-  });
-
-  it("start again with everything reset, seats turned and another layout", () => {
-    const m = fight(["a", "b", "c"]);
-    const seat = { ...new SumoMatch(["a", "b", "c"]).wrestlers[1].pos };
-    const first = m.layout;
-    Object.assign(get(m, "a"), { touchedBy: "b", touchedLeft: 2 });
-    knockOutAllBut(m, "a");
-    m.takeEvents();
-    m.update(SUMO.roundEnd);
-    expect(m).toMatchObject({ phase: "countdown", round: 2, time: 0, radius: RINGS[0] });
-    expect(m.layout).not.toBe(first);
-    expect(m.takeEvents()).toEqual([{ type: "round", round: 2, layout: m.layout }]);
-    expect(m.wrestlers.every((w) => w.mode === "walk" && w.height === 0)).toBe(true);
-    const a = get(m, "a");
-    expect(a.pos).toEqual(seat);
-  });
-
-  it("score nobody when the last ones fall together", () => {
-    const m = fight();
-    knockOutAllBut(m, null);
-    const events = m.takeEvents();
-    expect(ofType(events, "win")).toEqual([{ type: "win", id: null }]);
-    expect(ofType(events, "out").map((e) => e.last)).toEqual([true, true]);
-    expect([...m.wins.values()]).toEqual([0, 0]);
-    m.update(SUMO.roundEnd);
-    expect(m).toMatchObject({ phase: "countdown", round: 2 });
-  });
-
-  it("end the match at the winning number of wins", () => {
-    const m = fight();
-    for (let i = 1; i <= SUMO.wins; i++) {
-      run(m, 10, () => m.phase === "fight");
-      expect(m.round).toBe(i);
-      knockOutAllBut(m, "b");
-    }
-    expect(ofType(run(m, SUMO.roundEnd + 0.1), "end")).toHaveLength(1);
+    fell(m, "b", "a");
+    skipTo(m, END);
+    const events = run(m, 0.2);
+    expect(m.phase).toBe("final");
+    const all = [...events, ...run(m, SUMO.match.final + 0.1)];
+    expect(ofType(all, "end")).toHaveLength(1);
     expect(m.phase).toBe("over");
     m.update(5);
-    expect(m.phase).toBe("over");
     expect(m.takeEvents()).toEqual([]);
-    expect(m.result().scores[0]).toEqual({ playerId: "b", score: SUMO.wins });
+    expect(m.result().scores).toEqual([
+      { playerId: "a", score: 1 },
+      { playerId: "b", score: 0 },
+    ]);
   });
 
-  it("rank by wins, then by knockouts", () => {
-    const m = new SumoMatch(["a", "b", "c", "d"]);
-    m.wins.set("d", 2).set("b", 1).set("c", 1);
-    m.stats.get("a")!.knockouts = 9;
-    m.stats.get("c")!.knockouts = 2;
-    m.stats.get("b")!.knockouts = 1;
-    expect(m.result().scores).toEqual([
-      { playerId: "d", score: 2 },
-      { playerId: "c", score: 1 },
-      { playerId: "b", score: 1 },
-      { playerId: "a", score: 0 },
-    ]);
+  it("plays sudden death on a tie until one of the tied scores", () => {
+    const m = fight(["a", "b", "c"]);
+    fell(m, "c", "a");
+    fell(m, "a", "b");
+    run(m, SUMO.match.respawn + 0.1);
+    skipTo(m, END + 0.1);
+    expect([m.phase, m.sudden]).toEqual(["fight", true]);
+    m.takeEvents();
+    // A point for somebody who is not tied settles nothing.
+    fell(m, "a", "c");
+    expect(m.phase).toBe("fight");
+    run(m, SUMO.match.respawn + 0.1);
+    const events = fell(m, "c", "b");
+    expect(ofType(events, "win")).toEqual([{ type: "win", id: "b" }]);
+    expect(m.phase).toBe("final");
+  });
+
+  it("gives up sudden death after a minute, as a tie", () => {
+    const m = fight();
+    skipTo(m, END + 0.1);
+    skipTo(m, END + SUMO.match.suddenLimit + 0.2);
+    expect(ofType(m.takeEvents(), "win")).toEqual([{ type: "win", id: null }]);
+    expect(m.phase).toBe("final");
+  });
+
+  it("scores nothing for a fall after the end", () => {
+    const m = fight();
+    fell(m, "b", "a");
+    skipTo(m, END);
+    run(m, 0.2);
+    fell(m, "a", "b");
+    expect([...m.points.values()]).toEqual([1, 0]);
+  });
+
+  it("does not leave one who holds Dash through the respawn stuck", () => {
+    const m = fight();
+    dash(m, "b", true);
+    fell(m, "b", null);
+    run(m, SUMO.match.respawn + SUMO.charge.dizzyAfter + SUMO.dizzy + 0.3);
+    expect(["walk", "charge"]).toContain(get(m, "b").mode);
   });
 });
 

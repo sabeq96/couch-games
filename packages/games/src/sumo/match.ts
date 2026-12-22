@@ -17,10 +17,9 @@ import {
   setMode,
   shove,
 } from "./sumo.ts";
-import type { Stats, Vec2, Wrestler } from "./sumo.ts";
+import type { Vec2, Wrestler } from "./sumo.ts";
 
 export type SumoEvent =
-  | { type: "round"; round: number; layout: LayoutId }
   | { type: "fight" }
   | { type: "launch"; id: string; power: number }
   /** `force` 0…1. */
@@ -30,8 +29,12 @@ export type SumoEvent =
   | { type: "dizzy"; id: string }
   | { type: "crack"; ring: number }
   | { type: "drop"; ring: number }
-  /** `last` = this fall ended the round. */
-  | { type: "out"; id: string; by: string | null; pos: Vec2; last: boolean }
+  | { type: "out"; id: string; by: string | null; pos: Vec2 }
+  /** A fallen wrestler is on the platform again. */
+  | { type: "back"; id: string }
+  /** Time is up with `ids` level at the top; the next point of one of them wins. */
+  | { type: "sudden"; ids: Array<string> }
+  /** `id` null = a tie. */
   | { type: "win"; id: string | null }
   | { type: "end" };
 
@@ -54,18 +57,16 @@ const loose = (w: Wrestler): boolean => w.mode === "roll" || w.knocked > 0;
 
 export class SumoMatch {
   readonly wrestlers: Array<Wrestler>;
-  readonly stats: Map<string, Stats>;
-  readonly wins: Map<string, number>;
-  phase: "countdown" | "fight" | "roundEnd" | "over" = "countdown";
+  readonly points: Map<string, number>;
+  phase: "countdown" | "fight" | "final" | "over" = "countdown";
   /** Seconds spent in the phase. */
   phaseTime = 0;
-  round = 0;
-  layout: LayoutId = "cross";
-  /** Seconds of fight this round. */
+  layout: LayoutId;
+  /** Seconds of fight. */
   time = 0;
   /** Current platform radius. */
   radius: number = RINGS[0];
-  /** Index of the ring about to drop. */
+  /** 0 while the outer section is about to drop, else null. */
   cracking: number | null = null;
   drums: Array<Drum> = [];
 
@@ -77,14 +78,24 @@ export class SumoMatch {
   private events: Array<SumoEvent> = [];
   /** Time not yet stepped. */
   private pending = 0;
-  private dropped = 0;
+  /** Who is level at the top in sudden death; empty before it. */
+  private tied: Array<string> = [];
+  private tiedAt = 0;
 
   constructor(ids: Array<string>, random: () => number = Math.random) {
     this.random = random;
     this.wrestlers = ids.map(newWrestler);
-    this.stats = new Map(ids.map((id) => [id, { knockouts: 0 }]));
-    this.wins = new Map(ids.map((id) => [id, 0]));
-    this.startRound(null);
+    this.points = new Map(ids.map((id) => [id, 0]));
+    this.layout = pickLayout(this.random, null);
+    this.drums = drumsAt(this.layout, 0);
+    this.wrestlers.forEach((w, i) => {
+      Object.assign(w, startPose(i, this.wrestlers.length));
+      remember(w);
+    });
+  }
+
+  get sudden(): boolean {
+    return this.tied.length > 0;
   }
 
   /** Takes what the stick layout sends: the stick walks, A is Dash. */
@@ -142,36 +153,13 @@ export class SumoMatch {
     return out;
   }
 
-  /** Scores are round wins; knockouts break ties. */
+  /** Scores are points: one for each knockout. */
   result(): GameResult {
-    const wins = (id: string) => this.wins.get(id)!;
-    const knockouts = (id: string) => this.stats.get(id)!.knockouts;
     return {
       scores: this.wrestlers
-        .map((w) => w.id)
-        .sort((a, b) => wins(b) - wins(a) || knockouts(b) - knockouts(a))
-        .map((playerId) => ({ playerId, score: wins(playerId) })),
+        .map((w) => ({ playerId: w.id, score: this.points.get(w.id)! }))
+        .sort((a, b) => b.score - a.score),
     };
-  }
-
-  private startRound(last: LayoutId | null): void {
-    this.round++;
-    this.phase = "countdown";
-    this.phaseTime = 0;
-    this.time = this.timeBefore = 0;
-    this.radius = RINGS[0];
-    this.cracking = null;
-    this.dropped = 0;
-    this.layout = pickLayout(this.random, last);
-    this.drums = drumsAt(this.layout, 0);
-    const count = this.wrestlers.length;
-    this.wrestlers.forEach((w, i) => {
-      // Seats turn by one each round, so nobody keeps a good one. Held input carries over.
-      const pose = startPose((i + this.round - 1) % count, count);
-      Object.assign(w, newWrestler(w.id), pose, { stick: w.stick, dash: w.dash });
-      remember(w); // nobody is drawn on the way to his seat
-    });
-    this.events.push({ type: "round", round: this.round, layout: this.layout });
   }
 
   private step(dt: number): void {
@@ -208,29 +196,30 @@ export class SumoMatch {
     this.separate(limits);
     if (fighting) {
       this.knockOut();
-    } else if (this.phaseTime >= SUMO.roundEnd - 1e-9) {
-      this.nextRound();
+      this.respawn();
+      this.judge();
+    } else {
+      this.knockOut();
+      if (this.phase === "final" && this.phaseTime >= SUMO.match.final - 1e-9) {
+        this.phase = "over";
+        this.events.push({ type: "end" });
+      }
     }
   }
 
-  /** Cracks and drops rings on time, then crumbles the core; what stood on the lost floor goes. */
+  /** Cracks and drops the outer section on time; what stood on it goes. */
   private shrink(): void {
-    const { drops, warning, crumble } = SUMO.platform;
-    const ring = this.dropped;
-    if (ring < drops.length) {
-      if (this.cracking === null && this.time >= drops[ring] - warning) {
-        this.cracking = ring;
-        this.events.push({ type: "crack", ring });
+    const { dropAt, warning } = SUMO.platform;
+    if (this.radius === RINGS[0]) {
+      if (this.cracking === null && this.time >= dropAt - warning) {
+        this.cracking = 0;
+        this.events.push({ type: "crack", ring: 0 });
       }
-      if (this.time >= drops[ring]) {
-        this.dropped++;
+      if (this.time >= dropAt - 1e-9) {
         this.cracking = null;
-        this.radius = RINGS[this.dropped];
-        this.events.push({ type: "drop", ring });
+        this.radius = RINGS[1];
+        this.events.push({ type: "drop", ring: 0 });
       }
-    } else {
-      const gone = (this.time - drops[ring - 1]) / crumble;
-      this.radius = RINGS[ring] * Math.max(0, 1 - gone);
     }
     const stands = (p: Vec2, reach = 0) => Math.hypot(p.x, p.y) + reach <= this.radius;
     this.drums = drumsAt(this.layout, this.time).filter((d) => stands(d.pos, d.radius));
@@ -440,46 +429,80 @@ export class SumoMatch {
     }
   }
 
-  /** Takes out everyone whose floor is gone, and ends the round when at most one is left. */
+  /** Takes out everyone whose floor is gone; in the fight that scores for who touched him. */
   private knockOut(): void {
     const outs = this.standing().filter((w) => Math.hypot(w.pos.x, w.pos.y) >= this.radius);
-    if (outs.length === 0) {
-      return;
-    }
     for (const w of outs) {
       setMode(w, "out");
-    }
-    const left = this.standing();
-    // Someone alone in the match plays on until he falls.
-    const over = left.length === 0 || (left.length === 1 && this.wrestlers.length > 1);
-    for (const w of outs) {
-      if (w.touchedBy !== null) {
-        this.stats.get(w.touchedBy)!.knockouts++;
+      if (w.touchedBy !== null && this.phase === "fight") {
+        this.points.set(w.touchedBy, this.points.get(w.touchedBy)! + 1);
       }
-      this.events.push({ type: "out", id: w.id, by: w.touchedBy, pos: { ...w.pos }, last: over });
+      this.events.push({ type: "out", id: w.id, by: w.touchedBy, pos: { ...w.pos } });
     }
-    if (!over) {
-      return;
-    }
-    this.phase = "roundEnd";
-    this.phaseTime = 0;
-    this.cracking = null;
-    const winner = left[0] ?? null;
-    if (winner) {
-      this.wins.set(winner.id, this.wins.get(winner.id)! + 1);
-      if (winner.mode === "charge") {
-        setMode(winner, "walk");
-      }
-    }
-    this.events.push({ type: "win", id: winner?.id ?? null });
   }
 
-  private nextRound(): void {
-    if ([...this.wins.values()].some((n) => n >= SUMO.wins)) {
-      this.phase = "over";
-      this.events.push({ type: "end" });
-    } else {
-      this.startRound(this.layout);
+  /** Puts the fallen back after a while, each as far from the others as there is room. */
+  private respawn(): void {
+    for (const w of this.wrestlers) {
+      if (w.mode !== "out" || w.modeTime < SUMO.match.respawn - 1e-9) {
+        continue;
+      }
+      const { pos, heading } = this.freshSpot();
+      Object.assign(w, newWrestler(w.id), { pos, heading, stick: w.stick, dash: w.dash });
+      remember(w); // nobody is drawn on the way there
+      this.events.push({ type: "back", id: w.id });
     }
+  }
+
+  private freshSpot() {
+    const others = this.standing();
+    const room = (p: Vec2) =>
+      Math.min(...others.map((o) => Math.hypot(o.pos.x - p.x, o.pos.y - p.y)), 99);
+    const poses = Array.from({ length: 8 }, (_, i) => startPose(i, 8, this.radius / 2)).filter(
+      ({ pos }) =>
+        this.drums.every(
+          (d) => Math.hypot(d.pos.x - pos.x, d.pos.y - pos.y) > d.radius + SUMO.radius,
+        ),
+    );
+    return poses.reduce((a, b) => (room(b.pos) > room(a.pos) ? b : a));
+  }
+
+  /** Ends the match when time is up and someone leads; a tie at the top plays on. */
+  private judge(): void {
+    const { time, suddenLimit } = SUMO.match;
+    if (this.time < time - 1e-9) {
+      return;
+    }
+    const best = Math.max(...this.points.values());
+    const leaders = [...this.points].flatMap(([id, n]) => (n === best ? [id] : []));
+    if (!this.sudden) {
+      if (leaders.length === 1) {
+        this.finish(leaders[0]);
+      } else {
+        this.tied = leaders;
+        this.tiedAt = best;
+        this.events.push({ type: "sudden", ids: leaders });
+      }
+      return;
+    }
+    // Someone who was level has scored: the others' points settle nothing.
+    const scorers = this.tied.filter((id) => this.points.get(id)! > this.tiedAt);
+    if (scorers.length > 0) {
+      this.finish(scorers.length === 1 ? scorers[0] : null);
+    } else if (this.time >= time + suddenLimit - 1e-9) {
+      this.finish(null);
+    }
+  }
+
+  private finish(winner: string | null): void {
+    this.phase = "final";
+    this.phaseTime = 0;
+    this.cracking = null;
+    for (const w of this.standing()) {
+      if (w.mode === "charge") {
+        setMode(w, "walk");
+      }
+    }
+    this.events.push({ type: "win", id: winner });
   }
 }

@@ -1,16 +1,12 @@
 import { PALETTE } from "@couch/theme";
 import { HUD_STYLE } from "../hudKit.ts";
-import { RINGS } from "./arena.ts";
 import { CARDS } from "./camera.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
-import { paceOf } from "./pace.ts";
 import { SUMO } from "./sumo.ts";
 
 const NEWS = { lines: 3, time: 3.2 }; // most at once, s each stays
-const WINNER_AFTER = 0.7; // s: first the last fall, then the name
-const CORE = RINGS[3];
-const CRUMBLE_CALL = 3; // s
-const RING_NAMES = ["Outer ring", "Next ring", "Next ring"];
+const WINNER_AFTER = 0.7; // s: first the end, then the name
+const OPENING = "Most knockouts wins";
 
 const HOW = [
   ["Stick", "walk"],
@@ -26,6 +22,9 @@ const STYLE = `${HUD_STYLE}
   padding: 0 calc(0.9 * var(--u)); display: flex; flex-direction: column; justify-content: center; text-align: center; }
 .sumo-card > * { transition: opacity 0.35s; }
 .sumo-card.out > * { opacity: 0.45; }
+.sumo-clock { position: absolute; right: calc(2.2 * var(--u)); bottom: calc(2.4 * var(--u)); font-size: calc(5 * var(--u));
+  padding: calc(0.4 * var(--u)) calc(1.6 * var(--u)); font-variant-numeric: tabular-nums; }
+.sumo-clock.late { color: var(--gold); }
 .sumo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sumo-card .sumo-name { font-size: calc(2.9 * var(--u)); line-height: calc(3.4 * var(--u)); }
 .sumo-points { font-size: calc(4.2 * var(--u)); line-height: calc(4.2 * var(--u)); color: var(--gold); }
@@ -85,7 +84,6 @@ export function createHud(
   container: HTMLElement,
   match: SumoMatch,
   entrants: ReadonlyArray<{ id: string; name: string; color: string }>,
-  people: Array<string>,
   calm: boolean,
 ): SumoHud {
   const root = div(container, "toy-hud sumo-hud");
@@ -100,9 +98,10 @@ export function createHud(
     const el = div(cardRow, "toy-panel sumo-card");
     el.style.setProperty("--color", e.color);
     const name = div(el, "sumo-name", e.name);
-    return { el, name, points: div(el, "sumo-points", "0"), won: 0 };
+    return { el, name, points: div(el, "sumo-points", "0"), shown: 0 };
   });
 
+  const clock = div(root, "toy-panel sumo-clock");
   const news = div(root, "sumo-news");
   const lines: Array<{ el: HTMLElement; left: number }> = [];
   const call = div(root, "toy-panel sumo-call");
@@ -177,7 +176,7 @@ export function createHud(
   announce("");
   call.style.display = "none";
 
-  /** The same, big in the middle: what starts and ends a round. */
+  /** The same, big in the middle: what starts and ends the match. */
   let shownBig = "";
   const shout = (text: string, color?: string) => {
     if (text === shownBig) {
@@ -192,48 +191,40 @@ export function createHud(
     big.classList.add("show");
   };
 
-  const nearlyWon = () => {
-    const close = entrants.filter((e) => match.wins.get(e.id) === SUMO.wins - 1);
-    return close.length === 1
-      ? `${close[0].name} needs one more win`
-      : close.length > 1
-        ? "The next win could take the match"
-        : "";
+  let winner: string | null = null;
+  const updateCall = () => {
+    const { phase, cracking } = match;
+    if (phase === "countdown") {
+      shout(OPENING);
+      announce("");
+    } else if (phase === "final" || phase === "over") {
+      if (sinceWin > WINNER_AFTER) {
+        shout(
+          winner ? `${nameOf(winner)} wins` : "A tie",
+          winner ? who.get(winner)!.color : undefined,
+        );
+      }
+      announce("");
+    } else {
+      shout("");
+      if (cracking !== null) {
+        const left = SUMO.platform.dropAt - match.time;
+        announce(`The edge falls in ${Math.max(1, Math.ceil(left))}`, PALETTE.brick, true);
+        fuse!.style.transform = `scaleX(${Math.max(0, left / SUMO.platform.warning).toFixed(3)})`;
+      } else {
+        announce(match.sudden ? "Sudden death: next knockout wins" : "", PALETTE.brick);
+      }
+    }
   };
 
-  let crumbling = 0;
-  const updateCall = (real: number) => {
-    const { phase, cracking } = match;
-    let banner = "";
-    let title = "";
-    let color: string | undefined;
-    let burns = false;
-    if (phase === "countdown") {
-      crumbling = 0;
-      title = match.round === 1 ? "Last one standing wins" : nearlyWon() || `Round ${match.round}`;
-    } else if (phase === "fight" && cracking !== null) {
-      const left = SUMO.platform.drops[cracking] - match.time;
-      banner = `${RING_NAMES[cracking]} falls in ${Math.max(1, Math.ceil(left))}`;
-      color = PALETTE.brick;
-      burns = true;
-    } else if (phase === "fight" && match.radius < CORE && crumbling < CRUMBLE_CALL) {
-      crumbling += real;
-      banner = "The floor is crumbling";
-      color = PALETTE.brick;
-    } else if (phase === "fight" && paceOf(match, people, Infinity) > 1) {
-      banner = "Only bots left: speeding up";
-    } else if (phase === "roundEnd" && sinceWin > WINNER_AFTER) {
-      const winner = match.wrestlers.find((w) => w.mode !== "out");
-      title = winner ? `${nameOf(winner.id)} wins the round` : "Nobody wins this round";
-      shout(title, winner && who.get(winner.id)!.color);
-      announce("");
-      return;
-    }
-    shout(title);
-    announce(banner, color, burns);
-    if (burns) {
-      const left = SUMO.platform.drops[cracking!] - match.time;
-      fuse!.style.transform = `scaleX(${Math.max(0, left / SUMO.platform.warning).toFixed(3)})`;
+  let shownClock = "";
+  const updateClock = () => {
+    const left = Math.max(0, Math.ceil(SUMO.match.time - match.time));
+    const text = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    if (text !== shownClock) {
+      shownClock = text;
+      clock.textContent = text;
+      clock.classList.toggle("late", left <= 30);
     }
   };
 
@@ -277,6 +268,7 @@ export function createHud(
           tell(e);
         } else if (e.type === "win") {
           sinceWin = 0;
+          winner = e.id;
         } else if (e.type === "fight") {
           sinceFight = 0;
         }
@@ -292,16 +284,17 @@ export function createHud(
       match.wrestlers.forEach((w, i) => {
         const card = cards[i];
         card.el.classList.toggle("out", w.mode === "out");
-        const won = match.wins.get(w.id)!;
-        if (won !== card.won && sinceWin > WINNER_AFTER) {
-          card.won = won;
-          card.points.textContent = String(won);
+        const points = match.points.get(w.id)!;
+        if (points !== card.shown) {
+          card.shown = points;
+          card.points.textContent = String(points);
           card.points.classList.remove("new");
           void card.points.offsetWidth; // restarts the animation
           card.points.classList.add("new");
         }
       });
-      updateCall(real);
+      updateCall();
+      updateClock();
       updateCount();
     },
 

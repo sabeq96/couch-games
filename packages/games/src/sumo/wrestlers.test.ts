@@ -189,8 +189,8 @@ describe("squash", () => {
 });
 
 describe("pointer", () => {
-  it("shrinks back over several frames when a charge ends, and at once for a new round", () => {
-    const { scene, match, wrestlers, w, frames } = setup();
+  it("shrinks back over several frames when a charge ends, and at once for a respawn", () => {
+    const { scene, wrestlers, w, frames } = setup();
     const rest = pointer(scene);
     setMode(w, "charge");
     w.power = 1;
@@ -201,7 +201,7 @@ describe("pointer", () => {
     frames(1);
     expect(pointer(scene)).toBeGreaterThan(full - 0.6);
     expect(pointer(scene)).toBeLessThan(full);
-    wrestlers.update([{ type: "round", round: 2, layout: match.layout }], 0);
+    wrestlers.update([{ type: "back", id: "a" }], 0);
     expect(pointer(scene)).toBeCloseTo(rest);
   });
 });
@@ -233,8 +233,8 @@ it.each([4, 10, 18])(
   30_000,
 );
 
-it("hides a wrestler once he is gone and brings him back clean for the next round", () => {
-  const { scene, match, wrestlers, w, frames } = setup();
+it("hides a wrestler once he is gone and brings him back clean", () => {
+  const { scene, wrestlers, w, frames } = setup();
   const start = wrestlers.head("a").clone();
   const pos = { ...w.pos };
   setMode(w, "roll");
@@ -246,7 +246,7 @@ it("hides a wrestler once he is gone and brings him back clean for the next roun
 
   Object.assign(w, { pos, vel: { x: 0, y: 0 }, height: 0 });
   setMode(w, "walk");
-  wrestlers.update([{ type: "round", round: 2, layout: match.layout }], 0);
+  wrestlers.update([{ type: "back", id: "a" }], 0);
   expect(bodies(scene).map((b) => b.visible)).toEqual([true, true]);
   expect(wrestlers.head("a").distanceTo(start)).toBeLessThan(0.05);
 });

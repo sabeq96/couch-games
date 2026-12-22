@@ -1,13 +1,13 @@
 import { SUMO } from "./sumo.ts";
 import type { Vec2 } from "./sumo.ts";
 
-/** Outer radii of the platform's rings, outermost first; the last is the core. */
-export const RINGS = [12, 9, 6.5, 4.5] as const;
+/** The platform's radius: whole, then once its outer section has fallen. */
+export const RINGS = [15, 11] as const;
 
 export interface Drum {
   pos: Vec2;
   radius: number;
-  /** Index of the ring it drops with. */
+  /** 0 = it goes with the outer section, 1 = it stands on what stays. */
   ring: number;
 }
 
@@ -33,24 +33,24 @@ function circle(count: number, distance: number, angle: number): Array<Vec2> {
 
 // Drums keep off the circle the wrestlers start on.
 const POSITIONS: Record<LayoutId, (time: number) => Array<Vec2>> = {
-  cross: () => [{ x: 0, y: 0 }, ...circle(4, 7.8, 45 * DEGREE)],
+  cross: () => [{ x: 0, y: 0 }, ...circle(4, 9.75, 45 * DEGREE)],
   // Two gates, left and right, with an empty middle.
   gate: () => [
-    { x: -7.4, y: -2.35 },
-    { x: -7.4, y: 2.35 },
-    { x: 7.4, y: -2.35 },
-    { x: 7.4, y: 2.35 },
+    { x: -9.25, y: -2.94 },
+    { x: -9.25, y: 2.94 },
+    { x: 9.25, y: -2.94 },
+    { x: 9.25, y: 2.94 },
   ],
-  triangle: () => circle(3, 3.2, 30 * DEGREE),
+  triangle: () => circle(3, 4, 30 * DEGREE),
   scatter: () => [
-    { x: -1.2, y: -3 },
-    { x: 3.3, y: 2.2 },
-    { x: -3.2, y: 1.5 },
-    { x: 7, y: -5.45 },
-    { x: -4.3, y: 8.15 },
-    { x: -8.4, y: -4.1 },
+    { x: -1.5, y: -3.75 },
+    { x: 4.1, y: 2.75 },
+    { x: -4, y: 1.9 },
+    { x: 8.75, y: -6.8 },
+    { x: -5.4, y: 10.2 },
+    { x: -10.5, y: -5.1 },
   ],
-  carousel: (time) => circle(4, 3.48, time * SUMO.drum.turn),
+  carousel: (time) => circle(4, 4.35, time * SUMO.drum.turn),
 };
 
 /** The drums of a layout after `time` s of fight; only the carousel moves. */
@@ -93,8 +93,8 @@ export interface Pose {
   heading: number;
 }
 
-/** Start position `seat` of `count`, evenly round the platform and facing its centre. */
-export function startPose(seat: number, count: number): Pose {
-  const [pos] = circle(1, SUMO.startRadius, (seat * 2 * Math.PI) / count);
+/** Position `seat` of `count`, evenly round a circle and facing the centre. */
+export function startPose(seat: number, count: number, distance = SUMO.startRadius): Pose {
+  const [pos] = circle(1, distance, (seat * 2 * Math.PI) / count);
   return { pos, heading: Math.atan2(-pos.y, -pos.x) };
 }

@@ -5,7 +5,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { RINGS } from "./arena.ts";
 import { ArenaCamera, FRAME } from "./camera.ts";
 import { SumoMatch } from "./match.ts";
-import { paceOf } from "./pace.ts";
 import { SUMO } from "./sumo.ts";
 import { createWrestlers } from "./wrestlers.ts";
 import { MODELS } from "./models.ts";
@@ -102,7 +101,7 @@ describe("ArenaCamera", () => {
     expect(down.x).toBeCloseTo(0);
     expect((Math.asin(-down.y) * 180) / Math.PI).toBeCloseTo(50, 0);
     const turned = new Quaternion();
-    for (const radius of [12, 6, 1]) {
+    for (const radius of [15, 11, 6]) {
       match.radius = radius;
       crowd(match, radius, -radius);
       for (let i = 0; i < 60; i++) {
@@ -117,7 +116,7 @@ describe("ArenaCamera", () => {
     const match = newMatch();
     const view = settled(match, 1280, 720);
     const far = view.camera.position.y;
-    match.radius = RINGS[2];
+    match.radius = RINGS[1];
     let last = far;
     for (let i = 0; i < 600; i++) {
       view.update(match, 1 / 60);
@@ -126,39 +125,7 @@ describe("ArenaCamera", () => {
       expect(last - y).toBeLessThan(0.2);
       last = y;
     }
-    expect(last).toBeLessThan(far * 0.75);
-  });
-
-  it.each([60, 30])("has the whole platform in view when a new round starts, at %s fps", (fps) => {
-    const match = newMatch();
-    const [first, ...others] = match.wrestlers;
-    first.pos = { x: 0, y: 0 };
-    others.forEach((w, i) => {
-      w.pos = { x: 20, y: 5 * i };
-    });
-    match.radius = RINGS[3];
-    const view = settled(match, 1920, 1080);
-    let sinceLastOut = Infinity;
-    for (let i = 0; i < 1000 && match.round === 1; i++) {
-      match.update(paceOf(match, ["a"], sinceLastOut) / fps);
-      sinceLastOut += 1 / fps;
-      if (match.takeEvents().some((e) => e.type === "out" && e.last)) {
-        sinceLastOut = 0;
-      }
-      view.update(match, 1 / fps);
-    }
-    expect(match.round).toBe(2);
-    view.camera.updateMatrixWorld();
-    for (let i = 0; i < 48; i++) {
-      const a = (i / 48) * 2 * Math.PI;
-      for (const y of [0, TALL]) {
-        const p = new Vector3(Math.cos(a) * RINGS[0], y, Math.sin(a) * RINGS[0]);
-        p.project(view.camera);
-        expect(Math.abs(p.x)).toBeLessThanOrEqual(1);
-        expect(p.y).toBeGreaterThanOrEqual(-1);
-        expect(p.y).toBeLessThanOrEqual(FRAME.top + 0.01);
-      }
-    }
+    expect(last).toBeLessThan(far * 0.85);
   });
 
   it("leans toward the fight, only a little", () => {
@@ -177,9 +144,9 @@ describe("ArenaCamera", () => {
     const after = 0.35; // s
     const drop = -0.5 * SUMO.fall.gravity * after ** 2;
     for (const [x, z] of [
-      [13, 0],
-      [-13, 0],
-      [0, 13],
+      [16, 0],
+      [-16, 0],
+      [0, 16],
     ]) {
       const p = new Vector3(x, drop + 1, z).project(camera);
       expect(Math.abs(p.x)).toBeLessThan(1);

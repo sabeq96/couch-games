@@ -602,12 +602,9 @@ export function createFx(
   const onOut = (e: Extract<SumoEvent, { type: "out" }>) => {
     const { x, y: z } = e.pos;
     const color = own.get(e.id)!;
-    puffs(clay, x, z, e.last ? 16 : 9, e.last ? 6 : 4, 0.6);
-    spray(color, e.last ? 2.4 : 2.2, x, 0.8, z, e.last ? 50 : 24, e.last ? 17 : 9);
-    mark(RIPPLE, color, 1.3, x, 0.07, z, e.last ? 5 : 2.6, e.last ? 0.6 : 0.45);
-    if (e.last) {
-      mark(BURST, mixed.copy(color).lerp(hot, 0.2), 1.1, x, 1, z, 7.5, 0.24, 0.3, -1);
-    }
+    puffs(clay, x, z, 9, 4, 0.6);
+    spray(color, 2.2, x, 0.8, z, 24, 9);
+    mark(RIPPLE, color, 1.3, x, 0.07, z, 2.6, 0.45);
   };
 
   const onEvent = (e: SumoEvent) => {
@@ -642,11 +639,12 @@ export function createFx(
     } else if (e.type === "win" && e.id !== null) {
       const { pos } = find(e.id);
       confetti(own.get(e.id)!, pos.x, pos.y);
-    } else if (e.type === "round") {
-      match.wrestlers.forEach((w, i) => {
-        Object.assign(paths[i], { far: 0, x: w.pos.x, y: w.pos.y, sunk: false });
-        trails.start(i);
-      });
+    } else if (e.type === "back") {
+      const w = find(e.id);
+      const i = match.wrestlers.indexOf(w);
+      Object.assign(paths[i], { far: 0, x: w.pos.x, y: w.pos.y, sunk: false });
+      trails.start(i);
+      mark(RIPPLE, own.get(e.id)!, 1.3, w.pos.x, 0.07, w.pos.y, 2.6, 0.45);
     }
   };
 

@@ -23,7 +23,9 @@ const jolt = (e: SumoEvent): number => {
     case "hit":
       return SHAKE.hit * e.force ** 2 * (e.blocked ? 0.7 : 1);
     case "out":
-      return e.last ? SHAKE.last : 0;
+      return 0;
+    case "win":
+      return SHAKE.last;
     case "drop":
       return SHAKE.drop;
     default:

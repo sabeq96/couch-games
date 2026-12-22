@@ -1,5 +1,4 @@
 import { modelSet } from "../stl.ts";
-import chunk from "../assets/chunk/colors.json";
 import drum from "../assets/drum/colors.json";
 import islet from "../assets/islet/colors.json";
 import maple from "../assets/maple/colors.json";
@@ -12,7 +11,6 @@ import torii from "../assets/torii/colors.json";
 import wrestler from "../assets/wrestler/colors.json";
 
 const colors = {
-  chunk,
   drum,
   islet,
   maple,

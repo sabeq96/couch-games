@@ -5,6 +5,7 @@ import { SumoMatch } from "./match.ts";
 import type { SumoEvent } from "./match.ts";
 import { SUMO, radiusOf, setMode } from "./sumo.ts";
 import { knockback } from "./meter.ts";
+import { GONG } from "./gong.ts";
 import type { Wrestler } from "./sumo.ts";
 
 const STEP = SUMO.step;
@@ -990,6 +991,74 @@ describe("grab and throw", () => {
     m.update(STEP);
     expect(c.mode).toBe("roll");
     expect(Math.hypot(b.pos.x - held.x, b.pos.y - held.y)).toBeLessThan(0.5);
+  });
+});
+
+/** A fight with the gong up, to the right of the centre. */
+function gonged() {
+  const m = fight(["a", "b", "c"]);
+  const x = RINGS[0] - GONG.inset;
+  m.gong.pos = { x, y: 0 };
+  // Clear of the striker's way back.
+  place(m, "b", 0, 5);
+  place(m, "c", 0, -8);
+  return { m, x };
+}
+
+/** "a" rolls into the gong; returns the events of that. */
+function strike() {
+  const { m, x } = gonged();
+  const a = roll(m, "a", x - SUMO.radius - GONG.radius - 0.2, 0, 0);
+  const events = run(m, 0.3);
+  return { m, a, events };
+}
+
+describe("the gong in the fight", () => {
+  it("tips away from itself after a roll strikes it, once the warning is over", () => {
+    const { m, events } = strike();
+    expect(ofType(events, "gong")).toMatchObject([{ by: "a" }]);
+    expect(m.gong.pos).toBeNull();
+    const b = get(m, "b");
+    run(m, 1);
+    expect(b.pos.x).toBeCloseTo(0);
+    expect(ofType(run(m, GONG.warn), "tip")).toHaveLength(1);
+    expect(b.pos.x).toBeLessThan(-1);
+  });
+
+  it("ignores walkers and slaps", () => {
+    const { m, x } = gonged();
+    const at = x - SUMO.radius - GONG.radius;
+    place(m, "a", at, 0, 0);
+    dash(m, "a", true);
+    dash(m, "a", false);
+    stick(m, "a", 1, 0);
+    run(m, 1);
+    expect(m.gong.tilt).toBeNull();
+    expect(m.gong.pos).not.toBeNull();
+  });
+
+  it("slides an idle wrestler off the edge, scoring for the striker", () => {
+    const { m } = strike();
+    place(m, "b", 1 - RINGS[0], 0);
+    run(m, GONG.warn + GONG.tip);
+    expect(m.points.get("a")).toBe(1);
+  });
+
+  it("lets a walker hold their ground uphill", () => {
+    const { m } = strike();
+    const b = place(m, "b", 1 - RINGS[0], 0);
+    stick(m, "b", 1, 0);
+    run(m, GONG.warn + GONG.tip);
+    expect(b.mode).toBe("walk");
+  });
+
+  it("is over with the match", () => {
+    const { m } = strike();
+    m.points.set("c", 3);
+    m.time = SUMO.match.time - 0.01;
+    run(m, 0.1);
+    expect(m.gong.tilt).toBeNull();
+    expect(m.gong.pos).toBeNull();
   });
 });
 

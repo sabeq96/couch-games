@@ -1,6 +1,7 @@
 import type { GameResult } from "../types.ts";
 import { RINGS, drumsAt, pickLayout, startPose } from "./arena.ts";
 import type { Drum, LayoutId } from "./arena.ts";
+import { GONG, Gong } from "./gong.ts";
 import { breakGrab, startGrab, stepGrab, throwOff } from "./grab.ts";
 import { addMeter, knockback, stun } from "./meter.ts";
 import { slapTargets } from "./slap.ts";
@@ -35,6 +36,11 @@ export type SumoEvent =
   | { type: "stun"; id: string; cause: StunCause }
   /** `by` takes hold of `to`, lets fly, or loses them again. */
   | { type: "grab" | "throw" | "break"; by: string; to: string }
+  | { type: "gongUp"; pos: Vec2 }
+  /** `by` struck the gong: the side toward `dir` is about to go down. */
+  | { type: "gong"; by: string; pos: Vec2; dir: number }
+  | { type: "tip"; dir: number }
+  | { type: "level" }
   | { type: "crack"; ring: number }
   | { type: "drop"; ring: number }
   | { type: "out"; id: string; by: string | null; pos: Vec2 }
@@ -80,6 +86,7 @@ export class SumoMatch {
   /** 0 while the outer section is about to drop, else null. */
   cracking: number | null = null;
   drums: Array<Drum> = [];
+  readonly gong = new Gong();
 
   /** Drawing runs up to a step behind and blends the last two: 0 = the one before, 1 = now. */
   fraction = 1;
@@ -193,6 +200,7 @@ export class SumoMatch {
     if (fighting) {
       this.time += dt;
       this.shrink();
+      this.ring(dt);
     }
     // Nobody walks past the rim limit; whoever was shoved past it may stay, but not go further.
     const limits = new Map(
@@ -204,6 +212,7 @@ export class SumoMatch {
     for (const w of this.wrestlers) {
       this.move(w, dt, fighting, limits.get(w)!);
     }
+    this.slide(dt);
     this.carry();
     this.collide();
     this.hitDrums();
@@ -219,6 +228,49 @@ export class SumoMatch {
         this.events.push({ type: "end" });
       }
     }
+  }
+
+  /** Moves the gong's clock on. */
+  private ring(dt: number): void {
+    const taken = [
+      ...this.drums,
+      ...this.solid().map((w) => ({ pos: w.pos, radius: radiusOf(w) })),
+    ];
+    for (const change of this.gong.step(dt, this.radius, this.random, taken)) {
+      if (change === "up") {
+        this.events.push({ type: "gongUp", pos: { ...this.gong.pos! } });
+      } else if (change === "tip") {
+        this.events.push({ type: "tip", dir: this.gong.tilt!.dir });
+      } else {
+        this.events.push({ type: "level" });
+      }
+    }
+  }
+
+  /** Carries everyone on a tipped platform downhill, for the point of whoever tipped it. */
+  private slide(dt: number): void {
+    const { x, y } = this.gong.push();
+    if (x === 0 && y === 0) {
+      return;
+    }
+    const { by } = this.gong.tilt!;
+    for (const w of this.standing()) {
+      if (w.mode === "thrown") {
+        continue;
+      }
+      w.pos.x += x * dt;
+      w.pos.y += y * dt;
+      if (w.touchedBy === null && w.id !== by) {
+        w.touchedBy = by;
+        w.touchedLeft = SUMO.credit;
+      }
+    }
+  }
+
+  /** What stands in the way like a drum does: the drums, and the gong. */
+  private posts(): Array<Pick<Drum, "pos" | "radius">> {
+    const { pos } = this.gong;
+    return pos ? [...this.drums, { pos, radius: GONG.radius }] : this.drums;
   }
 
   /** Cracks and drops the outer section on time; what stood on it goes. */
@@ -481,7 +533,7 @@ export class SumoMatch {
   /** Bounces rolling wrestlers off the drums; the others just stop. */
   private hitDrums(): void {
     for (const w of this.solid()) {
-      this.drums.forEach((d, drum) => {
+      this.posts().forEach((d, drum) => {
         const dx = w.pos.x - d.pos.x;
         const dy = w.pos.y - d.pos.y;
         const distance = Math.hypot(dx, dy);
@@ -503,7 +555,13 @@ export class SumoMatch {
           w.vel.y *= SUMO.drum.bounce;
           capSpeed(w);
           const pos = { x: d.pos.x + nx * d.radius, y: d.pos.y + ny * d.radius };
-          this.events.push({ type: "drum", id: w.id, drum, pos });
+          if (d.pos === this.gong.pos) {
+            this.gong.strike(w.id);
+            const { dir } = this.gong.tilt!;
+            this.events.push({ type: "gong", by: w.id, pos, dir });
+          } else {
+            this.events.push({ type: "drum", id: w.id, drum, pos });
+          }
         }
       });
     }
@@ -542,7 +600,7 @@ export class SumoMatch {
       }
       let moved = contacts.length > 0;
       for (const w of this.solid()) {
-        for (const d of this.drums) {
+        for (const d of this.posts()) {
           const dx = w.pos.x - d.pos.x;
           const dy = w.pos.y - d.pos.y;
           const distance = Math.hypot(dx, dy);
@@ -630,6 +688,7 @@ export class SumoMatch {
     this.phase = "final";
     this.phaseTime = 0;
     this.cracking = null;
+    this.gong.stop();
     for (const w of this.standing()) {
       if (w.mode === "charge") {
         setMode(w, "walk");

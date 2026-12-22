@@ -278,12 +278,12 @@ export function createBots(match: PirateMatch, ids: Array<string>, random?: () =
 
 **Interfaces — Produces:** `pickSetting(random: () => number): LayoutId`. `world.ts`, `shipModel.ts` and `fx.ts` each export one `create…(scene, …)` returning `{ update, dispose }`. `models.ts`: `loadModel(asset: string): Promise<Map<string, Mesh>>`, one mesh per part by name, using three's own `STLLoader`, turned to the game's Y up; each asset is loaded once and its geometry shared between ships.
 
-- [ ] **Step 1:** Ships: the `ship` model with sails and trim in the player colour; shots leave from the round portholes (the model has no cannons). Lean in turns, wake, squash on hits, corks as shots. They bob in the water, and go down bow first when they sink.
-- [ ] **Step 2:** Settings from the spec's table: bath (soap, sponges, running tap, wind-up whale), tropic (rocks, palms, whale), arctic (ice floes, cold stream, narwhal). Each has its own water, light and surroundings. An island's drawn edge matches its radius.
-- [ ] **Step 3:** Effects from events: muzzle puff, splash, wood chips, bubbles on sinking, spray from the whale, gold sparkle on taking a chest. With reduced motion: no shake or flashes.
-- [ ] **Step 4:** HUD: cards with name, colour, bar and held chests; a card pulses from 80%. The countdown shows how to play in three short lines: "Stick: sail", "Drag A: aim and fire", "Hold B: ram".
-- [ ] **Step 5:** Verify with screenshots of all three settings at 1920×1080 and 1280×720 with six ships: who holds which chest is clear at quarter size. 60 fps on this machine. Send the screenshots to the user.
-- [ ] **Step 6:** Commit: `Pirates: bath, tropic and arctic`.
+- [x] **Step 1:** Ships: the `ship` model with sails and trim in the player colour; shots leave from the round portholes (the model has no cannons). Lean in turns, wake, squash on hits, corks as shots. They bob in the water, and go down bow first when they sink.
+- [x] **Step 2:** Settings from the spec's table: bath (soap, sponges, running tap, wind-up whale), tropic (rocks, palms, whale), arctic (ice floes, cold stream, narwhal). Each has its own water, light and surroundings. An island's drawn edge matches its radius.
+- [x] **Step 3:** Effects from events: muzzle puff, splash, wood chips, bubbles on sinking, spray from the whale, gold sparkle on taking a chest. With reduced motion: no shake or flashes.
+- [x] **Step 4:** HUD: cards with name, colour, bar and held chests; a card pulses from 80%. The countdown shows how to play in three short lines: "Stick: sail", "Drag A: aim and fire", "Hold B: ram".
+- [x] **Step 5:** Verify with screenshots of all three settings at 1920×1080 and 1280×720 with six ships: who holds which chest is clear at quarter size. 60 fps on this machine. Send the screenshots to the user.
+- [x] **Step 6:** Commit: `Pirates: bath, tropic and arctic`.
 
 ### Task 8: Sound, preview and docs
 
@@ -291,8 +291,8 @@ export function createBots(match: PirateMatch, ids: Array<string>, random?: () =
 
 **Interfaces — Produces:** `piratesSound: GameSound`, `piratesPreview: GamePreview` with a setting choice and `VIEW_CHOICE`, six bots.
 
-- [ ] **Step 1:** A bouncy sea-shanty song in the existing voices, and effects `cork`, `ram`, `splash`, `sink`, `chest` and `whale`.
-- [ ] **Step 2:** The preview runs the game's own rules and drawing. In the dev app, all three settings open in both cameras and every sound plays, without console errors.
-- [ ] **Step 3:** Game README: remove "Not built yet"; keep the summary first; below it add Features ("As a player I want …"), Controls, Architecture and Glossary, matching what was built. Link the game in `packages/games/README.md`.
-- [ ] **Step 4:** `npm run ready` passes. Play one whole match with two gamepad pages, through Summary, Play again and Quit.
-- [ ] **Step 5:** Commit: `Pirates: sound, preview and docs`.
+- [x] **Step 1:** A bouncy sea-shanty song in the existing voices, and effects `cork`, `ram`, `splash`, `sink`, `chest` and `whale`.
+- [x] **Step 2:** The preview runs the game's own rules and drawing. In the dev app, all three settings open in both cameras and every sound plays, without console errors.
+- [x] **Step 3:** Game README: remove "Not built yet"; keep the summary first; below it add Features ("As a player I want …"), Controls, Architecture and Glossary, matching what was built. Link the game in `packages/games/README.md`.
+- [x] **Step 4:** `npm run ready` passes. Play one whole match with two gamepad pages, through Summary, Play again and Quit.
+- [x] **Step 5:** Commit: `Pirates: sound, preview and docs`.

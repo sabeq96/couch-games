@@ -31,11 +31,13 @@ const STYLE = `
 .pirates-chest.held { display: block; }
 .pirates-bar { height: calc(1.9 * var(--u)); margin-top: calc(0.6 * var(--u)); border-radius: 9em; overflow: hidden; background: #1d110b; }
 .pirates-fill { height: 100%; background: var(--color); transform-origin: left; transform: scaleX(0); }
-.pirates-count { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); font-size: calc(24 * var(--u));
-  -webkit-text-stroke: calc(1.6 * var(--u)) var(--wood); paint-order: stroke fill; }
-.pirates-how { position: absolute; left: 50%; bottom: calc(6 * var(--u)); transform: translateX(-50%); display: grid;
-  grid-template-columns: auto auto; gap: calc(1 * var(--u)) calc(2 * var(--u)); padding: calc(2 * var(--u)) calc(3 * var(--u));
-  font-size: calc(4 * var(--u)); white-space: nowrap; background: var(--wood); border-radius: calc(2 * var(--u)); }
+.pirates-middle { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); display: grid; justify-items: center;
+  gap: calc(1.5 * var(--u)); }
+.pirates-count { font-size: calc(17 * var(--u)); line-height: 0.9; -webkit-text-stroke: calc(1.6 * var(--u)) var(--wood);
+  paint-order: stroke fill; }
+.pirates-how { display: grid; grid-template-columns: auto auto; gap: calc(0.7 * var(--u)) calc(1.4 * var(--u));
+  padding: calc(1.4 * var(--u)) calc(2.2 * var(--u)); font-size: calc(3.2 * var(--u)); white-space: nowrap;
+  background: var(--wood); border-radius: calc(1.6 * var(--u)); }
 .pirates-how b { color: var(--brass); text-align: right; }
 .pirates-calm * { animation: none !important; }
 `;
@@ -76,8 +78,10 @@ export function createHud(
     const fill = add(add(card, "div", "pirates-bar"), "div", "pirates-fill");
     return { id, card, chests, fill };
   });
-  const count = add(root, "div", "pirates-count");
-  const how = add(root, "div", "pirates-how");
+  // The middle of the sea is empty at the start, so this covers no ship.
+  const middle = add(root, "div", "pirates-middle");
+  const count = add(middle, "div", "pirates-count");
+  const how = add(middle, "div", "pirates-how");
   for (const [control, does] of HOW) {
     add(how, "b", "", control);
     add(how, "span", "", does);

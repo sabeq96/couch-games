@@ -1,4 +1,5 @@
 import { kartSound } from "../kart/sound.ts";
+import { piratesSound } from "../pirates/sound.ts";
 import { pongSound } from "../pong/sound.ts";
 import { sumoSound } from "../sumo/sound.ts";
 import { menuSound } from "./menu.ts";
@@ -11,4 +12,4 @@ export type { SongEvent } from "./song.ts";
 export type { Effect, Engine, GameSound, Song } from "./types.ts";
 
 /** The menu's sound and every game's. */
-export const sounds: Array<GameSound> = [menuSound, pongSound, kartSound, sumoSound];
+export const sounds: Array<GameSound> = [menuSound, pongSound, kartSound, sumoSound, piratesSound];

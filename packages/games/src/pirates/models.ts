@@ -73,6 +73,7 @@ export function loadModel(asset: Asset): Promise<Parts> {
       }),
     ).then((all) => new Map(all));
     loaded.set(asset, parts);
+    parts.catch(() => loaded.delete(asset)); // the next match tries again
   }
   return parts;
 }

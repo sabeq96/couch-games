@@ -42,6 +42,8 @@ import {
   skyMaterial,
 } from "./stageShaders.ts";
 import type { GroundState, Shared } from "./stageShaders.ts";
+import { shed, stepRing } from "./stageMotion.ts";
+import type { RingLook, Shedding } from "./stageMotion.ts";
 import { SUMO } from "./sumo.ts";
 
 export interface Stage {
@@ -62,8 +64,9 @@ const CHUNKS = [
 ];
 const CORE_DEEP = 5.5;
 const FALL_SHOWN = 1.8; // s until the clouds have swallowed a ring
-const RETURN = { from: 0.9, speed: 2 }; // a new round plays the last of the fall backwards
-const DEBRIS = { count: 28, perSecond: 16, life: 1.3 };
+const DEBRIS = { count: 28, life: 1.3 };
+/** Ice whose floor has gone: s until it has faded, and m/s its rim draws back to the edge. */
+const ICE_LOST = { fade: 0.3, retreat: 10 };
 const DRUMS = 6; // most in any layout
 const HIT = 0.45; // s a drum shakes after a hit
 
@@ -431,8 +434,8 @@ function createPlatform(
   shared: Shared,
   random: () => number,
 ): Part {
-  const { drops, warning } = SUMO.platform;
   const rings = RINGS.map((outer, i) => {
+    const moving: RingLook = { crack: 0, fall: 0 };
     const state: GroundState = { crack: { value: 0 }, fall: { value: 0 } };
     const core = i === CORE;
     const material = groundMaterial(look, shared, state, {
@@ -445,31 +448,27 @@ function createPlatform(
     mesh.receiveShadow = true;
     mesh.frustumCulled = false; // the shader moves it
     group.add(mesh);
-    return { mesh, state, outer };
+    return { mesh, state, look: moving };
   });
   const debris = createDebris(group, look, shared, random);
 
   return {
-    update(_events, dt) {
-      rings.forEach(({ mesh, state, outer }, i) => {
-        const { crack, fall } = state;
-        if (i === CORE) {
-          mesh.visible = match.radius > 0.05;
-          crack.value = match.radius < outer ? Math.min(1, crack.value + dt * 2) : 0;
-          return;
-        }
-        if (match.radius < outer) {
-          fall.value += dt;
-          crack.value = 1;
-        } else {
-          fall.value = Math.max(0, Math.min(fall.value, RETURN.from) - dt * RETURN.speed);
-          crack.value =
-            match.cracking === i
-              ? Math.min(1, Math.max(0, 1 - (drops[i] - match.time) / warning))
-              : Math.max(0, crack.value - dt * 3);
-        }
-        mesh.visible = fall.value < FALL_SHOWN;
-      });
+    update(events, dt) {
+      let fresh = false;
+      for (const e of events) {
+        fresh ||= e.type === "round";
+      }
+      for (let i = 0; i < CORE; i++) {
+        const { mesh, state, look } = rings[i];
+        stepRing(look, i, match, fresh, dt);
+        state.crack.value = look.crack;
+        state.fall.value = look.fall;
+        mesh.visible = look.fall < FALL_SHOWN;
+      }
+      const { mesh, state } = rings[CORE];
+      const { crack } = state;
+      mesh.visible = match.radius > 0.05;
+      crack.value = match.radius < RINGS[CORE] ? Math.min(1, crack.value + dt * 2) : 0;
       debris.update(match.radius, dt);
     },
   };
@@ -492,15 +491,16 @@ function createDebris(group: Group, look: Look, shared: Shared, random: () => nu
     spin: 0,
   }));
   const spot = new Object3D();
+  const shedding: Shedding = { before: RINGS[0], due: 0 };
   let next = 0;
-  let due = 0;
-  let before: number = RINGS[0];
+  mesh.visible = false;
   return {
     update(radius: number, dt: number) {
-      const crumbles = radius < before && radius < RINGS[CORE] && radius > 0;
-      before = radius;
-      due = crumbles ? Math.min(due + dt * DEBRIS.perSecond, 4) : 0;
-      for (; due >= 1; due--) {
+      const fresh = shed(shedding, radius);
+      if (fresh === 0 && !mesh.visible) {
+        return;
+      }
+      for (let i = 0; i < fresh; i++) {
         const a = random() * 2 * Math.PI;
         const lump = lumps[next];
         next = (next + 1) % lumps.length;
@@ -511,7 +511,8 @@ function createDebris(group: Group, look: Look, shared: Shared, random: () => nu
         lump.spin = 2 + 5 * random();
       }
       mesh.visible = false;
-      lumps.forEach((lump, i) => {
+      for (let i = 0; i < lumps.length; i++) {
+        const lump = lumps[i];
         lump.age = Math.min(DEBRIS.life, lump.age + dt);
         const { age } = lump;
         const alive = age < DEBRIS.life;
@@ -522,8 +523,8 @@ function createDebris(group: Group, look: Look, shared: Shared, random: () => nu
         spot.scale.setScalar(alive ? lump.size : 0);
         spot.updateMatrix();
         mesh.setMatrixAt(i, spot.matrix);
-      });
-      mesh.instanceMatrix.needsUpdate = mesh.visible;
+      }
+      mesh.instanceMatrix.needsUpdate = true;
     },
   };
 }
@@ -580,10 +581,11 @@ function createDrums(group: Group, match: SumoMatch, look: Look, shared: Shared)
           nearest.hit = 0;
         }
       }
-      slots.forEach((slot, i) => {
+      for (let i = 0; i < slots.length; i++) {
+        const slot = slots[i];
         if (!slot.used || slot.fall > FALL_SHOWN) {
           mesh.setMatrixAt(i, gone);
-          return;
+          continue;
         }
         if (slot.fall < 0) {
           // Drums stand well over a metre apart and move a few centimetres a frame.
@@ -612,7 +614,7 @@ function createDrums(group: Group, match: SumoMatch, look: Look, shared: Shared)
         spot.scale.set(1 + beat * 0.5, 1 - beat, 1 + beat * 0.5);
         spot.updateMatrix();
         mesh.setMatrixAt(i, spot.matrix);
-      });
+      }
       mesh.instanceMatrix.needsUpdate = true;
     },
   };
@@ -658,17 +660,32 @@ function createPickups(group: Group, match: SumoMatch, look: Look, shared: Share
     group.add(holder);
     return { holder, item, light, id: -1, shown: 0, age: 0 };
   });
-  const isOut = (id: number) => match.pickups.some((p) => p.id === id);
+  const isOut = (id: number): boolean => {
+    for (const p of match.pickups) {
+      if (p.id === id) {
+        return true;
+      }
+    }
+    return false;
+  };
 
   const show = (p: Pickup) => {
-    if (slots.some((s) => s.id === p.id)) {
-      return;
+    let slot: (typeof slots)[number] | null = null;
+    for (const s of slots) {
+      if (s.id === p.id) {
+        return;
+      }
+      // A free one if there is, else one that is only shrinking away.
+      if (s.shown === 0 || (!slot && !isOut(s.id))) {
+        slot = s;
+      }
     }
-    const slot = slots.find((s) => s.shown === 0) ?? slots.find((s) => !isOut(s.id));
     if (!slot) {
       return;
     }
-    Object.assign(slot, { id: p.id, shown: 0, age: 0 });
+    slot.id = p.id;
+    slot.shown = 0;
+    slot.age = 0;
     slot.holder.position.set(p.pos.x, 0, p.pos.y);
     slot.item.geometry = kinds[p.kind].item;
     slot.light.material = kinds[p.kind].light;
@@ -713,33 +730,81 @@ function createPickups(group: Group, match: SumoMatch, look: Look, shared: Share
   };
 }
 
+interface IceSlot {
+  mesh: Mesh;
+  left: IUniform<number>;
+  /** How far from the centre of the platform the ice reaches. */
+  edge: IUniform<number>;
+  patch: IcePatch | null;
+  /** Seconds since its floor fell. */
+  lost: number;
+}
+
 function createIce(group: Group, match: SumoMatch, shared: Shared): Part {
   const disc = new CircleGeometry(1, 64).rotateX(-Math.PI / 2);
   // All that were out may be taken together, and one more appears before that ice melts.
-  const slots = Array.from({ length: SUMO.pickup.max + 1 }, () => {
+  const slots = Array.from({ length: SUMO.pickup.max + 1 }, (): IceSlot => {
     const left: IUniform<number> = { value: 0 };
-    const mesh = new Mesh(disc, iceMaterial(shared, left));
+    const edge: IUniform<number> = { value: RINGS[0] };
+    const mesh = new Mesh(disc, iceMaterial(shared, left, edge));
     mesh.receiveShadow = true;
     mesh.visible = false;
-    mesh.position.y = 0.025;
     group.add(mesh);
-    return { mesh, left };
+    const patch: IcePatch | null = null;
+    return { mesh, left, edge, patch, lost: 0 };
   });
+
+  const show = (patch: IcePatch) => {
+    let free: IceSlot | null = null;
+    for (const slot of slots) {
+      if (slot.patch === patch) {
+        return;
+      }
+      if (!slot.patch) {
+        free = slot;
+      }
+    }
+    if (free) {
+      free.patch = patch;
+      free.lost = 0;
+      free.edge.value = match.radius;
+    }
+  };
+
   return {
-    update() {
-      slots.forEach(({ mesh, left }, i) => {
-        const patch: IcePatch | undefined = match.ice[i];
-        mesh.visible = patch !== undefined;
-        if (patch) {
-          left.value = patch.left;
-          mesh.position.x = patch.pos.x;
-          mesh.position.z = patch.pos.y;
-          // Spreads out from the spot in a quarter of a second.
-          mesh.scale.setScalar(
-            patch.radius * Math.min(1, 0.2 + (SUMO.ice.time - patch.left) * 3.2),
-          );
+    update(events, dt) {
+      for (const e of events) {
+        if (e.type === "round") {
+          for (const slot of slots) {
+            slot.patch = null;
+          }
         }
-      });
+      }
+      for (const patch of match.ice) {
+        show(patch);
+      }
+      for (const slot of slots) {
+        const { mesh, patch, left, edge } = slot;
+        if (patch && !match.ice.includes(patch)) {
+          slot.lost += dt;
+        }
+        // Melted, or its floor fell and it has faded since.
+        if (!patch || patch.left <= 0 || slot.lost >= ICE_LOST.fade) {
+          slot.patch = null;
+          mesh.visible = false;
+          continue;
+        }
+        mesh.visible = true;
+        left.value = Math.min(1, patch.left) * (1 - slot.lost / ICE_LOST.fade);
+        if (slot.lost === 0) {
+          edge.value = Math.max(match.radius, edge.value - ICE_LOST.retreat * dt);
+        }
+        // What lost its floor sinks with the last of its chunks, so none covers it.
+        const sunk = 10 * Math.max(0, slot.lost - 0.12) ** 2;
+        mesh.position.set(patch.pos.x, 0.025 - sunk, patch.pos.y);
+        // Spreads out from the spot in a quarter of a second.
+        mesh.scale.setScalar(patch.radius * Math.min(1, 0.2 + (SUMO.ice.time - patch.left) * 3.2));
+      }
     },
   };
 }

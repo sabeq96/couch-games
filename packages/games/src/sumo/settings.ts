@@ -32,7 +32,7 @@ export interface Look {
 
 export const LOOKS: Record<Setting, Look> = {
   sunset: {
-    key: { from: [-0.66, 0.62, -0.5], color: "#ffc48a", intensity: 4 },
+    key: { from: [-0.66, 0.62, -0.5], color: "#ffc48a", intensity: 3.3 },
     fill: { sky: "#b99ae0", ground: "#a0485a", intensity: 1.15 },
     sky: { top: "#43346f", near: "#f0906a", stars: 0 },
     cloud: { lit: "#d9705f", shade: "#5c3069", deep: "#241648" },
@@ -55,7 +55,7 @@ export const LOOKS: Record<Setting, Look> = {
     air: { count: 70, color: "#d8ff6a", size: 0.34, fall: 0, drift: 0.5, kind: "firefly" },
     lamps: {
       color: "#ffa850",
-      intensity: 330,
+      intensity: 270,
       at: [
         [-15, 9, -1],
         [15, 9, -1],

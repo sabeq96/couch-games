@@ -209,7 +209,7 @@ export function groundMaterial(
         vChunk = chunk;
         transformed = turn * (transformed - pivot) + pivot;
         transformed.y += 0.02 * shiver - 0.06 * uCrack * chunk.x - 10.0 * since * since;
-        transformed.xz += normalize(pivot.xz + 1e-4) * since * (0.6 + 2.5 * chunk.x);`,
+        transformed.xz += pivot.xz / max(length(pivot.xz), 1e-3) * since * (0.6 + 2.5 * chunk.x);`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -251,7 +251,7 @@ export function groundMaterial(
           relief = vSpot.xz / max(far, 0.1) * swept * 0.06 + (fine - 0.5) * 0.16;
           float tucked = min(rim - uSpan.z * 2.0, far - uSpan.x);
           diffuseColor.rgb *= 0.62 + 0.38 * smoothstep(0.0, 0.55, tucked + 0.25 * (fine - 0.5));
-          float drift = uFrost * smoothstep(0.5, 0.0, tucked - 1.6 * (soft - 0.55));
+          float drift = uFrost * (1.0 - smoothstep(0.0, 0.5, tucked - 1.6 * (soft - 0.55)));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.92, 1.0), drift * 0.85);
           #ifdef CORE
             // The two white lines a bout starts from.
@@ -261,7 +261,7 @@ export function groundMaterial(
           #endif
         } else if (vChunk.z < 1.5) {
           // Twisted straw: slanted strands, dark in the grooves.
-          float along = atan(vSpot.z, vSpot.x) * uSpan.y;
+          float along = atan(vSpot.z, vSpot.x + 1e-5) * uSpan.y;
           strand = abs(fract(along * 2.1 + rim * 2.6) - 0.5) * 2.0;
           diffuseColor.rgb = uRope * (0.35 + 0.8 * smoothstep(0.0, 0.55, strand)) * (0.8 + 0.4 * fine);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.95, 1.0),
@@ -274,7 +274,7 @@ export function groundMaterial(
         // Breaking ground: scorched dark, its cracks alight. The value change reads without colour.
         float beat = 0.75 + 0.25 * sin(uTime * (5.0 + 9.0 * uCrack));
         #ifdef CORE
-          float doomed = heat * smoothstep(1.5, 0.1, rim + 0.8 * (soft - 0.5));
+          float doomed = heat * (1.0 - smoothstep(0.1, 1.5, rim + 0.8 * (soft - 0.5)));
           float gap = abs(texture2D(uNoise, vSpot.xz * 0.21).r - 0.5) * 3.0;
         #else
           float doomed = heat;
@@ -292,7 +292,7 @@ export function groundMaterial(
         } else if (vChunk.z < 1.5) {
           // The rope chars and glows between its strands.
           diffuseColor.rgb *= mix(vec3(1.0), vec3(0.2, 0.13, 0.14), doomed);
-          float glowing = smoothstep(0.5, 0.0, strand) + 0.25 * smoothstep(0.5, 0.7, fine);
+          float glowing = 1.0 - smoothstep(0.0, 0.5, strand) + 0.25 * smoothstep(0.5, 0.7, fine);
           embers = uEmber * doomed * beat * glowing * (0.6 + 1.1 * uCrack);
         } else {
           embers = uEmber * doomed * beat * 1.4 * exp(min(vSpot.y, 0.0) * 2.5);
@@ -391,7 +391,7 @@ export function cloudMaterial(look: Look, shared: Shared): ShaderMaterial {
         float lit = smoothstep(0.55, 0.98, facing) * high * mix(0.12, 1.0, open);
         color = mix(color, uLit, lit);
         // Brighter toward the light, where it shines through the edges.
-        float toward = max(dot(normalize(vWorld.xz), normalize(uFrom.xz)), 0.0);
+        float toward = max(dot(vWorld.xz / max(length(vWorld.xz), 1e-3), normalize(uFrom.xz)), 0.0);
         color += uKey * lit * lit * toward * toward * 0.35;
         #if LAMPS > 0
           for (int i = 0; i < LAMPS; i++) {
@@ -442,7 +442,7 @@ export function skyMaterial(look: Look): ShaderMaterial {
         float near = max(dot(way, uFrom), 0.0);
         color += uKey * (0.35 * pow(near, 6.0) + 2.5 * smoothstep(0.9985, 0.9992, near));
         vec3 cell = floor(way * 90.0);
-        float star = step(0.993, hash(cell)) * smoothstep(0.35, 0.1, length(fract(way * 90.0) - 0.5));
+        float star = step(0.993, hash(cell)) * (1.0 - smoothstep(0.1, 0.35, length(fract(way * 90.0) - 0.5)));
         color += uStars * star * smoothstep(0.02, 0.4, way.y) * (0.4 + hash(cell + 7.0));
         gl_FragColor = vec4(color, 1.0);
         ${OUTPUT}
@@ -514,7 +514,7 @@ export function sceneryMaterial(
       .replace(
         "#include <opaque_fragment>",
         /* glsl */ `
-        float mist = smoothstep(${(CLOUD_LEVEL + 4.5).toFixed(1)}, ${(CLOUD_LEVEL + 0.5).toFixed(1)}, vHeight);
+        float mist = 1.0 - smoothstep(${(CLOUD_LEVEL + 0.5).toFixed(1)}, ${(CLOUD_LEVEL + 4.5).toFixed(1)}, vHeight);
         outgoingLight = mix(outgoingLight, uMist, mist * 0.9);
         diffuseColor.a = 1.0 - smoothstep(0.55, 1.0, mist);
         #include <opaque_fragment>`,
@@ -551,11 +551,13 @@ export function airMaterial(look: Look, shared: Shared): ShaderMaterial {
         p = mod(p, box) - vec3(25.0, 7.0, 26.0);
         p.x += sin(uTime * 0.9 + seed.y * 40.0) * uMove.z;
         p.z += cos(uTime * 0.7 + seed.x * 40.0) * uMove.z;
-        vLife = smoothstep(-7.0, -4.0, p.y) * smoothstep(7.0, 5.0, p.y);
+        vLife = smoothstep(-7.0, -4.0, p.y) * (1.0 - smoothstep(5.0, 7.0, p.y));
         #ifdef FIREFLY
           // They keep to the edge of the light, off the platform.
           p.xz *= max(1.0, 13.5 / max(length(p.xz), 0.1));
-          vLife *= pow(0.5 + 0.5 * sin(uTime * (1.2 + seed.x) + seed.z * 60.0), 3.0);
+          // Not pow(): sin may dip just under -1, and NaN would spread through the bloom.
+          float blink = max(0.5 + 0.5 * sin(uTime * (1.2 + seed.x) + seed.z * 60.0), 0.0);
+          vLife *= blink * blink * blink;
         #endif
         vTurn = uTime * (1.0 + 2.0 * seed.y) + seed.x * 30.0;
         vec4 view = modelViewMatrix * vec4(p, 1.0);
@@ -579,7 +581,7 @@ export function airMaterial(look: Look, shared: Shared): ShaderMaterial {
         float d = length(p);
         #ifdef FIREFLY
           float alpha = exp(-d * d * 5.0) * vLife;
-          vec3 color = uColor * (0.6 + 3.0 * smoothstep(0.35, 0.0, d));
+          vec3 color = uColor * (0.6 + 3.0 * (1.0 - smoothstep(0.0, 0.35, d)));
         #else
           float alpha = (1.0 - smoothstep(0.55, 1.0, d)) * vLife * 0.85;
           vec3 color = uColor * 0.85;
@@ -620,8 +622,8 @@ export function beamMaterial(shared: Shared, color: string): ShaderMaterial {
         if (vFlat > 0.5) {
           // Dark inside a bright ring, so it stands out on the pale clay.
           float d = length(vSpot.xz) / 0.75;
-          float ring = smoothstep(0.1, 0.03, abs(d - 0.86));
-          float wave = smoothstep(0.12, 0.0, abs(d - fract(uTime * 0.7) * 0.8)) * 0.5;
+          float ring = 1.0 - smoothstep(0.03, 0.1, abs(d - 0.86));
+          float wave = 0.5 - 0.5 * smoothstep(0.0, 0.12, abs(d - fract(uTime * 0.7) * 0.8));
           float dark = (1.0 - smoothstep(0.6, 1.0, d)) * 0.55;
           color = vec4(mix(uColor * 0.12, uColor * 1.9, max(ring, wave)), max(max(ring, wave), dark));
         } else {
@@ -637,7 +639,11 @@ export function beamMaterial(shared: Shared, color: string): ShaderMaterial {
 }
 
 /** Ice on the clay: frosted rim, cracks inside, and a sheen that slides across it. */
-export function iceMaterial(shared: Shared, left: IUniform<number>): MeshStandardMaterial {
+export function iceMaterial(
+  shared: Shared,
+  left: IUniform<number>,
+  edge: IUniform<number>,
+): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
     color: "#4cc3f2",
     roughness: 0.12,
@@ -649,7 +655,7 @@ export function iceMaterial(shared: Shared, left: IUniform<number>): MeshStandar
     Object.assign(shader.uniforms, {
       uTime: shared.time,
       uNoise: shared.noise,
-      uRadius: shared.radius,
+      uEdge: edge,
       uLeft: left,
     });
     shader.vertexShader = shader.vertexShader
@@ -669,7 +675,7 @@ export function iceMaterial(shared: Shared, left: IUniform<number>): MeshStandar
         /* glsl */ `#include <common>
         uniform sampler2D uNoise;
         uniform float uTime;
-        uniform float uRadius;
+        uniform float uEdge;
         uniform float uLeft;
         varying vec2 vLocal;
         varying vec2 vGround;`,
@@ -677,7 +683,7 @@ export function iceMaterial(shared: Shared, left: IUniform<number>): MeshStandar
       .replace(
         "#include <color_fragment>",
         /* glsl */ `#include <color_fragment>
-        if (length(vGround) > uRadius - 0.3) discard; // never past the rope
+        if (length(vGround) > uEdge - 0.3) discard; // never past the rope
         float d = length(vLocal);
         float cloudy = texture2D(uNoise, vGround * 0.17).r;
         float split = abs(texture2D(uNoise, vGround * 0.09 + 0.6).r - 0.5) * 9.0;
@@ -692,7 +698,7 @@ export function iceMaterial(shared: Shared, left: IUniform<number>): MeshStandar
         "#include <emissivemap_fragment>",
         /* glsl */ `#include <emissivemap_fragment>
         float band = fract((vLocal.x + vLocal.y * 0.6) * 0.45 - uTime * 0.28);
-        float sheen = smoothstep(0.12, 0.0, abs(band - 0.5)) + 0.5 * smoothstep(0.04, 0.0, abs(band - 0.68));
+        float sheen = 1.5 - smoothstep(0.0, 0.12, abs(band - 0.5)) - 0.5 * smoothstep(0.0, 0.04, abs(band - 0.68));
         totalEmissiveRadiance += vec3(0.55, 0.85, 1.0) * sheen * (0.35 + 0.5 * cloudy);`,
       );
   };

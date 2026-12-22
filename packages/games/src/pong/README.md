@@ -1,6 +1,6 @@
 # Pong
 
-Neon Pong for two, each looking from behind their own paddle. What every game shares: [games](../../README.md). Shared words: [glossary](../../../../GLOSSARY.md).
+Toy table tennis for two: Pong on a playset on a table in a sunny room, each player looking from behind their own paddle. What every game shares: [games](../../README.md). Shared words: [glossary](../../../../GLOSSARY.md).
 
 ## Features
 
@@ -9,7 +9,7 @@ Neon Pong for two, each looking from behind their own paddle. What every game sh
 - **Split view.** As a player I want my own half of the screen, looking from behind my paddle, so that steering is obvious.
 - **Spin.** As a player I want a paddle that is moving when it hits to curve the ball that way, so that I can fool my opponent.
 - **Smash.** As a player I want to press A (Smash) just before the ball arrives to send it back faster (silver), and even faster if I time it perfectly (gold), with a pause before I can tap again, so that timing pays off.
-- **Neon look.** As a player I want a 3D neon arena with glowing paddles in my colour, a ball and trail in the last hitter's colour, sparks on hits, walls that flash on bounces, a flash and camera shake in the scorer's colour and both names beside the score, so that the game is fun to watch.
+- **Toy table look.** As a player I want a toy table tennis set ([DESIGN.md](../../../../DESIGN.md)): paddles in my colour, a ball and trail in the last hitter's colour, puffs and rings on hits, walls that hop on bounces, a burst and camera shake in the scorer's colour (no shake with reduced motion) and a score card for each of us, so that the game is fun to watch.
 
 ## Controls
 

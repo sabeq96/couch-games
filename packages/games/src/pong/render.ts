@@ -1,56 +1,49 @@
 import {
-  ACESFilmicToneMapping,
-  BoxGeometry,
+  BackSide,
   Color,
-  EdgesGeometry,
-  LineBasicMaterial,
-  LineSegments,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   PerspectiveCamera,
-  PointLight,
   Scene,
-  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
 import type { BufferGeometry, Material, Object3D } from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { PALETTE } from "@couch/theme";
 import type { FreeCamera } from "../freeCamera.ts";
-import { COURT, S, WALL_COLOR, buildArena, glow, toWorldX, toWorldZ } from "./arena.ts";
-import { Sparks, Trail } from "./fx.ts";
+import { setupRenderer, toyMaterial } from "../look.ts";
+import { S, STAGE, buildArena, toWorldX, toWorldZ } from "./arena.ts";
+import { Discs, Sparks, Trail } from "./fx.ts";
 import { MODELS } from "./models.ts";
 import type { MatchEvent, PongMatch, Side } from "./rules.ts";
 import { BALL, BASE_SPEED, FIELD, MAX_SPEED, PADDLE } from "./rules.ts";
 
-const WHITE = "#FFFFFF";
-const TRAIL = { min: 10, max: 28 }; // trail length in frames at BASE_SPEED / MAX_SPEED
-const BALL_R = (BALL.size / 2) * S;
+const TRAIL = { min: 6, max: 18 }; // trail length in frames at BASE_SPEED / MAX_SPEED
+// Drawn bigger than it plays, so it reads from the sofa.
+const BALL_SHOW = 1.5;
+const BALL_R = (BALL.size / 2) * S * BALL_SHOW;
+const OUTLINE = 1.25; // the dark shell that keeps the ball clear of the board, times its size
 const PADDLE_TALL = 0.22; // world units; paddles stand up off the floor
 // One view per player, side by side, each from behind that player's paddle.
 const CAMERA = {
-  fov: 40,
+  fov: 32,
   elevation: (34 * Math.PI) / 180, // angle above the court
-  // The court fits between these NDC edges; the top leaves room for the score.
+  // The board fits between these NDC edges; the top leaves room for the score.
   bottom: -0.94,
   top: 0.62,
-  side: 0.95,
+  side: 0.97,
 };
-// Per smash level: camera shake and sparks.
+// Per smash level: camera shake, sparks and the size of the ring.
 const HIT = [
-  { shake: 0.025, sparks: 28 },
-  { shake: 0.06, sparks: 60 },
-  { shake: 0.11, sparks: 120 },
+  { shake: 0.025, sparks: 10, ring: 0.45 },
+  { shake: 0.06, sparks: 20, ring: 0.7 },
+  { shake: 0.11, sparks: 36, ring: 1.1 },
 ];
 const SHAKE = { point: 0.12, decay: 6 }; // world units, 1/s
-const BLOOM = { strength: 0.4, radius: 0.3, threshold: 0.6, pointBoost: 0.3 };
 
 /** Indexed by smash level: none, silver, gold. */
-export const SMASH_COLORS = [WHITE, "#A9C4E6", "#FFC21A"];
+export const SMASH_COLORS = [PALETTE.rim, "#bcd3f0", PALETTE.gold];
 
 /** A copy of a part, because it is disposed with the scene. */
 const model = (asset: "ball" | "paddle", part: string) =>
@@ -74,7 +67,7 @@ function drawable(
   return "geometry" in o && "material" in o;
 }
 
-// Renders the match as a 3D neon arena into `container`, sized to it. With `free` there is one view,
+// Renders the match as a toy table tennis set into `container`, sized to it. With `free` there is one view,
 // from wherever that camera is, instead of one per player.
 export function createPongRenderer(
   container: HTMLElement,
@@ -90,8 +83,8 @@ export function createPongRenderer(
 
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-  renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  setupRenderer(renderer);
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const scene = new Scene();
   const arena = buildArena(scene, colors);
@@ -106,56 +99,47 @@ export function createPongRenderer(
     ),
     base: new Vector3(),
   }));
-  const composer = new EffectComposer(renderer);
-  // One composer draws both halves in turn, with the pass's camera swapped.
-  const renderPass = new RenderPass(scene, views[0].camera);
-  composer.addPass(renderPass);
-  const bloom = new UnrealBloomPass(
-    new Vector2(1, 1),
-    BLOOM.strength,
-    BLOOM.radius,
-    BLOOM.threshold,
-  );
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
 
-  // --- Paddles, their lights and the armed outline ---
+  // --- Paddles and the pad under an armed one ---
   // A paddle's long side runs along z.
   const paddleGeometry = model("paddle", "core").rotateY(Math.PI / 2);
   const capGeometry = model("paddle", "cap").rotateY(Math.PI / 2);
-  const capMaterial = new MeshStandardMaterial({
-    color: MODELS.get("paddle").get("cap")!.color,
-    roughness: 0.3,
-    metalness: 0.4,
-  });
-  const auraGeometry = new EdgesGeometry(new BoxGeometry(1, 1, 1));
+  const capColor = MODELS.get("paddle").get("cap")!.color;
+  const padGeometry = new RoundedBoxGeometry(
+    PADDLE.width * S + 0.26,
+    0.02,
+    PADDLE.height * S + 0.24,
+    3,
+    0.009,
+  );
 
   const makeSide = (side: Side) => {
-    const material = new MeshStandardMaterial({
-      color: new Color(colors[side]).multiplyScalar(0.3),
-      emissive: colors[side],
-      emissiveIntensity: 1.2,
-      roughness: 0.3,
-      metalness: 0.2,
-    });
+    const material = toyMaterial({ color: colors[side] });
+    const capMaterial = toyMaterial({ color: capColor });
     const paddle = new Mesh(paddleGeometry, material);
-    paddle.add(new Mesh(capGeometry, capMaterial));
+    const cap = new Mesh(capGeometry, capMaterial);
+    paddle.add(cap);
     paddle.position.x = paddleX(side);
-    const light = new PointLight(colors[side], 2.5, 3.5, 1.2);
-    light.position.set(paddleX(side) + (side === "left" ? 0.25 : -0.25), 0.35, 0);
-    const auraMaterial = new LineBasicMaterial({ color: glow(WHITE, 1.6), transparent: true });
-    const aura = new LineSegments(auraGeometry, auraMaterial);
-    aura.scale.set(PADDLE.width * S + 0.08, PADDLE_TALL + 0.08, PADDLE.height * S + 0.08);
-    scene.add(paddle, light, aura);
-    return { paddle, material, light, aura, auraMaterial, pulse: 0 };
+    paddle.castShadow = cap.castShadow = true;
+    const pad = new Mesh(padGeometry, toyMaterial());
+    pad.position.set(paddleX(side), 0.008, 0);
+    scene.add(paddle, pad);
+    return { paddle, capMaterial, pad, pulse: 0 };
   };
   const sides = { left: makeSide("left"), right: makeSide("right") };
 
   // --- Ball ---
-  const ballMaterial = new MeshBasicMaterial({ color: glow(WHITE, 2) });
+  const ballColour = MODELS.get("ball").get("ball")!.color; // before anyone has hit it
+  const ballMaterial = toyMaterial({ color: ballColour, roughness: 0.4 });
   const ball = new Mesh(model("ball", "ball"), ballMaterial);
-  const ballLight = new PointLight(WHITE, 2, 2.5, 1.2);
-  scene.add(ball, ballLight);
+  ball.castShadow = true;
+  const shell = new Mesh(
+    ball.geometry,
+    new MeshBasicMaterial({ color: PALETTE.wood, side: BackSide }),
+  );
+  shell.scale.setScalar(OUTLINE);
+  ball.add(shell);
+  scene.add(ball);
 
   // A smashed ball is silver or gold; otherwise it takes its last hitter's colour.
   const ballColor = () => {
@@ -163,18 +147,16 @@ export function createPongRenderer(
     if (smash) {
       return SMASH_COLORS[smash];
     }
-    return hitter ? colors[hitter] : WHITE;
+    return hitter ? colors[hitter] : ballColour;
   };
   const trail = new Trail(scene, BALL_R, TRAIL.max);
   const sparks = new Sparks(scene);
+  const discs = new Discs(scene);
 
   // --- Camera fit: the whole court with its walls stays in each view at any aspect ratio ---
   const corners = [-1, 1].flatMap((sx) =>
     [-1, 1].flatMap((sz) =>
-      [0, PADDLE_TALL].map(
-        (y) =>
-          new Vector3((sx * COURT.width) / 2 + sx * 0.15, y, (sz * COURT.depth) / 2 + sz * 0.1),
-      ),
+      [0, PADDLE_TALL].map((y) => new Vector3((sx * STAGE.width) / 2, y, (sz * STAGE.depth) / 2)),
     ),
   );
   let width = 1; // of the whole canvas
@@ -210,8 +192,6 @@ export function createPongRenderer(
     width = Math.max(2, container.clientWidth);
     height = Math.max(1, container.clientHeight);
     renderer.setSize(width, height, false);
-    composer.setPixelRatio(renderer.getPixelRatio());
-    composer.setSize(width / views.length, height);
     views.forEach(fit);
     if (free) {
       views[0].camera.clearViewOffset();
@@ -224,13 +204,12 @@ export function createPongRenderer(
   // --- Per-frame state ---
   let shake = 0;
   let pointGlow = 0; // 1 right after a point, fading
-  let pointColor = new Color(WHITE);
+  const pointColor = new Color();
   const wallPulse = { top: 0, bottom: 0 };
   let lastVy = 0;
   let lastBall = new Vector3();
   let time = 0;
-  const wallBase = glow(WALL_COLOR, 1.4);
-  const tmp = new Color();
+  const cream = new Color(PALETTE.cream);
 
   const follow = () => {
     const b = match.ball;
@@ -258,78 +237,80 @@ export function createPongRenderer(
       for (const side of ["left", "right"] as const) {
         const s = sides[side];
         s.paddle.position.z = toWorldZ(match.paddleY[side]);
-        s.light.position.z = s.paddle.position.z;
         s.pulse = Math.max(0, s.pulse - dt * 4);
         const armed = match.armed(side);
-        s.material.emissiveIntensity = 1.2 + 2 * s.pulse;
-        s.material.emissive.set(armed ? SMASH_COLORS[armed] : colors[side]);
-        s.light.color.copy(s.material.emissive);
-        s.paddle.scale.x = 1 + 0.6 * s.pulse;
-        s.light.intensity = 2.5 + 4 * s.pulse + (armed ? 3 : 0);
-
-        // Gold, then silver, outline while a smash tap is armed.
-        s.aura.visible = armed > 0;
-        s.auraMaterial.color.copy(glow(SMASH_COLORS[armed], 1.2));
-        s.aura.position.copy(s.paddle.position).setY(PADDLE_TALL / 2);
-        s.auraMaterial.opacity = 0.6 + 0.4 * Math.sin(time * 30);
+        // A squash when it hits.
+        s.paddle.scale.set(1 + 0.5 * s.pulse, 1 - 0.2 * s.pulse, 1);
+        // While a smash tap is armed: a silver or gold pad under it, and its cap turns too.
+        s.capMaterial.color.set(armed ? SMASH_COLORS[armed] : capColor);
+        s.pad.visible = armed > 0;
+        s.pad.material.color.set(SMASH_COLORS[armed]);
+        s.pad.position.z = s.paddle.position.z;
+        s.pad.scale.set(calm ? 1 : 1 + 0.08 * Math.sin(time * 30), 1, 1);
       }
 
       // Ball: in the last hitter's colour, pulsing at the centre while waiting to serve.
       const b = match.ball;
       const waiting = b.vx === 0 && b.vy === 0;
       ball.position.set(toWorldX(b.x), BALL_R, toWorldZ(b.y));
-      ball.scale.setScalar(waiting ? 1 + 0.35 * Math.sin(time * 10) : 1);
-      // Less push for silver and gold, so they don't wash out to white.
-      ballMaterial.color.copy(glow(ballColor(), b.smash ? 1.2 : 2.2));
+      ball.scale.setScalar(BALL_SHOW * (waiting && !calm ? 1 + 0.35 * Math.sin(time * 10) : 1));
       ball.scale.multiplyScalar(1 + 0.25 * b.smash);
-      ballLight.color.set(ballColor());
-      ballLight.position.set(ball.position.x, 0.25, ball.position.z);
+      ballMaterial.color.set(ballColor());
       follow();
 
-      // Wall bounce: the wall the ball came off flashes.
+      // Wall bounce: the wall the ball came off hops, with a puff where it touched.
       if (!waiting && lastVy !== 0 && Math.sign(b.vy) !== Math.sign(lastVy)) {
         wallPulse[b.y < FIELD.height / 2 ? "top" : "bottom"] = 1;
+        discs.emit(ball.position, cream, 0.4, 0.3);
       }
       lastVy = b.vy;
 
       for (const event of events) {
         if (event.type === "hit") {
           const at = new Vector3(toWorldX(event.x), BALL_R, toWorldZ(event.y));
-          const { shake: kick, sparks: count } = HIT[event.smash];
-          const color = event.smash ? SMASH_COLORS[event.smash] : colors[event.side];
-          sparks.emit(at, new Color(color), count);
+          const { shake: kick, sparks: count, ring } = HIT[event.smash];
+          const color = new Color(event.smash ? SMASH_COLORS[event.smash] : colors[event.side]);
+          sparks.emit(at, color, count);
+          discs.emit(at, color, ring, 0.35, true);
           sides[event.side].pulse = 1;
           shake = Math.max(shake, kick);
         } else {
-          pointColor = new Color(colors[event.side]);
+          pointColor.set(colors[event.side]);
           pointGlow = 1;
           shake = SHAKE.point;
-          sparks.emit(lastBall, pointColor, 90);
+          // Where the ball left the board, in the scorer's colour.
+          discs.emit(lastBall, pointColor, 1.6, 0.8);
+          discs.emit(lastBall, cream, 2.2, 0.9, true);
+          sparks.emit(lastBall, pointColor, 40);
         }
       }
       lastBall = ball.position.clone();
       sparks.update(dt);
+      discs.update(dt);
 
-      // Walls flash white on a bounce and take the scorer's colour after a point.
+      // Walls light up on a bounce and take the scorer's colour after a point.
       pointGlow = Math.max(0, pointGlow - dt * 1.5);
-      for (const wall of ["top", "bottom"] as const) {
-        wallPulse[wall] = Math.max(0, wallPulse[wall] - dt * 5);
-        tmp.copy(wallBase).lerp(glow(pointColor.getStyle(), 3), pointGlow);
-        arena.walls[wall].color.copy(tmp).lerp(glow(WHITE, 3), wallPulse[wall]);
+      for (const side of ["top", "bottom"] as const) {
+        wallPulse[side] = Math.max(0, wallPulse[side] - dt * 5);
+        const { group, paints } = arena.walls[side];
+        group.scale.y = 1 + 0.6 * wallPulse[side];
+        for (const { material, base } of paints) {
+          material.color.copy(base).lerp(pointColor, Math.min(1, pointGlow * 1.5));
+          material.emissiveIntensity = 0.45 * wallPulse[side];
+        }
       }
-      bloom.strength = BLOOM.strength + BLOOM.pointBoost * pointGlow;
 
       shake *= Math.exp(-SHAKE.decay * dt);
-      const offset = new Vector3(0, (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+      const jolt = calm ? 0 : shake;
+      const offset = new Vector3(0, (Math.random() - 0.5) * jolt, (Math.random() - 0.5) * jolt);
       renderer.setScissorTest(true);
       views.forEach(({ camera, base }, i) => {
         camera.position.copy(base).add(offset);
         free?.move(camera);
-        renderPass.camera = camera;
         const w = width / views.length;
         renderer.setViewport(i * w, 0, w, height);
         renderer.setScissor(i * w, 0, w, height);
-        composer.render(dt);
+        renderer.render(scene, camera);
       });
     },
     dispose() {
@@ -346,8 +327,8 @@ export function createPongRenderer(
       for (const material of materials) {
         material.dispose();
       }
-      sparks.dispose();
-      composer.dispose();
+      discs.dispose();
+      arena.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();

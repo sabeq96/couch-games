@@ -5,8 +5,6 @@ import { clampToRadius, stickSender, stickVector } from "../stick.ts";
 import type { Point } from "../stick.ts";
 
 const RADIUS = 64; // px of thumb travel from the centre to the rim
-// The game's charge: full power, then dizzy if held on.
-const CHARGE = { fullMs: 1000, limitMs: 1500 };
 
 const sender = stickSender((stick) => sendInput({ stick }));
 // Each half follows the first finger on it, so two thumbs never steal from each other.
@@ -16,15 +14,9 @@ let origin: Point = { x: 0, y: 0 }; // where the thumb landed, in client px
 
 const base = ref<Point | null>(null); // same place, in px within the left half
 const knob = ref<Point>({ x: 0, y: 0 });
-const dash = ref<"idle" | "charging" | "full" | "dizzy">("idle");
-const label = { idle: "Dash", charging: "Charging", full: "Let go!", dizzy: "Dizzy!" };
-const hint = {
-  idle: "Hold to charge, release to roll",
-  charging: "Release to roll",
-  full: "Release to roll",
-  dizzy: "Held too long",
-};
-let timers: Array<ReturnType<typeof setTimeout>> = [];
+// Only whether it is held: just the game knows when the wrestler starts to charge, and how far he is.
+const dash = ref<"idle" | "pressed">("idle");
+const hint = { idle: "Hold to charge, release to roll", pressed: "Release to roll" };
 
 /** Keeps events coming when the thumb slides off its half. */
 function capture(event: PointerEvent) {
@@ -64,11 +56,7 @@ function dashDown(event: PointerEvent) {
     return;
   }
   dashPointer = event.pointerId;
-  dash.value = "charging";
-  timers = [
-    setTimeout(() => (dash.value = "full"), CHARGE.fullMs),
-    setTimeout(() => (dash.value = "dizzy"), CHARGE.limitMs),
-  ];
+  dash.value = "pressed";
   sendInput({ button: "dash", down: true });
   capture(event);
 }
@@ -79,7 +67,6 @@ function releaseDash() {
   }
   dashPointer = null;
   dash.value = "idle";
-  timers.forEach(clearTimeout);
   sendInput({ button: "dash", down: false });
 }
 
@@ -168,16 +155,11 @@ function endDash(event: PointerEvent) {
       @touchstart.prevent
     >
       <div
-        class="face pointer-events-none absolute inset-y-0 right-0 left-1.5 flex flex-col items-center justify-center gap-2 overflow-hidden rounded-3xl"
+        class="face pointer-events-none absolute inset-y-0 right-0 left-1.5 flex flex-col items-center justify-center gap-2 rounded-3xl"
         :class="dash"
       >
-        <div v-if="dash !== 'idle'" class="fill absolute inset-0"></div>
-        <!-- Time left before dizzy. -->
-        <div v-if="dash === 'full'" class="limit absolute inset-x-0 top-0 h-3 bg-error"></div>
-        <span class="relative text-[min(3rem,7vw)] font-black tracking-wide uppercase">{{
-          label[dash]
-        }}</span>
-        <span class="relative px-3 text-center text-sm font-semibold opacity-80">
+        <span class="text-[min(3rem,7vw)] font-black tracking-wide uppercase">Dash</span>
+        <span class="px-3 text-center text-sm font-semibold opacity-80">
           {{ hint[dash] }}
         </span>
       </div>
@@ -203,69 +185,11 @@ function endDash(event: PointerEvent) {
   translate: 0 -8px;
   margin-top: 8px;
 }
-.face:not(.idle) {
+.face.pressed {
+  background: var(--color-primary);
   translate: 0 -2px;
   box-shadow:
     0 2px 0 var(--edge),
     inset 0 6px 14px rgb(0 0 0 / 0.35);
-}
-
-.fill {
-  background: var(--color-primary);
-  transform-origin: bottom;
-  animation: charge 1s linear both; /* CHARGE.fullMs */
-}
-
-.face.full {
-  --edge: color-mix(in oklab, var(--color-warning) 55%, black);
-  color: var(--color-warning-content);
-}
-.full .fill {
-  background: repeating-linear-gradient(
-    45deg,
-    var(--color-warning) 0 18px,
-    color-mix(in oklab, var(--color-warning) 80%, white) 18px 36px
-  );
-  animation: pulse 0.25s ease-in-out infinite alternate;
-}
-.limit {
-  transform-origin: left;
-  animation: drain 0.5s linear both; /* CHARGE.limitMs - CHARGE.fullMs */
-}
-
-.face.dizzy {
-  --edge: color-mix(in oklab, var(--color-error) 55%, black);
-  color: var(--color-error-content);
-}
-.dizzy .fill {
-  background: var(--color-error);
-  animation: none;
-}
-.dizzy span {
-  animation: wobble 0.18s ease-in-out infinite alternate;
-}
-
-@keyframes charge {
-  from {
-    scale: 1 0;
-  }
-}
-@keyframes pulse {
-  to {
-    filter: brightness(1.25);
-  }
-}
-@keyframes drain {
-  to {
-    scale: 0 1;
-  }
-}
-@keyframes wobble {
-  from {
-    rotate: -4deg;
-  }
-  to {
-    rotate: 4deg;
-  }
 }
 </style>

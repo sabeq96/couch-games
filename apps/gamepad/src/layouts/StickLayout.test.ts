@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { createRenderer } from "vue";
+import { createRenderer, nextTick } from "vue";
 import { sendInput } from "../session.ts";
 import StickLayout from "./StickLayout.vue";
 
@@ -67,9 +67,16 @@ function touch(root: Fake, pad: string, type: string, pointerId: number, x: numb
   }
 }
 
+let root: Fake;
 let page: EventTarget & { visibilityState: string };
 let screen: EventTarget;
 let unmount: () => void;
+
+/** How Dash looks. */
+const shown = () =>
+  all(root)
+    .find((el) => el.props.has("data-phase"))!
+    .props.get("data-phase");
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -78,7 +85,7 @@ beforeEach(() => {
   page = Object.assign(new EventTarget(), { visibilityState: "visible" });
   vi.stubGlobal("window", screen);
   vi.stubGlobal("document", page);
-  const root = fake();
+  root = fake();
   const app = renderer.createApp(StickLayout);
   app.mount(root);
   unmount = () => app.unmount();
@@ -111,6 +118,16 @@ it.each([
   leave();
   vi.advanceTimersByTime(2000);
   expect(calls).toEqual([...HELD, ...RELEASED]);
+});
+
+it("shows Dash only as idle or pressed, however long it is held", async () => {
+  expect(shown()).toBe("pressed");
+  // The wrestler may start charging long after the press, so the phone cannot tell how far he is.
+  vi.advanceTimersByTime(5000);
+  expect(shown()).toBe("pressed");
+  screen.dispatchEvent(new Event("blur"));
+  await nextTick();
+  expect(shown()).toBe("idle");
 });
 
 it("keeps both held when the page only becomes visible", () => {

@@ -1,7 +1,7 @@
 {
-  "wall": "#f1ece0",
-  "roof": "#6b3a30",
-  "spire": "#4a5560",
-  "door": "#5a3a22",
-  "window": "#2c3a4a"
+  "wall": "#fff3d6",
+  "roof": "#a8432f",
+  "spire": "#58bccb",
+  "door": "#7a4a28",
+  "window": "#4a7fb0"
 }

@@ -1,52 +1,52 @@
 import { modelSet } from "../stl.ts";
-import adobeColors from "./models/adobe/colors.json";
-import balloonColors from "./models/balloon/colors.json";
-import bananaColors from "./models/banana/colors.json";
-import barnColors from "./models/barn/colors.json";
-import barrierColors from "./models/barrier/colors.json";
-import birchColors from "./models/birch/colors.json";
-import boulderColors from "./models/boulder/colors.json";
-import bushColors from "./models/bush/colors.json";
-import bushyColors from "./models/bushy/colors.json";
-import cabinColors from "./models/cabin/colors.json";
-import cactusColors from "./models/cactus/colors.json";
-import carColors from "./models/car/colors.json";
-import chevronColors from "./models/chevron/colors.json";
-import churchColors from "./models/church/colors.json";
-import fansColors from "./models/fans/colors.json";
-import fenceColors from "./models/fence/colors.json";
-import flagColors from "./models/flag/colors.json";
-import flowersColors from "./models/flowers/colors.json";
-import fountainColors from "./models/fountain/colors.json";
-import gantryColors from "./models/gantry/colors.json";
-import grandstandColors from "./models/grandstand/colors.json";
-import haystackColors from "./models/haystack/colors.json";
-import houseColors from "./models/house/colors.json";
-import iceColors from "./models/ice/colors.json";
-import jumpArchColors from "./models/jump_arch/colors.json";
-import kartColors from "./models/kart/colors.json";
-import kartWheelColors from "./models/kart_wheel/colors.json";
-import lampPostColors from "./models/lamp_post/colors.json";
-import mesaColors from "./models/mesa/colors.json";
-import mysteryBoxColors from "./models/mystery_box/colors.json";
-import obeliskColors from "./models/obelisk/colors.json";
-import palmColors from "./models/palm/colors.json";
-import pineColors from "./models/pine/colors.json";
-import poplarColors from "./models/poplar/colors.json";
-import pyramidColors from "./models/pyramid/colors.json";
-import rockColors from "./models/rock/colors.json";
-import roundColors from "./models/round/colors.json";
-import scrubColors from "./models/scrub/colors.json";
-import shopColors from "./models/shop/colors.json";
-import snowmanColors from "./models/snowman/colors.json";
-import snowpineColors from "./models/snowpine/colors.json";
-import snowrockColors from "./models/snowrock/colors.json";
-import stallColors from "./models/stall/colors.json";
-import statueColors from "./models/statue/colors.json";
-import stonesColors from "./models/stones/colors.json";
-import towerColors from "./models/tower/colors.json";
-import tyresColors from "./models/tyres/colors.json";
-import windmillColors from "./models/windmill/colors.json";
+import adobeColors from "../assets/adobe/colors.json";
+import balloonColors from "../assets/balloon/colors.json";
+import bananaColors from "../assets/banana/colors.json";
+import barnColors from "../assets/barn/colors.json";
+import barrierColors from "../assets/barrier/colors.json";
+import birchColors from "../assets/birch/colors.json";
+import boulderColors from "../assets/boulder/colors.json";
+import bushColors from "../assets/bush/colors.json";
+import bushyColors from "../assets/bushy/colors.json";
+import cabinColors from "../assets/cabin/colors.json";
+import cactusColors from "../assets/cactus/colors.json";
+import carColors from "../assets/car/colors.json";
+import chevronColors from "../assets/chevron/colors.json";
+import churchColors from "../assets/church/colors.json";
+import fansColors from "../assets/fans/colors.json";
+import fenceColors from "../assets/fence/colors.json";
+import flagColors from "../assets/flag/colors.json";
+import flowersColors from "../assets/flowers/colors.json";
+import fountainColors from "../assets/fountain/colors.json";
+import gantryColors from "../assets/gantry/colors.json";
+import grandstandColors from "../assets/grandstand/colors.json";
+import haystackColors from "../assets/haystack/colors.json";
+import houseColors from "../assets/house/colors.json";
+import iceColors from "../assets/ice/colors.json";
+import jumpArchColors from "../assets/jump_arch/colors.json";
+import kartColors from "../assets/kart/colors.json";
+import kartWheelColors from "../assets/kart_wheel/colors.json";
+import lampPostColors from "../assets/lamp_post/colors.json";
+import mesaColors from "../assets/mesa/colors.json";
+import mysteryBoxColors from "../assets/mystery_box/colors.json";
+import obeliskColors from "../assets/obelisk/colors.json";
+import palmColors from "../assets/palm/colors.json";
+import pineColors from "../assets/pine/colors.json";
+import poplarColors from "../assets/poplar/colors.json";
+import pyramidColors from "../assets/pyramid/colors.json";
+import rockColors from "../assets/rock/colors.json";
+import roundColors from "../assets/round/colors.json";
+import scrubColors from "../assets/scrub/colors.json";
+import shopColors from "../assets/shop/colors.json";
+import snowmanColors from "../assets/snowman/colors.json";
+import snowpineColors from "../assets/snowpine/colors.json";
+import snowrockColors from "../assets/snowrock/colors.json";
+import stallColors from "../assets/stall/colors.json";
+import statueColors from "../assets/statue/colors.json";
+import stonesColors from "../assets/stones/colors.json";
+import towerColors from "../assets/tower/colors.json";
+import tyresColors from "../assets/tyres/colors.json";
+import windmillColors from "../assets/windmill/colors.json";
 
 const colors = {
   adobe: adobeColors,
@@ -99,9 +99,6 @@ const colors = {
   windmill: windmillColors,
 };
 
-/** The models of kart, from the STL files in `models/`. */
-export const MODELS = modelSet(
-  colors,
-  (asset, part) => new URL(`./models/${asset}/${part}.stl`, import.meta.url),
-);
+/** The models of kart, from the STL files in `../assets/`. */
+export const MODELS = modelSet(colors);
 export type Model = keyof typeof colors;

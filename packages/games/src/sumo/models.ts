@@ -1,19 +1,19 @@
 import { modelSet } from "../stl.ts";
-import chunk from "./models/chunk/colors.json";
-import drum from "./models/drum/colors.json";
-import islet from "./models/islet/colors.json";
-import maple from "./models/maple/colors.json";
-import pagoda from "./models/pagoda/colors.json";
-import paperLantern from "./models/paper_lantern/colors.json";
-import peak from "./models/peak/colors.json";
-import pickupGiant from "./models/pickup_giant/colors.json";
-import pickupIce from "./models/pickup_ice/colors.json";
-import pickupShockwave from "./models/pickup_shockwave/colors.json";
-import pickupSpikes from "./models/pickup_spikes/colors.json";
-import pine from "./models/pine/colors.json";
-import stoneLantern from "./models/stone_lantern/colors.json";
-import torii from "./models/torii/colors.json";
-import wrestler from "./models/wrestler/colors.json";
+import chunk from "../assets/chunk/colors.json";
+import drum from "../assets/drum/colors.json";
+import islet from "../assets/islet/colors.json";
+import maple from "../assets/maple/colors.json";
+import pagoda from "../assets/pagoda/colors.json";
+import paperLantern from "../assets/paper_lantern/colors.json";
+import peak from "../assets/peak/colors.json";
+import pickupGiant from "../assets/pickup_giant/colors.json";
+import pickupIce from "../assets/pickup_ice/colors.json";
+import pickupShockwave from "../assets/pickup_shockwave/colors.json";
+import pickupSpikes from "../assets/pickup_spikes/colors.json";
+import frostedPine from "../assets/frosted_pine/colors.json";
+import stoneLantern from "../assets/stone_lantern/colors.json";
+import torii from "../assets/torii/colors.json";
+import wrestler from "../assets/wrestler/colors.json";
 
 const colors = {
   chunk,
@@ -27,14 +27,11 @@ const colors = {
   pickup_ice: pickupIce,
   pickup_shockwave: pickupShockwave,
   pickup_spikes: pickupSpikes,
-  pine,
+  frosted_pine: frostedPine,
   stone_lantern: stoneLantern,
   torii,
   wrestler,
 };
 
-/** The models of sumo, from the STL files in `models/`. */
-export const MODELS = modelSet(
-  colors,
-  (asset, part) => new URL(`./models/${asset}/${part}.stl`, import.meta.url),
-);
+/** The models of sumo, from the STL files in `../assets/`. */
+export const MODELS = modelSet(colors);

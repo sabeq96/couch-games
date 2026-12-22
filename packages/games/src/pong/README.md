@@ -34,7 +34,7 @@ Layout `tilt`, read in `index.ts`.
 | ----------- | --------------------------------------------------------------------- |
 | Rules, pure | `rules.ts`: ball, paddles, spin, smash and score                      |
 | Drawing     | `render.ts` with `arena.ts` and `fx.ts` (3D), `hud.ts` (HTML over it) |
-| Models      | `models.ts` lists `models/<asset>/` (see [games](../../README.md))    |
+| Models      | `models.ts` lists `../assets/<asset>/` (see [games](../../README.md)) |
 | Sound       | `sound.ts`                                                            |
 | Wiring      | `index.ts` (the game), `preview.ts` (the dev app's view)              |
 

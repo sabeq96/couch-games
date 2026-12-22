@@ -46,7 +46,7 @@ Layout `stick`, read in `SumoMatch.input`.
 | Pace                   | `pace.ts`: how fast match time runs, for slow motion and bot-only rounds                                                                                 |
 | Drawing: the stage     | `stage.ts` with `stageMotion.ts`, `stageShaders.ts` and `props.ts`; the setting is picked in `conditions.ts`, its colours and light are in `settings.ts` |
 | Drawing: the wrestlers | `wrestlers.ts` with `wrestlerModel.ts`, `wrestlerPose.ts` and `rimLight.ts`                                                                              |
-| Models                 | `models.ts` lists `models/<asset>/` (see [games](../../README.md))                                                                                       |
+| Models                 | `models.ts` lists `../assets/<asset>/` (see [games](../../README.md))                                                                                    |
 | Drawing: the rest      | `render.ts`, `camera.ts`, `fx.ts`, `hud.ts`                                                                                                              |
 | Sound                  | `sound.ts`                                                                                                                                               |
 | Wiring                 | `index.ts` (the game), `preview.ts` (the dev app's view)                                                                                                 |

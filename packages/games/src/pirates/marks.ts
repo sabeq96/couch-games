@@ -6,15 +6,20 @@ import {
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
+  RingGeometry,
 } from "three";
-import type { Camera, Scene } from "three";
+import type { BufferGeometry, Camera, Scene } from "three";
 import type { PirateMatch } from "./match.ts";
 import { PIRATES, fireAngle } from "./ship.ts";
+import { stackHeight } from "./drawn.ts";
 import type { Drawn } from "./drawn.ts";
 import type { Ship } from "./ship.ts";
 
-const PIP = { size: 0.42, gap: 0.12, up: 4.6 };
+const PIP = { size: 0.42, gap: 0.12, up: 4.4, room: 1.6 };
 const WIDTH = PIRATES.health * (PIP.size + PIP.gap) - PIP.gap;
+/** m: the ring round a ship, and the gold one round it that widens with every chest held. */
+const RING = { inner: 1.75, outer: 2.05, perChest: 0.2 };
+const GOLD = "#ffd034";
 const ON_WATER = 0.12; // m above the water, over the waves
 
 const flat = (color: string, opacity = 1) =>
@@ -28,7 +33,7 @@ const flat = (color: string, opacity = 1) =>
 
 const add = (
   group: Group,
-  geometry: PlaneGeometry | BoxGeometry | CircleGeometry,
+  geometry: BufferGeometry,
   material: MeshBasicMaterial,
   order: number,
 ) => {
@@ -39,24 +44,30 @@ const add = (
 };
 
 /** What floats over the ships (health and ram bar) and lies on the water while one aims. */
-export function createMarks(scene: Scene, match: PirateMatch) {
+export function createMarks(scene: Scene, match: PirateMatch, colors: Record<string, string>) {
   const materials = {
     full: flat("#7dff6b"),
     empty: flat("#1a2233", 0.75),
     bar: flat("#ffcf3f"),
-    zone: flat("#ffffff", 0.22),
-    line: flat("#ffffff", 0.95),
+    zone: flat("#ffffff", 0.1),
   };
-  materials.zone.side = materials.line.side = DoubleSide;
+  const rings = [...match.ships.map(({ id }) => colors[id]), GOLD].map((color) => {
+    const material = flat(color, 0.9);
+    material.depthTest = true; // the ship stands in it
+    return material;
+  });
+  materials.zone.side = DoubleSide;
+  const lines = match.ships.map(({ id }) => flat(colors[id]));
   const { arc, range } = PIRATES.shot;
   const reach = range + PIRATES.radius;
   // Lies on the water; turning it by an angle on the TV turns it by minus that angle around y.
   const zone = new CircleGeometry(reach, 24, -arc / 2, arc).rotateX(-Math.PI / 2);
   const line = new BoxGeometry(reach, 0.02, 0.28).translate(reach / 2, 0, 0);
+  const ring = new RingGeometry(RING.inner, RING.outer, 40).rotateX(-Math.PI / 2);
   const pip = new PlaneGeometry(PIP.size, PIP.size);
   const bar = new PlaneGeometry(1, 0.2).translate(0.5, 0, 0);
 
-  const each = match.ships.map(() => {
+  const each = match.ships.map((_, i) => {
     const over = new Group();
     const pips = Array.from({ length: PIRATES.health }, (_, i) => {
       const mesh = add(over, pip, materials.full, 11);
@@ -75,17 +86,28 @@ export function createMarks(scene: Scene, match: PirateMatch) {
       mesh.rotation.y = (-side * Math.PI) / 2;
       return mesh;
     });
-    const pointer = add(aim, line, materials.line, 2);
-    scene.add(over, aim);
-    return { over, pips, ram, aim, zones, pointer };
+    const pointer = add(aim, line, lines[i], 2);
+    const under = new Group();
+    add(under, ring, rings[i], 1);
+    const gold = add(under, ring, rings.at(-1)!, 0);
+    scene.add(over, aim, under);
+    return { under, gold, over, pips, ram, aim, zones, pointer };
   });
 
   return {
     /** Moves the marks of `ship`, which is drawn at `at`. */
     place(ship: Ship, at: Drawn, camera: Camera) {
-      const { over, pips, ram, aim, pointer } = each[match.ships.indexOf(ship)];
-      over.visible = ship.sunk === 0;
-      over.position.set(at.x, PIP.up + at.height, at.y);
+      const { under, gold, over, pips, ram, aim, pointer } = each[match.ships.indexOf(ship)];
+      over.visible = under.visible = ship.sunk === 0;
+      under.position.set(at.x, ON_WATER, at.y);
+      const held = match.chests.filter((c) => c.holder === ship.id).length;
+      gold.visible = held > 0;
+      gold.scale.setScalar(1 + held * RING.perChest);
+      over.position.set(
+        at.x,
+        PIP.up + at.height + Math.max(0, stackHeight(match, ship.id) - PIP.room),
+        at.y,
+      );
       over.quaternion.copy(camera.quaternion);
       pips.forEach((mesh, i) => {
         mesh.material = i < ship.health ? materials.full : materials.empty;
@@ -100,8 +122,8 @@ export function createMarks(scene: Scene, match: PirateMatch) {
       }
     },
     dispose() {
-      [zone, line, pip, bar].forEach((g) => g.dispose());
-      Object.values(materials).forEach((m) => m.dispose());
+      [zone, line, ring, pip, bar].forEach((g) => g.dispose());
+      [...Object.values(materials), ...lines, ...rings].forEach((m) => m.dispose());
     },
   };
 }

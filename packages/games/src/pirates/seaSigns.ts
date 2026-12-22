@@ -14,6 +14,8 @@ import {
   SphereGeometry,
 } from "three";
 import type { Scene } from "three";
+import { CREST } from "./drawn.ts";
+import { LOOKS } from "./look.ts";
 import type { PirateMatch } from "./match.ts";
 import { LAYOUTS, WAVE_WAY, crossing } from "./sea.ts";
 import type { Side } from "./sea.ts";
@@ -21,7 +23,6 @@ import { PIRATES } from "./ship.ts";
 import type { Vec2 } from "./ship.ts";
 
 const ARROWS = { gap: 3.2, size: 0.9 };
-const CREST = 1.5; // m high
 const BUBBLES = 14;
 /** m above the water, in the order they cover each other. */
 const LEVEL = { lane: 0.03, arrow: 0.05, whale: 0.07, foam: 0.09 };
@@ -88,7 +89,10 @@ export function createSeaSigns(scene: Scene, match: PirateMatch) {
   const foam = flat.clone();
   const shadow = flat.clone();
   shadow.color.set("#06243a");
-  const water = new MeshStandardMaterial({ color: "#bfeaf5", roughness: 0.25 });
+  const water = new MeshStandardMaterial({
+    color: LOOKS[match.layout].water.shallow,
+    roughness: 0.25,
+  });
   const group = new Group();
   scene.add(group);
 
@@ -176,7 +180,7 @@ export function createSeaSigns(scene: Scene, match: PirateMatch) {
         } else {
           const half = PIRATES.wave.width / 2;
           const front = wave.front - (1 - match.fraction) * PIRATES.step * PIRATES.wave.speed;
-          across(crest, wave.from, front - half, half, -0.1, CREST);
+          across(crest, wave.from, front - half, half, 0, CREST);
           across(top, wave.from, front + 0.3, 1, LEVEL.foam, 1);
         }
       }

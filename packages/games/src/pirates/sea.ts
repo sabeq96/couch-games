@@ -112,11 +112,17 @@ export const WAVE_WAY: Record<Side, Vec2> = {
 export const crossing = (side: Side): number =>
   side === "left" || side === "right" ? SEA.width : SEA.height;
 
-/** How a wave carries what is at `at`, m/s. */
-export function waveAt({ from, front }: Wave, at: Vec2): Vec2 {
+/** How far behind the front of a wave `at` is, m; negative before it. */
+export function behindWave({ from, front }: Wave, at: Vec2): number {
   const way = WAVE_WAY[from];
+  return front - (at.x * way.x + at.y * way.y + crossing(from) / 2);
+}
+
+/** How a wave carries what is at `at`, m/s. */
+export function waveAt(wave: Wave, at: Vec2): Vec2 {
+  const way = WAVE_WAY[wave.from];
   const { width, push } = PIRATES.wave;
-  const behind = front - (at.x * way.x + at.y * way.y + crossing(from) / 2);
+  const behind = behindWave(wave, at);
   const speed = behind >= 0 && behind <= width ? push : 0;
   return { x: way.x * speed, y: way.y * speed };
 }

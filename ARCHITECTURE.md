@@ -6,7 +6,7 @@
 apps/launcher     Vue app at /couch-games/          room, menus, summary, runs games
 apps/gamepad      Vue app at /couch-games/gamepad/  controller layouts in a shared frame
 packages/net      PeerJS transport + message protocol
-packages/games    game contract, registry and games (pong, kart)
+packages/games    game contract, registry and games (pong, kart, sumo)
 ```
 
 Workspace names: `@couch/launcher`, `@couch/gamepad`, `@couch/net`, `@couch/games`.
@@ -14,7 +14,7 @@ Workspace names: `@couch/launcher`, `@couch/gamepad`, `@couch/net`, `@couch/game
 ### Dependency rule
 
 - `launcher` depends on `net` and `games`.
-- `gamepad` depends on `net`, plus type-only imports from `games` (`ControllerLayout`, `TiltInput`, `SmashInput`, `DpadInput`, `KartInput`; erased at build).
+- `gamepad` depends on `net`, plus type-only imports from `games` (`ControllerLayout`, `TiltInput`, `StickInput`, `ButtonInput`, `DpadInput`; erased at build).
 - `net` and `games` import nothing from the repo. Games never see PeerJS, the room or Vue.
 
 ## Topology
@@ -35,9 +35,20 @@ JSON over the data connection, one discriminated union per direction.
 | host -> phone | `layout`  | `{ layout }`                    | The game's layout during a game; `dpad` for the leader and `null` (waiting screen) for others outside a game. |
 | host -> phone | `error`   | `{ message }`                   | Shown as a toast; also sends the phone back to the join form.                                                 |
 
+## The pad does not know the game
+
+The gamepad is a plain controller: it shows the layout the game asks for and sends what is pressed, tilted or let go. It never knows which game runs, what a button does in it, its rules or its state.
+
+- A layout names its controls after the pad (`A`, stick, D-pad), not after what they do in a game, and shows no hints about the game. How to play belongs on the TV.
+- The game gives input its meaning, inside its own folder. A is Dash in sumo (`SumoMatch.input`), Smash in Pong and Gas in Kart, where B is Brake and X uses the item (`Race.input`).
+- All a phone hears about the game is its `layout` and that one is running (`room.inGame`).
+- A new game uses an existing layout. Add one only for a kind of control no layout has, and keep it usable by any game.
+
+Layouts for games: `tilt` (tilt and A), `tilt-abx` (tilt and A, B, X) and `stick` (thumb stick and A). Their buttons are `PadKey`s, which report press and release (`{ button: "a", down: true }`). Buttons and stick let go when the page is hidden, loses focus or goes away. The menu's `dpad` looks the same (`ChunkyKey` is the shared look and touch handling) but sends presses only, without `down`, so the menu can tell late input from a game's pad and ignore it. The launcher also ignores phones for the first second of the Summary, so that a press meant for the game does not skip it.
+
 ## Games are pure
 
-A game takes plain-data input (`input(playerId, data)`) and emits plain-data results (`end(result)`). It renders into the container it is given and tears down in `stop()`. Rules (e.g. Pong scoring) are pure TypeScript modules with unit tests; Three.js is a thin rendering layer over them, for Pong and for the kart game's pure race rules alike. Rules report what happened (hits, points) as plain events that the renderer drains each frame to drive effects.
+A game takes plain-data input (`input(playerId, data)`) and emits plain-data results (`end(result)`). It renders into the container it is given and tears down in `stop()`. Rules (e.g. Pong scoring) are pure TypeScript modules with unit tests; Three.js is a thin rendering layer over them, in every game. Rules report what happened (hits, points) as plain events that the renderer drains each frame to drive effects.
 
 ## Screen flow
 

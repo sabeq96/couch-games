@@ -16,9 +16,14 @@ export function throttle<T extends Array<unknown>>(
   let last = -Infinity;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: T | undefined;
+  const cancel = () => {
+    clearTimeout(timer);
+    timer = undefined;
+  };
   const throttled = (...args: T) => {
     const wait = last + ms - Date.now();
     if (wait <= 0) {
+      cancel(); // an overdue call would bring back older args
       last = Date.now();
       fn(...args);
       return;
@@ -30,10 +35,5 @@ export function throttle<T extends Array<unknown>>(
       fn(...pending!);
     }, wait);
   };
-  return Object.assign(throttled, {
-    cancel: () => {
-      clearTimeout(timer);
-      timer = undefined;
-    },
-  });
+  return Object.assign(throttled, { cancel });
 }

@@ -1,8 +1,11 @@
 import { computed } from "vue";
-import { describe, expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import type { GameDefinition, GameInstance } from "@couch/games";
 import type { HostMessage } from "@couch/net";
 import { createSession } from "./session.ts";
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 
 function setup(maxPlayers = 2) {
   const sent: Array<{ connId: string; msg: HostMessage }> = [];
@@ -193,13 +196,27 @@ describe("session", () => {
     join("c2", "B");
     toGame();
     session.finish({ scores: [] });
+    vi.advanceTimersByTime(1000);
     press("c1", "a");
     expect(session.state.screen).toBe("game");
     expect(session.state.gameId).toBe("g");
     session.attachGame({ input: vi.fn(), stop: vi.fn() });
     session.finish({ scores: [] });
+    vi.advanceTimersByTime(1000);
     press("c1", "b");
     expect(session.state.screen).toBe("home");
+  });
+
+  test("a press meant for the game does not skip the summary", () => {
+    const { session, join, toGame, press } = setup();
+    join("c1", "A");
+    join("c2", "B");
+    toGame();
+    session.finish({ scores: [] });
+    vi.advanceTimersByTime(900);
+    press("c1", "a");
+    press("c1", "b");
+    expect(session.state.screen).toBe("summary");
   });
 
   test("play again does nothing when too few players are left", () => {
@@ -209,8 +226,19 @@ describe("session", () => {
     toGame();
     session.handleDisconnect("c2");
     session.finish({ scores: [] });
+    vi.advanceTimersByTime(1000);
     press("c1", "a");
     expect(session.state.screen).toBe("summary");
+  });
+
+  test("late input from a game's pad does nothing in the menu", () => {
+    const { session, join } = setup();
+    join("c1", "A");
+    join("c2", "B");
+    for (const down of [true, false]) {
+      session.handleMessage("c1", { type: "input", data: { button: "a", down } });
+    }
+    expect(session.state.screen).toBe("home");
   });
 
   test("home focus moves and clamps", () => {

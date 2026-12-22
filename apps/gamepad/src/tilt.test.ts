@@ -38,4 +38,15 @@ describe("throttle", () => {
     vi.advanceTimersByTime(100);
     expect(fn).toHaveBeenCalledTimes(1);
   });
+
+  it("never sends older args after newer ones when the timer is late", () => {
+    const fn = vi.fn();
+    const throttled = throttle(fn, 33);
+    throttled(1);
+    throttled(2);
+    vi.setSystemTime(Date.now() + 50); // the clock moves on, the timer has not fired yet
+    throttled(3);
+    vi.advanceTimersByTime(100);
+    expect(fn.mock.calls).toEqual([[1], [3]]);
+  });
 });

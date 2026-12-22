@@ -150,11 +150,11 @@ export class Race {
     if (!("down" in data) || typeof data.down !== "boolean" || !("button" in data)) {
       return;
     }
-    if (data.button === "gas") {
+    if (data.button === "a") {
       k.controls.gas = data.down;
-    } else if (data.button === "brake") {
+    } else if (data.button === "b") {
       k.controls.brake = data.down;
-    } else if (data.button === "item" && data.down) {
+    } else if (data.button === "x" && data.down) {
       this.useItem(k);
     }
   }

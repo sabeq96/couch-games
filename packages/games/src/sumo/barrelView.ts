@@ -10,6 +10,8 @@ import type { Shared } from "./stageShaders.ts";
 
 const HIGH = 1.3; // m the fish flies over the floor
 const FISH_SHOWN = 4; // more than ever fly at once
+// Drawn larger than they are, to be seen from the couch.
+const SIZE = { barrel: 1.3, fish: 1.8 };
 
 /** The barrels, and the fish that fly out of them. */
 export function createBarrels(group: Group, match: SumoMatch, look: Look, shared: Shared): Part {
@@ -37,6 +39,7 @@ export function createBarrels(group: Group, match: SumoMatch, look: Look, shared
     const body = new Mesh(fishShape, fishPaint);
     const shadow = new Mesh(shadowShape, shadowPaint);
     body.castShadow = true;
+    body.scale.setScalar(SIZE.fish);
     body.visible = shadow.visible = false;
     group.add(body, shadow);
     return { body, shadow };
@@ -58,9 +61,8 @@ export function createBarrels(group: Group, match: SumoMatch, look: Look, shared
         slot.id = barrel.id;
         slot.mesh.position.set(barrel.pos.x, 0, barrel.pos.y);
         // Pops up, a little too far, and settles.
-        slot.mesh.scale.setScalar(
-          Math.max(1e-3, slot.grown + 0.25 * Math.sin(Math.PI * slot.grown)),
-        );
+        const pop = slot.grown + 0.25 * Math.sin(Math.PI * slot.grown);
+        slot.mesh.scale.setScalar(SIZE.barrel * Math.max(1e-3, pop));
       });
       fish.forEach(({ body, shadow }, i) => {
         const flying = match.barrels.fish[i];

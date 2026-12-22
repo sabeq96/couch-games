@@ -10,6 +10,7 @@ import type { Shared } from "./stageShaders.ts";
 const SWING = 1.2; // s the struck gong stays in sight, swinging
 const ARROWS = 4;
 const LIP = 0.9; // width of the glow inside the low edge, m
+const SIZE = 1.25; // drawn a little larger than it stands, to be seen
 
 /** A flat chevron on the floor, pointing along +x. */
 function arrow(): ShapeGeometry {
@@ -68,12 +69,14 @@ export function createGong(group: Group, match: SumoMatch, look: Look, shared: S
       const { pos, tilt } = match.gong;
       if (pos) {
         gong.position.set(pos.x, 0, pos.y);
-        gong.rotation.y = Math.atan2(-pos.x, -pos.y); // facing the centre
+        // Between the centre and the camera: facing the centre alone it is seen edge on at the sides.
+        const far = Math.hypot(pos.x, pos.y) || 1;
+        gong.rotation.y = Math.atan2(-pos.x / far, 1.5 - pos.y / far);
       }
       gong.visible = pos !== null || struck < SWING;
       grown = gong.visible ? Math.min(1, grown + dt / 0.35) : 0;
       // Pops up, a little too far, and settles.
-      gong.scale.setScalar(Math.max(1e-3, grown + 0.25 * Math.sin(Math.PI * grown)));
+      gong.scale.setScalar(SIZE * Math.max(1e-3, grown + 0.25 * Math.sin(Math.PI * grown)));
       disc.rotation.x = 0.7 * Math.sin(struck * 14) * (1 - struck / SWING);
 
       marks.visible = tilt !== null;

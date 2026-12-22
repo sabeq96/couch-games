@@ -28,7 +28,7 @@ import type { SumoEvent, SumoMatch } from "./match.ts";
 import { addRimLight } from "./rimLight.ts";
 import { SUMO } from "./sumo.ts";
 import type { Vec2, Wrestler } from "./sumo.ts";
-import { landing } from "./table.ts";
+import { landing } from "./counter.ts";
 import { BODY, BONES, RIG, boneInverses, buildWrestlerBody, extremes } from "./wrestlerModel.ts";
 import type { BoneName, Extreme } from "./wrestlerModel.ts";
 import {
@@ -662,7 +662,7 @@ export function createWrestlers(
     f.root.visible = f.mesh.visible = visible;
     const up = w.mode === "held" || w.mode === "thrown" ? CARRY : 0;
     f.carried += (up - f.carried) * ease(dt, 0.08);
-    // Whoever fell off comes to rest on the stone or the cloth.
+    // Whoever fell off comes to rest on the counter, or on the stand's plate.
     const floor = w.mode === "out" ? landing(at.x, at.y) : -Infinity;
     f.root.position.set(at.x, Math.max(at.height, floor) + f.carried, at.y);
     const wide = BODY * f.size.x;

@@ -1,6 +1,6 @@
 # Home and yard 1 of 4: Pineapple sumo
 
-A new look for the game in [Sumo's README](../../../packages/games/src/sumo/README.md). Its rules stay, except for the edge that falls. It is built first, so it also brings the world the other three share: [volley](2026-12-22-yard-volley-design.md), [kart](2026-12-22-yard-kart-design.md), [pirates](2026-12-22-bath-pirates-design.md).
+A new look for the game in [Sumo's README](../../../packages/games/src/sumo/README.md). Its rules stay, except for the edge that falls. It plays in the kitchen: the garden table first built was turned down, as a house beside a pizza plate made no sense and the edges did not look like a fall. The other three: [volley](2026-12-22-yard-volley-design.md), [kart](2026-12-22-yard-kart-design.md), [pirates](2026-12-22-bath-pirates-design.md).
 
 ## The world all four share
 
@@ -12,7 +12,7 @@ A new look for the game in [Sumo's README](../../../packages/games/src/sumo/READ
 - **One cat,** the mascot of every game. It warns before it does anything.
 - **Things just move.** Something that happens is a thing sliding, popping up or going away, with the warnings the games already have. No special animations.
 - **Unchanged:** menu, controllers, launcher. No camera flights. Toys stay where they are from match to match.
-- **Code:** the yard (conditions, sky, lawn, fence, house wall, weather) is one shared module, `packages/games/src/yard/`, added to what a game may import. The cat is a model in `src/assets/`.
+- **Code:** weather, time of day and light are one shared module, `packages/games/src/home/`; each game builds its own room. The cat is a model in `src/assets/`.
 - **[DESIGN.md](../../../DESIGN.md):** principle 1 changes from a playset "in a calm room or sky" to toys "in a home or its yard". Its other rules stay.
 
 Build order: sumo, volley, pirates, kart.
@@ -26,20 +26,22 @@ Too many pineapples on one pizza. Knock the others off. The joke explains the go
 | Today                  | Becomes                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------- |
 | Wrestler               | Pineapple chunk: little face, stubby arms and legs, sumo belt. It tucks in and rolls. |
-| Platform               | A pizza on its pizza stone, on the garden table                                       |
-| Cloud sea below        | The tablecloth, with the yard round the table                                         |
+| Platform               | A pizza on a narrow stand, high over the kitchen counter                              |
+| Cloud sea below        | The dark counter, far below every edge                                                |
 | Drum                   | Mushroom cap                                                                          |
 | Barrel of fish         | Anchovy tin; an anchovy flies out                                                     |
 | Gong                   | Pot lid and spoon; the stone tips as now                                              |
 | Outer edge falls       | The cat takes a quarter of the pizza                                                  |
-| Temple, lanterns, peak | The yard: herb pots, a sauce bottle, a glass of lemonade, the fence and the house     |
-| Sunset, night, snow    | The shared time of day and weather                                                    |
+| Temple, lanterns, peak | The kitchen: tiled wall, window, bread bin, flour, rolling pin, tomatoes and bottles  |
+| Sunset, night, snow    | The shared time of day and weather, in the window and in the light                    |
 
 **The slice.** At the moment the edge falls today, a quarter of the platform goes instead, always the quarter next to the cat. The quarter is stained and its two cut lines glow, counting down as the cracks do today, then the slice slides away. That is all: it just moves.
 
 This changes the rules: whoever stands on the slice falls, drums, gong and barrels on it go with it, walking alone still never takes you over the new edges, and bots keep off it. A quarter is less floor than today's ring takes (almost half), so the finish is less tight.
 
-**The cat** lies beside the table. It never covers the pizza.
+**The cat** lies on the bread bin beside the pizza. It never covers the pizza.
+
+**Every edge is a fall.** Nothing reaches out under the pizza, so all round it there is a long drop to a dark counter, with the pizza's shadow on it.
 
 ## Reading it from the sofa
 
@@ -48,7 +50,7 @@ The risk: yellow pineapple on yellow cheese, with an amber player.
 - The pizza is calm: pale cheese with wide patches of sauce. Toppings are flat and are only the things that do something.
 - The pineapple is a deeper gold than the cheese, with a dark outline round its belt.
 - Belt, floor ring and pointer in the player's colour, edged dark brown.
-- In snow the crust and table are frosted and the cheese stays clear.
+- Snow and rain fall outside the window; the pizza stays as it is.
 
 ## Not goals
 

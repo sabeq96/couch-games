@@ -1,7 +1,7 @@
 import { Scene, WebGLRenderer } from "three";
 import type { FreeCamera } from "../freeCamera.ts";
 import { setupRenderer } from "../look.ts";
-import type { Conditions } from "../yard/conditions.ts";
+import type { Conditions } from "../home/conditions.ts";
 import { ArenaCamera } from "./camera.ts";
 import { createFx } from "./fx.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";

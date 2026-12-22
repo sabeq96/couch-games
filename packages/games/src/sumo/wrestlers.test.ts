@@ -8,7 +8,7 @@ import { SUMO, setMode } from "./sumo.ts";
 import { BONES } from "./wrestlerModel.ts";
 import { createWrestlers } from "./wrestlers.ts";
 import { MODELS } from "./models.ts";
-import { STONE } from "./table.ts";
+import { COUNTER } from "./counter.ts";
 
 await MODELS.load(async (url) => new Uint8Array(readFileSync(url)).buffer);
 
@@ -102,15 +102,15 @@ describe("head", () => {
     expect(wrestlers.head("a").y).toBeLessThan(-10 + 1.2 * standing);
   });
 
-  it("comes to rest on the stone when it falls off the pizza", () => {
+  it("comes to rest on the counter when it falls off the pizza", () => {
     const { wrestlers, w, frames } = setup();
     setMode(w, "out");
     w.pos = { x: 16, y: 0 };
     w.height = -20;
     frames(1);
     const { y } = wrestlers.head("a");
-    expect(y).toBeGreaterThan(STONE.top);
-    expect(y).toBeLessThan(STONE.top + 3 * SUMO.radius);
+    expect(y).toBeGreaterThan(COUNTER);
+    expect(y).toBeLessThan(COUNTER + 3 * SUMO.radius);
   });
 
   it("stays right over a rolling ball, with no lag", () => {

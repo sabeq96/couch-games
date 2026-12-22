@@ -25,7 +25,7 @@ The contract also names the controller layouts and what they send:
 
 ### Rules every game follows
 
-- A game imports only its own folder and what games share: `../types.ts`, `../colors.ts`, `../stl.ts`, `../look.ts`, `../hudKit.ts`, `../yard/`, `@couch/theme`, `../assets/`, `../sound/`, and for its preview `../preview.ts` and `../freeCamera.ts`. Never another game.
+- A game imports only its own folder and what games share: `../types.ts`, `../colors.ts`, `../stl.ts`, `../look.ts`, `../hudKit.ts`, `../home/`, `@couch/theme`, `../assets/`, `../sound/`, and for its preview `../preview.ts` and `../freeCamera.ts`. Never another game.
 - Its rules are pure TypeScript modules with unit tests. Three.js is a thin drawing layer over them.
 - Rules report what happened as plain events, which the drawing takes each frame to drive effects.
 - Input comes from outside, so a game ignores what it does not understand.
@@ -36,9 +36,9 @@ A thing with a shape of its own is a model: a folder `src/assets/<asset>/`, with
 
 `assetExplorer.ts` lists them all for the [dev app](../../apps/dev/README.md) as `@couch/games/assets`: what each is made of and who uses it (`assetList.ts`), and a viewer for one (`assetViewer.ts`).
 
-### The yard
+### The home
 
-Games share one home and its yard: `src/yard/` picks a match's weather and time of day (`conditions.ts`), lights it (`light.ts`) and builds the lawn, fence, house, plants and rain or snow around a game (`scene.ts`). Its models are listed in `models.ts`, for a game to load with its own. Only drawn: no rules read it.
+Games share one home: `src/home/` picks a match's weather and time of day (`conditions.ts`), lights a room with it (`light.ts`) and paints a loaded model in one piece (`model.ts`). A game builds its own room. Only drawn: no rules read it.
 
 ### Sound
 

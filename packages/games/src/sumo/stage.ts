@@ -11,19 +11,19 @@ import {
 } from "three";
 import type { Material, Scene, BufferGeometry } from "three";
 import { toyMaterial } from "../look.ts";
-import type { Conditions } from "../yard/conditions.ts";
-import { mergeModel } from "../yard/model.ts";
-import { createYard } from "../yard/scene.ts";
+import type { Conditions } from "../home/conditions.ts";
+import { mergeModel } from "../home/model.ts";
 import { mushroomsAt } from "./arena.ts";
 import type { Mushroom } from "./arena.ts";
+import { COUNTER, THICK } from "./counter.ts";
 import { createTins } from "./tinView.ts";
 import { RADIUS, SLICE, onFloor } from "./floor.ts";
+import { createKitchen } from "./kitchen.ts";
 import { createLid } from "./lidView.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
 import { MODELS } from "./models.ts";
-import { pizzaPiece, tableShape } from "./pizza.ts";
+import { pizzaPiece, standShape } from "./pizza.ts";
 import { SUMO } from "./sumo.ts";
-import { LAWN, TABLE } from "./table.ts";
 
 export interface Stage {
   update(events: Array<SumoEvent>, dt: number): void;
@@ -40,7 +40,6 @@ export interface Part {
 /** How far the slice has been pulled from its place; what stood on it goes along. */
 export interface Pull {
   x: number;
-  y: number;
   /** It is out of the picture. */
   gone: boolean;
 }
@@ -49,35 +48,38 @@ const MUSHROOMS = 6; // most in any layout
 const HIT = 0.45; // s a mushroom shakes after a hit
 /** m/s² the slice is pulled with, and how far it goes before it is out of sight. */
 const PULL = { speed: 28, away: 42 };
+/** The bread bin the cat lies on: its middle, and how high its top is above the counter. */
+const BIN = { x: 25.5, z: -3.5, height: 9.2 };
+/** Blue enamel and narrow: warm and wide it looked like a ledge to step onto. */
+const ENAMEL = { body: "#6c8fb4", door: "#53769c", trim: "#f4ead0" };
 /** Where the cat lies, where it takes hold of the crust, and how big it is. */
-const CAT = { rest: [25, -5], hold: [20, -3], turn: -1.15, size: 1.4 };
+const CAT = { rest: [27, -5], hold: [20.5, -3], turn: -1.15, size: 1.4 };
 const EMBER = "#ff2a00";
 
-/** Small seeded generator: the yard only decorates, and is the same every time. */
+/** Small seeded generator: the kitchen only decorates, and is the same every time. */
 function seeded(seed: number): () => number {
   let s = seed;
   return () => (s = (s * 16_807) % 2_147_483_647) / 2_147_483_647;
 }
 
 export function createStage(scene: Scene, match: SumoMatch, conditions: Conditions): Stage {
-  const snow = conditions.weather === "snow";
-  const yard = createYard(scene, conditions, (m) => MODELS.get(m), LAWN, seeded(20_261));
-  // Just the table as the sun sees it.
-  Object.assign(yard.sun.shadow.camera, {
-    left: -27,
-    right: 27,
-    top: 27,
-    bottom: -27,
-    near: 8,
-    far: 80,
-  });
   const group = new Group();
   scene.add(group);
+  const kitchen = createKitchen(scene, group, conditions, seeded(20_261));
+  // Just the counter round the pizza as the sun sees it.
+  Object.assign(kitchen.sun.shadow.camera, {
+    left: -40,
+    right: 40,
+    top: 40,
+    bottom: -40,
+    near: 4,
+    far: 90,
+  });
 
-  const pull: Pull = { x: 0, y: 0, gone: false };
-  addTable(group, snow);
+  const pull: Pull = { x: 0, gone: false };
+  addProps(group);
   const parts = [
-    createPizza(group, match, pull, snow),
+    createPizza(group, match, pull),
     createMushrooms(group, match, pull),
     createLid(group, match, pull),
     createTins(group, match, pull),
@@ -85,7 +87,7 @@ export function createStage(scene: Scene, match: SumoMatch, conditions: Conditio
 
   return {
     update(events, dt) {
-      yard.update(dt);
+      kitchen.update(dt);
       for (const part of parts) {
         part.update(events, dt);
       }
@@ -94,7 +96,7 @@ export function createStage(scene: Scene, match: SumoMatch, conditions: Conditio
       for (const part of parts) {
         part.dispose?.();
       }
-      yard.dispose();
+      kitchen.dispose();
       scene.remove(group);
       group.traverse((o) => {
         if (isMesh(o)) {
@@ -112,41 +114,60 @@ export function createStage(scene: Scene, match: SumoMatch, conditions: Conditio
 const isMesh = (o: Object3D): o is Mesh<BufferGeometry, Material> => "isMesh" in o;
 const isInstanced = (o: Object3D): o is InstancedMesh => "isInstancedMesh" in o;
 
-// --- The table ------------------------------------------------------------------------------------
+// --- The counter ----------------------------------------------------------------------------------
 
-/** The table, its stone and what has been left on it, clear of the fight. */
-function addTable(group: Group, snow: boolean): void {
+/** Where the kitchen things lie: model, x, z, size, turn. All clear of the pizza. */
+const PROPS = [
+  ["flour_bag", -24.5, -9.5, 1.15, 0.45],
+  ["lemonade", -25.5, -1, 1.4, 0],
+  ["rolling_pin", -26, 8.5, 0.95, 1.15],
+  ["tomato", 22, 9.5, 0.75, 0],
+  ["tomato", 25.5, 7.5, 0.65, 2],
+  ["sauce_bottle", 17.5, -19, 1.5, 0.4],
+  ["herb_pot", 24, -18, 1.7, 0],
+] as const;
+
+/** The stand under the pizza and what has been left on the counter. */
+function addProps(group: Group): void {
   const painted = toyMaterial({ vertexColors: true });
-  const table = new Mesh(tableShape(snow), toyMaterial({ vertexColors: true, side: DoubleSide }));
-  table.receiveShadow = true;
-  group.add(table);
-  const stand = (
-    model: "herb_pot" | "sauce_bottle" | "lemonade",
-    [x, z]: readonly [number, number],
-    size: number,
-    turn = 0,
-  ) => {
+  const stand = new Mesh(standShape(), toyMaterial({ vertexColors: true, side: DoubleSide }));
+  stand.castShadow = stand.receiveShadow = true;
+  const bin = new Mesh(mergeModel(MODELS.get("bread_bin"), ENAMEL), painted);
+  bin.position.set(BIN.x, COUNTER, BIN.z);
+  bin.scale.set(0.75, 1, 0.85);
+  bin.castShadow = bin.receiveShadow = true;
+  group.add(stand, bin);
+  for (const [model, x, z, size, turn] of PROPS) {
     const mesh = new Mesh(mergeModel(MODELS.get(model)), painted);
-    mesh.position.set(x, TABLE.top, z);
+    mesh.position.set(x, COUNTER, z);
     mesh.rotation.y = turn;
     mesh.scale.setScalar(size);
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
-  };
-  stand("lemonade", [-21, -7], 1.1);
-  stand("sauce_bottle", [-13.5, -17.5], 1.1, 0.4);
-  stand("herb_pot", [10, -19.5], 1.2);
-  stand("herb_pot", [17, -14.5], 0.9, 2);
-  stand("herb_pot", [-21.5, 6], 0.9, 4);
+  }
 }
 
 // --- Pizza and cat --------------------------------------------------------------------------------
 
-function createPizza(group: Group, match: SumoMatch, pull: Pull, snow: boolean): Part {
+/** Unseen, only there to cast a shadow: from the top itself the pizza would shade itself. */
+function underside(from: number, wide: number): Mesh {
+  const mesh = new Mesh(
+    new CircleGeometry(RADIUS, 48, from, wide).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: DoubleSide }),
+  );
+  mesh.position.y = -THICK;
+  mesh.castShadow = true;
+  return mesh;
+}
+
+function createPizza(group: Group, match: SumoMatch, pull: Pull): Part {
   const paint = toyMaterial({ vertexColors: true, side: DoubleSide });
-  const rest = new Mesh(pizzaPiece(false, snow), paint);
-  const slice = new Mesh(pizzaPiece(true, snow), paint.clone());
+  const rest = new Mesh(pizzaPiece(false), paint);
+  const slice = new Mesh(pizzaPiece(true), paint.clone());
   rest.receiveShadow = slice.receiveShadow = true;
+  // Its shadow on the counter shows how far down that is.
+  rest.add(underside(SLICE, 2 * Math.PI - 2 * SLICE));
+  slice.add(underside(-SLICE, 2 * SLICE));
   group.add(rest, slice);
 
   const cat = new Mesh(mergeModel(MODELS.get("cat")), toyMaterial({ vertexColors: true }));
@@ -200,13 +221,11 @@ function createPizza(group: Group, match: SumoMatch, pull: Pull, snow: boolean):
       }
       const far = Math.min(PULL.away, (PULL.speed / 2) * gone * gone);
       pull.x = far;
-      // Past the table it sinks out of sight.
-      pull.y = -Math.max(0, far - 9) * 0.45;
       pull.gone = far >= PULL.away;
-      slice.position.set(pull.x, pull.y, 0);
+      slice.position.set(pull.x, 0, 0);
       const step = creep * creep * (3 - 2 * creep);
       const [x, z] = [0, 1].map((i) => CAT.rest[i] + (CAT.hold[i] - CAT.rest[i]) * step);
-      cat.position.set(x + pull.x, TABLE.top + pull.y, z);
+      cat.position.set(x + pull.x, COUNTER + BIN.height, z);
       slice.visible = cat.visible = !pull.gone;
     },
   };
@@ -276,8 +295,7 @@ function createMushrooms(group: Group, match: SumoMatch, pull: Pull): Part {
         }
         slot.hit = Math.min(HIT, slot.hit + dt);
         const beat = Math.sin(slot.hit * 32) * (1 - slot.hit / HIT) * 0.35;
-        const along = slot.taken ? pull : { x: 0, y: 0 };
-        spot.position.set(slot.x + along.x, along.y, slot.z);
+        spot.position.set(slot.x + (slot.taken ? pull.x : 0), 0, slot.z);
         spot.scale.set(1 + beat * 0.5, 1 - beat, 1 + beat * 0.5);
         spot.updateMatrix();
         mesh.setMatrixAt(i, spot.matrix);

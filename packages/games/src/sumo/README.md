@@ -1,6 +1,6 @@
 # Sumo
 
-Too many pineapple chunks on one pizza: a sumo brawl for 1–6 players. Knock the others off. What every game shares: [games](../../README.md). Shared words: [glossary](../../../../GLOSSARY.md).
+Too many pineapple chunks on one pizza, on a stand on the kitchen counter: a sumo brawl for 1–6 players. Knock the others off. What every game shares: [games](../../README.md). Shared words: [glossary](../../../../GLOSSARY.md).
 
 ## Summary
 
@@ -14,7 +14,7 @@ Too many pineapple chunks on one pizza: a sumo brawl for 1–6 players. Knock th
 - **Pot lid:** roll into it and the side across from it tips down.
 - **Anchovy:** roll into a tin and an anchovy flies at someone and stuns them.
 - **The slice:** after 3 minutes the cat takes the quarter of the pizza on its side, after a warning.
-- **Weather and time:** day, evening or night; clear, overcast, rain or snow. Only a different look.
+- **Weather and time:** day, evening or night; clear, overcast, rain or snow, seen through the kitchen window and in the light. Only a different look.
 
 ## Features
 
@@ -32,7 +32,7 @@ Too many pineapple chunks on one pizza: a sumo brawl for 1–6 players. Knock th
 - **The slice.** As a player I want the cat to take a quarter of the pizza late in the match, the whole quarter stained and its cuts glowing while it counts down first, so that the finish gets tight.
 - **Bots.** As a player I want bots with their own names and fighting styles to fill the platform to 4 wrestlers, so that I can play alone.
 - **Variety.** As a player I want a random mushroom layout, one of them slowly turning, and random weather and time of day for each match, so that matches feel different.
-- **Look.** As a player I want pineapple chunks in sumo belts who tuck into a ball to roll, with belts, floor rings and pointers in our colours, and slow motion at the end, so that I always find myself and the big moments feel big.
+- **Look.** As a player I want pineapple chunks in sumo belts who tuck into a ball to roll, with belts, floor rings and pointers in our colours, and a long drop to the counter off every edge and slow motion at the end, so that I always find myself and the big moments feel big.
 - **Points.** As a player I want everyone's name and knockouts and the time left on screen, and the usual Summary right after the match, so that I always know who is ahead.
 
 ## Controls
@@ -51,7 +51,7 @@ Layout `stick`, read in `SumoMatch.input`.
 | Rules, pure            | `match.ts` (clock, contacts, knockouts, respawns, score), `sumo.ts` (a wrestler's movement), `floor.ts` (the pizza and its slice), `arena.ts` (mushroom layouts and free spots), and one module per mechanic: `meter.ts`, `slap.ts`, `grab.ts`, `lid.ts`, `tins.ts` |
 | Bots                   | `bots.ts` with `botSteering.ts`, through the same input as players                                                                                                                                                                                                  |
 | Pace                   | `pace.ts`: how fast match time runs, for the slow motion at the end                                                                                                                                                                                                 |
-| Drawing: the stage     | `stage.ts` with `pizza.ts`, `table.ts`, `lidView.ts` and `tinView.ts`; the yard around it and the weather are [the games' yard](../../README.md#the-yard)                                                                                                           |
+| Drawing: the stage     | `stage.ts` with `kitchen.ts`, `pizza.ts`, `shapes.ts`, `counter.ts`, `lidView.ts` and `tinView.ts`; light and weather come from [the home](../../README.md#the-home)                                                                                                |
 | Drawing: the wrestlers | `wrestlers.ts` with `wrestlerModel.ts`, `wrestlerPose.ts` and `rimLight.ts`                                                                                                                                                                                         |
 | Models                 | `models.ts` lists `../assets/<asset>/` (see [games](../../README.md))                                                                                                                                                                                               |
 | Drawing: the rest      | `render.ts`, `camera.ts`, `fx.ts`, `hud.ts`                                                                                                                                                                                                                         |
@@ -65,7 +65,7 @@ The rules run in fixed steps with a random source passed in, so a match can be r
 | Term           | Meaning                                                                                                                                       |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Wrestler**   | The fighter a player or a bot controls, with a belt, floor ring and pointer in their colour.                                                  |
-| **Platform**   | The pizza the wrestlers fight on, 15 m round.                                                                                                 |
+| **Platform**   | The pizza the wrestlers fight on, 15 m round, on a narrow stand high above the counter.                                                       |
 | **Slice**      | The quarter of it on the right, next to the cat. It goes once, after a warning.                                                               |
 | **Charge**     | Holding A: the wrestler squats and turns toward the stick, storing power. Held too long, they are **stunned**.                                |
 | **Roll**       | Releasing A: the wrestler tucks into a ball and shoots off, faster after a longer charge, unable to steer until back on their feet.           |

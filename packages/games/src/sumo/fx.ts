@@ -17,7 +17,7 @@ import { drawnAt, newDrawn } from "./drawn.ts";
 import { RADIUS, SLICE } from "./floor.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
 import { radiusOf } from "./sumo.ts";
-import { landing } from "./table.ts";
+import { landing } from "./counter.ts";
 import type { Moment, Wrestler } from "./sumo.ts";
 import { BODY } from "./wrestlerModel.ts";
 

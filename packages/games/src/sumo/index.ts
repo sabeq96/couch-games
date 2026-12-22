@@ -1,6 +1,6 @@
 import { whenLoaded } from "../stl.ts";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
-import { pickConditions } from "../yard/conditions.ts";
+import { pickConditions } from "../home/conditions.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import { createHud } from "./hud.ts";
 import { SumoMatch } from "./match.ts";

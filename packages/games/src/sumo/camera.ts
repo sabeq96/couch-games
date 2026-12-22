@@ -7,7 +7,8 @@ import { SUMO } from "./sumo.ts";
 /** Share of the screen's height the players' cards take at the top. */
 export const CARDS = 0.11;
 /** The platform and everyone on it stay between these edges of the picture (−1…1). */
-export const FRAME = { side: 0.96, bottom: -0.94, top: 1 - 2 * CARDS };
+// Room is left below, to see how far it is down to the counter.
+export const FRAME = { side: 0.96, bottom: -0.8, top: 1 - 2 * CARDS };
 
 /** How far the picture rolls with a tipped platform, rad. */
 export const CAMERA_ROLL = (4 * Math.PI) / 180;

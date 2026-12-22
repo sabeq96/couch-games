@@ -1,4 +1,4 @@
-// The weather and the time of day of a match in the house and its yard. Only ever drawn.
+// The weather and the time of day of a match in the house. Only ever drawn.
 
 export const TIMES = ["day", "evening", "night"] as const;
 export type Time = (typeof TIMES)[number];

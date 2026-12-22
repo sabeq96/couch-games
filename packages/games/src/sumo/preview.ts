@@ -3,8 +3,8 @@ import { createFreeCamera } from "../freeCamera.ts";
 import type { GamePreview, PreviewScene } from "../preview.ts";
 import { VIEW, VIEW_CHOICE } from "../preview.ts";
 import { whenLoaded } from "../stl.ts";
-import { TIMES, WEATHERS } from "../yard/conditions.ts";
-import type { Time, Weather } from "../yard/conditions.ts";
+import { TIMES, WEATHERS } from "../home/conditions.ts";
+import type { Time, Weather } from "../home/conditions.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import { SumoMatch } from "./match.ts";
 import { MODELS } from "./models.ts";
@@ -56,7 +56,7 @@ function start(container: HTMLElement, { time, weather, view }: Picked): Preview
   };
 }
 
-/** The pizza and the yard round it, with bots wrestling on it. */
+/** The pizza in its kitchen, with bots wrestling on it. */
 export const sumoPreview: GamePreview = {
   id: "sumo",
   name: "Sumo",

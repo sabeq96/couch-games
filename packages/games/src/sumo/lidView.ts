@@ -1,6 +1,6 @@
 import { Group, Mesh, MeshBasicMaterial, RingGeometry, Shape, ShapeGeometry } from "three";
 import { toyMaterial } from "../look.ts";
-import { mergeModel } from "../yard/model.ts";
+import { mergeModel } from "../home/model.ts";
 import { RADIUS, onFloor } from "./floor.ts";
 import { LID } from "./lid.ts";
 import type { SumoMatch } from "./match.ts";
@@ -86,7 +86,6 @@ export function createLid(group: Group, match: SumoMatch, pull: Pull): Part {
       }
       if (taken) {
         at.x += pull.x - lastPull;
-        at.y = pull.y;
       }
       lastPull = pull.x;
       if (pos) {

@@ -1,7 +1,7 @@
 import type { Group } from "three";
 import { CircleGeometry, Mesh, MeshBasicMaterial } from "three";
 import { toyMaterial } from "../look.ts";
-import { mergeModel } from "../yard/model.ts";
+import { mergeModel } from "../home/model.ts";
 import { TIN } from "./tins.ts";
 import { onFloor } from "./floor.ts";
 import type { SumoMatch } from "./match.ts";
@@ -64,7 +64,7 @@ export function createTins(group: Group, match: SumoMatch, pull: Pull): Part {
         const taken =
           !tin && match.sliced && slot.id > 0 && !onFloor({ x: slot.x, y: slot.z }, true);
         if (taken && !pull.gone) {
-          slot.mesh.position.set(slot.x + pull.x, pull.y, slot.z);
+          slot.mesh.position.set(slot.x + pull.x, 0, slot.z);
           continue;
         }
         slot.mesh.visible = tin !== undefined;

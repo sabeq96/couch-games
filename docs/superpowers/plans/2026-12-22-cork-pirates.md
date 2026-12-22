@@ -164,7 +164,7 @@ export class PirateMatch {
 - A sunk ship cannot be hit or act. It returns with full health and a full bar at the middle, or the nearest free point on a ring around it.
 - Starts: evenly on an ellipse of 20 × 10 m facing the middle, moved clear of islands.
 
-- [ ] **Step 1: Failing tests**, with these exact expectations:
+- [x] **Step 1: Failing tests**, with these exact expectations:
   - `fireAngle`, heading 0: aim right → ±45°; aim (0, 1) → 90°; aim (-1, 0.01) → 135°; no aim with the nearest ship at (0, -5) → -90°.
   - `ramDamage`: 10.9 → 1, 11 → 2, 14.9 → 2, 15 → 3.
   - Ram: a one-step tap leaves the bar at 0.75; from full, holding lasts 2 s ± one step; at 0.24 it does not start; empty to full takes 6 s.
@@ -176,10 +176,10 @@ export class PirateMatch {
   - Bad input (`null`, `{}`, `{ stick: { x: NaN, y: 0 } }`, `{ aim: "x" }`, `{ button: "a" }`, unknown id): ships unchanged and finite.
   - Six ships with random input, 120 s, 20 seeds, every layout: all positions finite, never inside an island by more than 0.05 m, never off the map.
   - Layouts meet the gaps above.
-- [ ] **Step 2:** Run them. Expected: fail, modules missing.
-- [ ] **Step 3:** Implement the three files.
-- [ ] **Step 4:** Tests and `npx vp check` pass.
-- [ ] **Step 5:** Commit: `Pirates: rules for sailing, shooting and ramming`.
+- [x] **Step 2:** Run them. Expected: fail, modules missing.
+- [x] **Step 3:** Implement the three files.
+- [x] **Step 4:** Tests and `npx vp check` pass.
+- [x] **Step 5:** Commit: `Pirates: rules for sailing, shooting and ramming`.
 
 ### Task 3: Rough playable version
 

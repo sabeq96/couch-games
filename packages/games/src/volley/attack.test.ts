@@ -1,0 +1,321 @@
+import { describe, expect, it } from "vite-plus/test";
+import { ATTACK, DIVE, aimOf, spikePower } from "./attack.ts";
+import { BALL, landing } from "./ball.ts";
+import { COURT, isIn, sideOf } from "./court.ts";
+import { MATCH, VolleyMatch } from "./match.ts";
+import type { VolleyEvent } from "./match.ts";
+import { NET_GAP, PLAYER, jump, newPlayer, stepPlayer } from "./player.ts";
+import type { Player } from "./player.ts";
+
+const PRESS = { button: "a", down: true };
+const JUMP = { button: "b", down: true };
+/** Seconds from take-off to the top of a jump. */
+const RISE = PLAYER.jump / BALL.gravity;
+
+const get = (m: VolleyMatch, id: string): Player => m.players.find((p) => p.id === id)!;
+
+/** A rally with "a" and "c" on the left, "b" and "d" on the right, the ball high and out of the way. */
+function rally(): VolleyMatch {
+  const m = new VolleyMatch(["a", "b", "c", "d"], () => 0.5);
+  m.input("a", PRESS);
+  m.takeEvents();
+  put(m, "a", -4, -2);
+  put(m, "c", -4, 2);
+  put(m, "b", 4, -2);
+  put(m, "d", 4, 2);
+  park(m);
+  m.touches = { team: "left", count: 0, last: null }; // anyone may play it, the server too
+  return m;
+}
+
+function put(m: VolleyMatch, id: string, x: number, z: number): Player {
+  const p = get(m, id);
+  Object.assign(p.pos, { x, z });
+  return p;
+}
+
+function ballAt(m: VolleyMatch, x: number, y: number, z: number, vx = 0, vy = 0): void {
+  Object.assign(m.ball.pos, { x, y, z });
+  Object.assign(m.ball.vel, { x: vx, y: vy, z: 0 });
+}
+
+/** Where nobody can touch it for a good while. */
+const park = (m: VolleyMatch) => ballAt(m, -7, 20, 0);
+
+function steps(m: VolleyMatch, seconds: number): Array<VolleyEvent> {
+  const events: Array<VolleyEvent> = [];
+  for (let i = 0; i < Math.round(seconds / MATCH.step); i++) {
+    m.update(MATCH.step);
+    events.push(...m.takeEvents());
+  }
+  return events;
+}
+
+/** Puts the ball at the raised hand of a player. */
+function toHand(m: VolleyMatch, id: string, dx = 0.3): void {
+  const p = get(m, id);
+  ballAt(m, p.pos.x + dx, p.y + PLAYER.height + 0.2, p.pos.z, 0, -0.5);
+}
+
+const find = <T extends VolleyEvent["type"]>(events: Array<VolleyEvent>, type: T) =>
+  events.find((e): e is Extract<VolleyEvent, { type: T }> => e.type === type);
+
+/** "a" jumps at the net and attacks the ball `after` s into the jump. */
+function attack(after: number, stick = { x: 0, y: 0 }) {
+  const m = rally();
+  put(m, "a", -1.2, 0);
+  m.input("a", JUMP);
+  steps(m, after);
+  m.input("a", { stick });
+  toHand(m, "a");
+  m.input("a", PRESS);
+  const events = steps(m, MATCH.step);
+  return { m, events, spike: find(events, "spike") };
+}
+
+describe("aim", () => {
+  it.each(["left", "right"] as const)(
+    "goes deeper with the stick toward the opponents (%s)",
+    (t) => {
+      const over = t === "left" ? 1 : -1;
+      const depth = (x: number) => aimOf(t, { x: x * over, z: 0 }).x * over;
+      expect(depth(1)).toBeGreaterThan(6);
+      expect(depth(0)).toBeCloseTo(4);
+      expect(depth(-1)).toBeLessThan(2);
+      expect(depth(-1)).toBeGreaterThan(0);
+    },
+  );
+
+  it.each(["left", "right"] as const)("stays in the other half, inside the lines (%s)", (team) => {
+    const over = team === "left" ? 1 : -1;
+    for (const x of [-1, 0, 1]) {
+      for (const z of [-1, 0, 1]) {
+        const to = aimOf(team, { x, z });
+        expect(to.x * over).toBeGreaterThan(0);
+        expect(Math.abs(to.x)).toBeLessThan(COURT.halfLength);
+        expect(isIn(to.x, to.z)).toBe(true);
+      }
+    }
+  });
+
+  it("goes to the side the stick points", () => {
+    expect(aimOf("left", { x: 0, z: 1 }).z).toBeGreaterThan(2);
+    expect(aimOf("left", { x: 0, z: -1 }).z).toBeLessThan(-2);
+  });
+});
+
+describe("spike power", () => {
+  it("is nothing at take-off and full at the top", () => {
+    const p = newPlayer("a", "left");
+    jump(p);
+    expect(spikePower(p)).toBeCloseTo(0);
+    stepPlayer(p, RISE);
+    expect(spikePower(p)).toBeCloseTo(1);
+  });
+});
+
+describe("spike", () => {
+  it("is faster at the top of the jump than on the way up, and clears the net", () => {
+    const early = attack(0.15);
+    const top = attack(RISE);
+    expect(early.spike).toMatchObject({ id: "a", drop: false });
+    expect(top.spike!.power).toBeGreaterThan(0.9);
+    expect(early.spike!.power).toBeLessThan(0.5);
+    expect(landing(top.m.ball).time).toBeLessThan(landing(early.m.ball).time);
+    for (const { m } of [early, top]) {
+      const events = steps(m, 0.3);
+      expect(find(events, "net")).toBeUndefined();
+      expect(sideOf(m.ball.pos.x)).toBe("right");
+    }
+  });
+
+  it.each([-7, -4, -1])("never goes into the net from %s m", (x) => {
+    for (const stick of [-1, 0, 1]) {
+      const m = rally();
+      put(m, "a", x, 0);
+      m.input("a", JUMP);
+      steps(m, RISE);
+      m.input("a", { stick: { x: stick, y: 0 } });
+      toHand(m, "a", 0);
+      m.input("a", PRESS);
+      expect(find(steps(m, 3), "net")).toBeUndefined();
+    }
+  });
+
+  it.each([
+    ["still hits", ATTACK.armed - 2 * MATCH.step, true],
+    ["misses", ATTACK.armed + 2 * MATCH.step, false],
+  ])("pressed early %s", (_, early, hits) => {
+    const m = rally();
+    put(m, "a", -1.2, 0);
+    m.input("a", JUMP);
+    steps(m, 0.2);
+    m.input("a", PRESS);
+    steps(m, early);
+    toHand(m, "a");
+    expect(find(steps(m, MATCH.step), "spike") !== undefined).toBe(hits);
+  });
+
+  it("is made by the nearer of two team mates only", () => {
+    const m = rally();
+    put(m, "a", -2, 0.8);
+    put(m, "c", -2, 0.2);
+    m.input("a", JUMP);
+    m.input("c", JUMP);
+    steps(m, RISE);
+    ballAt(m, -2, get(m, "a").y + PLAYER.height, 0);
+    m.input("a", PRESS);
+    m.input("c", PRESS);
+    const events = steps(m, 0.1);
+    expect(events.filter((e) => e.type === "spike")).toMatchObject([{ id: "c" }]);
+  });
+
+  it("counts as a touch, a fourth one losing the point", () => {
+    const m = rally();
+    put(m, "a", -1.2, 0);
+    m.touches = { team: "left", count: MATCH.touches, last: "c" };
+    m.input("a", JUMP);
+    steps(m, 0.3);
+    toHand(m, "a");
+    m.input("a", PRESS);
+    const events = steps(m, MATCH.step);
+    expect(find(events, "spike")).toBeUndefined();
+    expect(find(events, "point")).toMatchObject({ team: "right" });
+  });
+
+  it("scores as a spike", () => {
+    const { m } = attack(RISE);
+    put(m, "b", 6, -3);
+    put(m, "d", 6, 3);
+    expect(find(steps(m, 2), "point")).toMatchObject({ team: "left", how: "spike" });
+  });
+});
+
+describe("drop shot", () => {
+  it("floats to just over the net", () => {
+    const { m, spike } = attack(RISE, { x: -1, y: 0 });
+    expect(spike).toMatchObject({ drop: true });
+    const to = landing(m.ball);
+    expect(to.time + MATCH.step).toBeCloseTo(ATTACK.drop, 1);
+    expect(to.x).toBeGreaterThan(0);
+    expect(to.x).toBeLessThan(2);
+    put(m, "b", 6, -3);
+    put(m, "d", 6, 3);
+    expect(find(steps(m, 2), "point")).toMatchObject({ team: "left", how: "drop" });
+  });
+});
+
+/** "b" jumps at the net as the left team's ball comes over. */
+function over(at = { x: NET_GAP, z: 0 }, airborne = true) {
+  const m = rally();
+  put(m, "b", at.x, at.z);
+  put(m, "d", 6, 3);
+  m.touches = { team: "left", count: 3, last: "a" };
+  if (airborne) {
+    m.input("b", JUMP);
+  }
+  steps(m, 0.3);
+  ballAt(m, -0.2, 2.8, 0, 8, 0);
+  return { m, events: steps(m, 0.1) };
+}
+
+describe("block", () => {
+  it("sends the ball back and clears both sides' touches", () => {
+    const { m, events } = over();
+    expect(find(events, "block")).toEqual({ type: "block", id: "b" });
+    expect(m.ball.vel.x).toBeLessThan(0);
+    expect(sideOf(landing(m.ball).x)).toBe("left");
+    expect(m.touches).toMatchObject({ count: 0, last: null });
+    put(m, "a", -7, -3);
+    put(m, "c", -7, 3);
+    expect(find(steps(m, 2), "point")).toMatchObject({ team: "right", how: "block" });
+  });
+
+  it.each([
+    ["from the ground", { x: NET_GAP, z: 0 }, false],
+    ["from far off the net", { x: 3, z: 0 }, true],
+    ["from the side of the ball", { x: NET_GAP, z: 3 }, true],
+  ])("does not happen %s", (_, at, airborne) => {
+    expect(find(over(at, airborne).events, "block")).toBeUndefined();
+  });
+});
+
+describe("dive", () => {
+  it("goes along the stick", () => {
+    const m = rally();
+    m.input("c", { stick: { x: -0.5, y: 0 } });
+    m.input("c", PRESS);
+    expect(find(steps(m, MATCH.step), "dive")).toEqual({ type: "dive", id: "c" });
+    expect(get(m, "c").mode).toBe("dive");
+    steps(m, DIVE.time);
+    expect(get(m, "c").pos.x).toBeCloseTo(-4 - DIVE.speed * DIVE.time, 0);
+    expect(get(m, "c").pos.z).toBeCloseTo(2);
+  });
+
+  it("goes toward the ball with the stick at rest", () => {
+    const m = rally();
+    ballAt(m, -4, 20, -2);
+    m.input("c", PRESS);
+    steps(m, DIVE.time);
+    expect(get(m, "c").pos.z).toBeLessThan(0);
+    expect(get(m, "c").pos.x).toBeCloseTo(-4);
+  });
+
+  it("lobs a ball it reaches high, and gets up soon", () => {
+    const m = rally();
+    ballAt(m, -4, 1, -0.5, 0, -1);
+    m.input("c", PRESS);
+    const events = steps(m, 0.2);
+    expect(find(events, "bump")).toMatchObject({ id: "c" });
+    expect(m.ball.vel.y).toBeGreaterThan(6);
+    steps(m, DIVE.time - 0.2 + DIVE.saved + 2 * MATCH.step);
+    expect(get(m, "c").mode).toBe("stand");
+  });
+
+  it("leaves a player who misses on the sand", () => {
+    const m = rally();
+    park(m);
+    const c = get(m, "c");
+    m.input("c", PRESS);
+    steps(m, DIVE.time + DIVE.saved + 2 * MATCH.step);
+    expect(c.mode).toBe("down");
+    const at = { ...c.pos };
+    m.input("c", { stick: { x: 1, y: 0 } });
+    m.input("c", JUMP);
+    steps(m, 0.1);
+    expect(c.pos).toEqual(at);
+    expect(c.mode).toBe("down");
+    steps(m, DIVE.missed - DIVE.saved);
+    expect(c.mode).toBe("stand");
+  });
+
+  it.each([[[PRESS, JUMP]], [[JUMP, PRESS]]])(
+    "is not made when B and A arrive before the same step (%o)",
+    (presses) => {
+      const m = rally();
+      for (const press of presses) {
+        m.input("c", press);
+      }
+      const events = steps(m, MATCH.step);
+      expect(find(events, "dive")).toBeUndefined();
+      expect(get(m, "c").mode).toBe("air");
+      expect(get(m, "c").armed).toBeGreaterThan(0);
+    },
+  );
+
+  it("is not made outside a rally", () => {
+    const m = new VolleyMatch(["a", "b"], () => 0.5);
+    m.input("b", PRESS);
+    expect(find(steps(m, MATCH.step), "dive")).toBeUndefined();
+  });
+
+  it("keeps the diver within the court and on their side", () => {
+    const m = rally();
+    put(m, "c", -1, 0);
+    m.input("c", { stick: { x: 1, y: 0 } });
+    m.input("c", PRESS);
+    steps(m, DIVE.time);
+    expect(get(m, "c").pos.x).toBe(-NET_GAP);
+    expect(Math.abs(get(m, "c").pos.z)).toBeLessThanOrEqual(COURT.halfWidth + COURT.chase);
+  });
+});

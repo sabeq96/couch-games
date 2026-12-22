@@ -6,11 +6,10 @@ import { NET_GAP, PLAYER } from "./player.ts";
 import type { Player } from "./player.ts";
 
 /**
- * A bumped ball flies `flight` s; the stick moves a pass by `nudge` m, and a shot over by `depth` of
- * a half. Aimed balls stay `margin` m inside the side lines. A bump is clean from a player who
+ * A bumped ball flies `flight` s; the stick moves a pass by `nudge` m. Aimed balls stay `margin` m inside the side lines. A bump is clean from a player who
  * stood still for `still` s.
  */
-export const TOUCH = { flight: 1.3, nudge: 1.5, depth: 0.4, margin: 0.5, still: 0.25 };
+export const TOUCH = { flight: 1.3, nudge: 1.5, margin: 0.5, still: 0.25 };
 
 export interface Touches {
   /** Of whoever touched last. */
@@ -38,16 +37,25 @@ export function bumper(players: Array<Player>, ball: Ball, touches: Touches): Pl
   if (ball.vel.y >= 0 || ball.pos.y > PLAYER.bumpHeight) {
     return undefined;
   }
-  const away = (p: Player): number => Math.hypot(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z);
-  return players
-    .filter(
+  return nearest(
+    players.filter(
       (p) =>
         p.mode === "stand" &&
         p.id !== touches.last &&
         p.team === sideOf(ball.pos.x) &&
-        away(p) <= PLAYER.reach,
-    )
-    .sort((a, b) => away(a) - away(b))[0];
+        across(p, ball) <= PLAYER.reach,
+    ),
+    ball,
+  );
+}
+
+/** m across the sand between a player and the ball. */
+export const across = (p: Player, ball: Ball): number =>
+  Math.hypot(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z);
+
+/** The one of `players` nearest the ball across the sand; of two as near, the lower id. */
+export function nearest(players: Array<Player>, ball: Ball): Player | undefined {
+  return players.sort((a, b) => across(a, ball) - across(b, ball) || (a.id < b.id ? -1 : 1))[0];
 }
 
 /** A pass to the team mate, nudged by the stick but kept on their side and inside the lines. */
@@ -58,15 +66,6 @@ export function passTarget(p: Player, mate: Player): Spot {
   return {
     x: side * clamp(out, NET_GAP, COURT.halfLength - TOUCH.margin),
     z: clamp(mate.pos.z + p.stick.z * TOUCH.nudge, -depth, depth),
-  };
-}
-
-/** A shot over the net: stick toward the opponents is deep, at rest the middle of their half. */
-export function aim(team: Team, stick: Spot): Spot {
-  const over = team === "left" ? 1 : -1;
-  return {
-    x: over * COURT.halfLength * (0.5 + TOUCH.depth * stick.x * over),
-    z: stick.z * (COURT.halfWidth - TOUCH.margin),
   };
 }
 

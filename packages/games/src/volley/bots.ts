@@ -1,9 +1,12 @@
 import { NO_COLOR, PLAYER_COLORS } from "../colors.ts";
-import { landing } from "./ball.ts";
+import { ATTACK, BLOCK } from "./attack.ts";
+import { BALL, landing } from "./ball.ts";
+import type { Ball } from "./ball.ts";
 import { isIn, sideOf, startSpot } from "./court.ts";
 import type { Spot } from "./court.ts";
+import { MATCH } from "./match.ts";
 import type { VolleyMatch } from "./match.ts";
-import { PLAYER } from "./player.ts";
+import { NET_GAP, PLAYER } from "./player.ts";
 import type { Player } from "./player.ts";
 
 const NAMES = [
@@ -34,7 +37,33 @@ const BOT = {
   idle: 0.5,
   /** m from its goal at which it stands still. */
   there: 0.15,
+  /** Share of third balls it tries to spike; the others it just bumps over. */
+  spikes: 0.75,
+  /** How early it takes off, in rises of a jump: under 1 it is late. */
+  takeOff: [0.5, 1.2] as Range,
+  /** Share of its attacks that are drop shots. */
+  drops: 0.4,
+  /** How far the stick goes across to aim an attack. */
+  aimAcross: 0.8,
+  /** m from the meeting point at which it will still jump for it. */
+  jumpFrom: 0.9,
+  /** Share of attacks against its side that it goes to the net for. */
+  blocks: 0.3,
+  /** Seconds before a ball reaches the net at which a blocker takes off. */
+  blockIn: 0.3,
 };
+
+/** Seconds from take-off to the top of a jump. */
+const RISE = PLAYER.jump / BALL.gravity;
+/** m above the sand of the hand a bot wants to meet the ball with. */
+const HIT = PLAYER.height + PLAYER.jump ** 2 / (2 * BALL.gravity) - 0.2;
+
+/** Where and in how many seconds a falling ball is `HIT` m up, if it gets that high. */
+function meeting({ pos, vel, gravity }: Ball): (Spot & { time: number }) | null {
+  const square = vel.y ** 2 + 2 * gravity * (pos.y - HIT);
+  const time = (vel.y + Math.sqrt(Math.max(0, square))) / gravity;
+  return square < 0 || time < 0 ? null : { x: pos.x + vel.x * time, z: pos.z + vel.z * time, time };
+}
 
 interface Bot {
   me: Player;
@@ -46,6 +75,13 @@ interface Bot {
   look: number;
   /** Where it thinks the ball lands. */
   spot: Spot | null;
+  /** How far that guess is off; so is its idea of where to jump. */
+  off: Spot;
+  /** Whether it goes for a spike off this flight, and how early it takes off for it. */
+  spikes: boolean;
+  takeOff: number;
+  /** Whether it goes to the net for the attack that is coming; null = none is. */
+  blocks: boolean | null;
 }
 
 export interface GamePlayer {
@@ -75,7 +111,17 @@ export function createBots(
   const bots = ids.map((id): Bot => {
     const me = match.players.find((p) => p.id === id)!;
     const index = match.players.filter((p) => p.team === me.team).indexOf(me);
-    return { me, home: startSpot(me.team, index), flight: 0, look: 0, spot: null };
+    return {
+      me,
+      home: startSpot(me.team, index),
+      flight: 0,
+      look: 0,
+      spot: null,
+      off: { x: 0, z: 0 },
+      spikes: false,
+      takeOff: 1,
+      blocks: null,
+    };
   });
   /** Seconds left before the bot serves. */
   let serveIn: number | null = null;
@@ -109,9 +155,14 @@ export function createBots(
       const to = landing(match.ball);
       const angle = random() * 2 * Math.PI;
       const off = Math.sqrt(random()) * BOT.error;
-      b.spot = { x: to.x + Math.cos(angle) * off, z: to.z + Math.sin(angle) * off };
+      b.off = { x: Math.cos(angle) * off, z: Math.sin(angle) * off };
+      b.spot = { x: to.x + b.off.x, z: to.z + b.off.z };
+      b.spikes = random() < BOT.spikes;
+      b.takeOff = between(BOT.takeOff);
     }
   };
+
+  const atNet = (p: Player) => bots.some((b) => b.me === p && b.blocks === true);
 
   /**
    * Whether the ball coming down at `spot` is this one's to take, not their team mate's. Each judges
@@ -132,25 +183,109 @@ export function createBots(
         p.team !== me.team ||
         p.id === match.touches.last ||
         idle(p) ||
+        atNet(p) ||
         away(me) < away(p) ||
         (away(me) === away(p) && order(me) < order(p)),
     );
   };
 
-  const walk = (b: Bot): void => {
-    const { me, spot } = b;
-    let goal: Spot | null = b.home;
-    // On its own side it goes for its ball, and otherwise holds still for the pass.
-    if (spot && sideOf(spot.x) === me.team) {
-      goal = mine(me, spot) ? spot : null;
-    }
-    const dx = goal ? goal.x - me.pos.x : 0;
-    const dz = goal ? goal.z - me.pos.z : 0;
+  const go = (me: Player, goal: Spot): void => {
+    const dx = goal.x - me.pos.x;
+    const dz = goal.z - me.pos.z;
     const distance = Math.hypot(dx, dz);
     if (distance < BOT.there) {
       steer(me, 0, 0);
     } else {
       steer(me, dx / distance, dz / distance);
+    }
+  };
+
+  const press = (me: Player, button: "a" | "b") => match.input(me.id, { button, down: true });
+
+  /** Aims short or anywhere deeper, and swings. */
+  const swing = (me: Player): void => {
+    const over = me.team === "left" ? 1 : -1;
+    // Along the court: pulled right back, or anywhere short of a drop.
+    const along = random() < BOT.drops ? -1 : 1 - random() * (1 + ATTACK.pulled * 0.9);
+    const across = either(BOT.aimAcross);
+    const length = Math.max(1, Math.hypot(along, across));
+    steer(me, (along * over) / length, across / length);
+    press(me, "a");
+  };
+
+  /** Under the third ball, up to meet it: takes off early enough, or a bit late, and swings. */
+  const attack = (b: Bot): boolean => {
+    const { me, spot } = b;
+    const third = match.touches.team === me.team && match.touches.count === MATCH.touches - 1;
+    if (!third || !spot || !b.spikes || !mine(me, spot)) {
+      return false;
+    }
+    if (me.mode === "air") {
+      const { x, y, z } = match.ball.pos;
+      const reaches = Math.hypot(x - me.pos.x, y - me.y - PLAYER.height, z - me.pos.z);
+      // Not just above the sand, where a late press would be a dive.
+      const high = me.y > PLAYER.jump * MATCH.step;
+      if (me.armed <= 0 && high && sideOf(x) === me.team && reaches <= ATTACK.reach) {
+        swing(me);
+      }
+      return true; // the stick keeps aiming until the hit
+    }
+    const meet = meeting(match.ball);
+    if (!meet || sideOf(meet.x) !== me.team) {
+      return false;
+    }
+    const goal = { x: meet.x + b.off.x, z: meet.z + b.off.z };
+    go(me, goal);
+    const near = Math.hypot(goal.x - me.pos.x, goal.z - me.pos.z) <= BOT.jumpFrom;
+    if (near && meet.time <= RISE * b.takeOff) {
+      press(me, "b");
+    }
+    return true;
+  };
+
+  /** Whether it goes up at the net against the other side's attack; one bot of a side does. */
+  const block = (b: Bot): boolean => {
+    const { me } = b;
+    const { touches, ball } = match;
+    // Only while the ball is still theirs: once it is over, it is played like any other.
+    const coming = touches.team !== me.team && sideOf(ball.pos.x) !== me.team;
+    if (!coming || touches.count < MATCH.touches - 1) {
+      b.blocks = null;
+      return false;
+    }
+    const first = bots.find((x) => x.me.team === me.team) === b;
+    b.blocks ??= first && random() < BOT.blocks;
+    if (!b.blocks) {
+      return false;
+    }
+    const side = me.team === "left" ? -1 : 1;
+    const time = -ball.pos.x / ball.vel.x; // until it is at the net
+    const z = time > 0 ? ball.pos.z + ball.vel.z * time : ball.pos.z;
+    go(me, { x: side * NET_GAP, z });
+    const hitter = match.players.some((p) => p.team !== me.team && p.mode === "air");
+    // A ball lobbed high over its head is not worth a jump.
+    const height = ball.pos.y + ball.vel.y * time - (ball.gravity * time * time) / 2;
+    const soon = time > 0 && time < BOT.blockIn && height <= HIT + BLOCK.above;
+    if (Math.abs(me.pos.x) <= BLOCK.near && (hitter || soon)) {
+      press(me, "b");
+    }
+    return true;
+  };
+
+  const walk = (b: Bot): void => {
+    const { me, spot } = b;
+    if (block(b) || attack(b)) {
+      return;
+    }
+    // On its own side it goes for its ball, and otherwise holds still for the pass.
+    if (spot && sideOf(spot.x) === me.team) {
+      if (mine(me, spot)) {
+        go(me, spot);
+      } else {
+        steer(me, 0, 0);
+      }
+    } else {
+      go(me, b.home);
     }
   };
 
@@ -166,6 +301,7 @@ export function createBots(
       }
       b.spot = null;
       b.flight = 0;
+      b.blocks = null;
       if (match.phase === "serve" && match.server === b.me.id) {
         serve(b, dt);
       } else {

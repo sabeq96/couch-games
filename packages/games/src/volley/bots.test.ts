@@ -124,8 +124,8 @@ describe("bots", () => {
       frame();
     }
     const sticks = sent.filter(({ data }) => isStick(data));
-    const presses = sent.filter(
-      ({ data }) => JSON.stringify(data) === JSON.stringify({ button: "a", down: true }),
+    const presses = sent.filter(({ data }) =>
+      ["a", "b"].some((button) => JSON.stringify(data) === JSON.stringify({ button, down: true })),
     );
     expect(sticks.length).toBeGreaterThan(0);
     expect(presses.length).toBeGreaterThan(0);
@@ -216,6 +216,41 @@ describe("bots", () => {
     }
     expect(mate.stick.z > 0.5).toBe(goes);
   });
+
+  it("win points by attacking, and not every attack wins", () => {
+    let spikes = 0;
+    let blocks = 0;
+    let returned = 0;
+    const how: Array<string> = [];
+    for (let seed = 1; seed <= 10; seed++) {
+      const { match, frame } = field(seed);
+      /** The side whose spike is in the air. */
+      let from: string | null = null;
+      let ended = false;
+      for (let t = 0; t < 600 && !ended; t += FRAME) {
+        for (const e of frame()) {
+          if (e.type === "spike" || e.type === "bump") {
+            const { team } = match.players.find((p) => p.id === e.id)!;
+            returned += from !== null && team !== from ? 1 : 0;
+            from = e.type === "spike" ? team : null;
+            spikes += e.type === "spike" ? 1 : 0;
+          }
+          blocks += e.type === "block" ? 1 : 0;
+          if (e.type === "point") {
+            how.push(e.how);
+            from = null;
+          }
+          ended ||= e.type === "end";
+        }
+      }
+      expect(ended).toBe(true);
+    }
+    const attacked = how.filter((h) => h === "spike" || h === "drop" || h === "block");
+    expect(attacked.length).toBeGreaterThan(how.length / 2);
+    expect(blocks).toBeGreaterThan(0);
+    expect(returned).toBeGreaterThan(spikes / 5);
+    expect(how).toContain("error");
+  }, 60_000);
 
   it("rally across the net, and sometimes miss", () => {
     const rallies = Array.from({ length: 10 }, (_, i) => crossings(i + 1, 10)).flat();

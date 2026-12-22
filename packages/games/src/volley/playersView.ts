@@ -10,6 +10,7 @@ import {
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
+  Vector3,
 } from "three";
 import type { BufferGeometry, Material, Scene } from "three";
 import { FONT, PALETTE } from "@couch/theme";
@@ -26,6 +27,8 @@ const MARK = { inner: 0.36, outer: 0.52 };
 /** m above the sand, so that flat things do not flicker: lines, shadows, rings. */
 const FLOOR = { shadow: 0.03, ring: 0.04 };
 const TAG = { wide: 2.4, tall: 0.6, above: 0.45, pixels: 128 };
+
+const UP = new Vector3(0, 1, 0);
 
 /** A name in the player's colour that always faces the camera. */
 function nameTag(name: string, color: string): Sprite {
@@ -124,12 +127,21 @@ export function createPlayers(
   group.add(ball, ballShadow, mark);
 
   const at: Vec3 = { x: 0, y: 0, z: 0 };
+  const way = new Vector3();
 
   return {
     update() {
       players.forEach(({ body, shadow, ring, tag }, i) => {
         const { x, y, z } = drawnPlayer(match, i, at);
-        body.position.set(x, y + PLAYER.height / 2, z);
+        const { mode, heading } = match.players[i];
+        // Diving or on the sand, they lie along the way they went.
+        const flat = mode === "dive" || mode === "down";
+        body.position.set(x, y + (flat ? BODY : PLAYER.height / 2), z);
+        if (flat) {
+          body.quaternion.setFromUnitVectors(UP, way.set(heading.x, 0, heading.z));
+        } else {
+          body.quaternion.identity();
+        }
         shadow.position.set(x, FLOOR.shadow, z);
         ring.position.set(x, FLOOR.ring, z);
         tag.position.set(x, y + PLAYER.height + TAG.above, z);

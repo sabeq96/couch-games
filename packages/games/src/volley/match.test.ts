@@ -194,6 +194,15 @@ describe("bumps", () => {
     expect(events.some((e) => e.type === "bump")).toBe(false);
   });
 
+  it("go to the lower id of two team mates equally near", () => {
+    const m = new VolleyMatch(["d", "a", "b", "c"], () => 0.5);
+    serve(m);
+    Object.assign(get(m, "d").pos, { x: -4, z: 0.5 });
+    Object.assign(get(m, "b").pos, { x: -4, z: -0.5 });
+    drop(m, -4, 0, PLAYER.bumpHeight - 0.1);
+    expect(until(m, "bump").find((e) => e.type === "bump")).toMatchObject({ id: "b" });
+  });
+
   it("make a fourth touch a point for the others", () => {
     const m = make();
     serve(m);
@@ -285,6 +294,15 @@ describe("the end", () => {
     m.time = MATCH.length;
     expect(until(m, "win")).toEqual([{ type: "win", team: "left" }]);
     expect(until(m, "end")).toEqual([{ type: "end" }]);
+  });
+
+  it("starts no new rally when time runs out during the serve wait", () => {
+    const m = make();
+    lose(m, "right");
+    run(m, () => m.phase === "serve");
+    m.time = MATCH.length;
+    const events = until(m, "end");
+    expect(events).toEqual([{ type: "win", team: "left" }, { type: "end" }]);
   });
 
   it("plays exactly one more point from a tie", () => {

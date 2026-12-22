@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import { BALL, landing } from "./ball.ts";
 import type { Ball } from "./ball.ts";
-import { COURT, isIn, sideOf } from "./court.ts";
+import { COURT, sideOf } from "./court.ts";
 import { NET_GAP, PLAYER, newPlayer } from "./player.ts";
 import type { Player } from "./player.ts";
-import { TOUCH, aim, bump, bumper, crossed, noTouches, passTarget, touch } from "./touch.ts";
+import { TOUCH, bump, bumper, crossed, noTouches, passTarget, touch } from "./touch.ts";
 
 function falling(x: number, z: number, y = PLAYER.bumpHeight - 0.1): Ball {
   return { pos: { x, y, z }, vel: { x: 0, y: -1, z: 0 }, gravity: BALL.gravity, drift: 0 };
@@ -78,23 +78,6 @@ describe("passTarget", () => {
     expect(sideOf(to.x)).toBe("left");
     expect(to.x).toBeLessThanOrEqual(-NET_GAP);
     expect(Math.abs(to.z)).toBeLessThan(COURT.halfWidth);
-  });
-});
-
-describe("aim", () => {
-  it.each(["left", "right"] as const)("is in the other half for the %s team", (team) => {
-    const over = team === "left" ? 1 : -1;
-    const middle = aim(team, { x: 0, z: 0 });
-    expect(middle).toEqual({ x: (over * COURT.halfLength) / 2, z: 0 });
-    for (const x of [-1, 0, 1]) {
-      for (const z of [-1, 0, 1]) {
-        const to = aim(team, { x, z });
-        expect(to.x * over).toBeGreaterThan(0);
-        expect(isIn(to.x, to.z)).toBe(true);
-        expect(Math.abs(to.x)).toBeLessThan(COURT.halfLength);
-      }
-    }
-    expect(aim(team, { x: over, z: 0 }).x * over).toBeGreaterThan(middle.x * over);
   });
 });
 

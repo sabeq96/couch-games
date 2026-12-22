@@ -13,6 +13,7 @@ import {
 } from "three";
 import type { BufferGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { MODELS } from "./models.ts";
 
 /** Paints `g` with `colorAt` its share of the way along its first UV axis, or one colour. */
 function paint(g: BufferGeometry, colorAt: string | ((u: number) => string)): BufferGeometry {
@@ -31,37 +32,18 @@ function merge(parts: Array<BufferGeometry>): BufferGeometry {
   return out;
 }
 
-/** One strip of banana peel, curving down and out along `turn`. */
-const peel = (turn: number) => {
-  const curve = new CatmullRomCurve3([
-    new Vector3(0, 0.72, 0),
-    new Vector3(0.12, 0.6, 0),
-    new Vector3(0.34, 0.36, 0),
-    new Vector3(0.62, 0.12, 0),
-    new Vector3(0.9, 0.1, 0),
-  ]);
-  const [steps, sides] = [14, 8];
-  const g = new TubeGeometry(curve, steps, 0.16, sides);
-  const pos = g.getAttribute("position");
-  const p = new Vector3();
-  for (let i = 0; i <= steps; i++) {
-    // Thin at the stem and the tip.
-    const u = i / steps;
-    const k = 0.28 + 0.85 * Math.sin(Math.PI * Math.min(1, 0.06 + u * 0.92)) ** 0.7;
-    const middle = curve.getPointAt(u);
-    for (let s = 0; s <= sides; s++) {
-      const at = i * (sides + 1) + s;
-      p.fromBufferAttribute(pos, at).sub(middle).multiplyScalar(k).add(middle);
-      pos.setXYZ(at, p.x, p.y, p.z);
-    }
-  }
-  g.computeVertexNormals();
-  return paint(g.rotateY(turn), (u) => (u < 0.1 || u > 0.93 ? "#6b4a1c" : "#ffd92e"));
-};
-
-/** A peel lying open: three fat curved strips, dark at both ends. Vertex coloured. */
+/** A peel lying on the road, from the model `models/banana/`. Vertex coloured. */
 export function bananaGeometry(): BufferGeometry {
-  return merge([0, 1, 2].map((k) => peel((k * 2 * Math.PI) / 3)));
+  const parts = [...MODELS.get("banana").values()].map(({ geometry, color }) => {
+    const g = geometry.clone().rotateY(Math.PI / 2);
+    const rgb = new Color(color).toArray();
+    const count = g.getAttribute("position").count;
+    return g.setAttribute(
+      "color",
+      new Float32BufferAttribute(Array.from({ length: count }, () => rgb).flat(), 3),
+    );
+  });
+  return merge(parts);
 }
 
 /** A round bomb with a brass collar and a bent fuse; stands on y = 0. Vertex coloured. */

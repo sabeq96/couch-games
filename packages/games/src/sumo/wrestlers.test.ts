@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Matrix4, Scene, Vector3 } from "three";
 import type { BufferGeometry, InstancedMesh, Material, Mesh, Object3D, SkinnedMesh } from "three";
 import { describe, expect, it } from "vite-plus/test";
@@ -6,6 +7,9 @@ import type { SumoEvent } from "./match.ts";
 import { SUMO, setMode } from "./sumo.ts";
 import { BONES } from "./wrestlerModel.ts";
 import { createWrestlers } from "./wrestlers.ts";
+import { MODELS } from "./models.ts";
+
+await MODELS.load(async (url) => new Uint8Array(readFileSync(url)).buffer);
 
 function setup() {
   const scene = new Scene();

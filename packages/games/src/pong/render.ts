@@ -11,13 +11,11 @@ import {
   PerspectiveCamera,
   PointLight,
   Scene,
-  SphereGeometry,
   Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
 import type { BufferGeometry, Material, Object3D } from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -25,6 +23,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import type { FreeCamera } from "../freeCamera.ts";
 import { COURT, S, WALL_COLOR, buildArena, glow, toWorldX, toWorldZ } from "./arena.ts";
 import { Sparks, Trail } from "./fx.ts";
+import { MODELS } from "./models.ts";
 import type { MatchEvent, PongMatch, Side } from "./rules.ts";
 import { BALL, BASE_SPEED, FIELD, MAX_SPEED, PADDLE } from "./rules.ts";
 
@@ -52,6 +51,10 @@ const BLOOM = { strength: 0.4, radius: 0.3, threshold: 0.6, pointBoost: 0.3 };
 
 /** Indexed by smash level: none, silver, gold. */
 export const SMASH_COLORS = [WHITE, "#A9C4E6", "#FFC21A"];
+
+/** A copy of a part, because it is disposed with the scene. */
+const model = (asset: "ball" | "paddle", part: string) =>
+  MODELS.get(asset).get(part)!.geometry.clone();
 
 export interface PongRenderer {
   update(events: Array<MatchEvent>, dt: number): void;
@@ -117,13 +120,14 @@ export function createPongRenderer(
   composer.addPass(new OutputPass());
 
   // --- Paddles, their lights and the armed outline ---
-  const paddleGeometry = new RoundedBoxGeometry(
-    PADDLE.width * S,
-    PADDLE_TALL,
-    PADDLE.height * S,
-    3,
-    0.05,
-  );
+  // A paddle's long side runs along z.
+  const paddleGeometry = model("paddle", "core").rotateY(Math.PI / 2);
+  const capGeometry = model("paddle", "cap").rotateY(Math.PI / 2);
+  const capMaterial = new MeshStandardMaterial({
+    color: MODELS.get("paddle").get("cap")!.color,
+    roughness: 0.3,
+    metalness: 0.4,
+  });
   const auraGeometry = new EdgesGeometry(new BoxGeometry(1, 1, 1));
 
   const makeSide = (side: Side) => {
@@ -135,7 +139,8 @@ export function createPongRenderer(
       metalness: 0.2,
     });
     const paddle = new Mesh(paddleGeometry, material);
-    paddle.position.set(paddleX(side), PADDLE_TALL / 2, 0);
+    paddle.add(new Mesh(capGeometry, capMaterial));
+    paddle.position.x = paddleX(side);
     const light = new PointLight(colors[side], 2.5, 3.5, 1.2);
     light.position.set(paddleX(side) + (side === "left" ? 0.25 : -0.25), 0.35, 0);
     const auraMaterial = new LineBasicMaterial({ color: glow(WHITE, 1.6), transparent: true });
@@ -148,7 +153,7 @@ export function createPongRenderer(
 
   // --- Ball ---
   const ballMaterial = new MeshBasicMaterial({ color: glow(WHITE, 2) });
-  const ball = new Mesh(new SphereGeometry(BALL_R, 24, 16), ballMaterial);
+  const ball = new Mesh(model("ball", "ball"), ballMaterial);
   const ballLight = new PointLight(WHITE, 2, 2.5, 1.2);
   scene.add(ball, ballLight);
 
@@ -265,7 +270,7 @@ export function createPongRenderer(
         // Gold, then silver, outline while a smash tap is armed.
         s.aura.visible = armed > 0;
         s.auraMaterial.color.copy(glow(SMASH_COLORS[armed], 1.2));
-        s.aura.position.copy(s.paddle.position);
+        s.aura.position.copy(s.paddle.position).setY(PADDLE_TALL / 2);
         s.auraMaterial.opacity = 0.6 + 0.4 * Math.sin(time * 30);
       }
 

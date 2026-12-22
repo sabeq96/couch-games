@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Quaternion, Scene, Vector3 } from "three";
 import type { Object3D, SkinnedMesh } from "three";
 import { describe, expect, it } from "vite-plus/test";
@@ -7,6 +8,9 @@ import { SumoMatch } from "./match.ts";
 import { paceOf } from "./pace.ts";
 import { SUMO } from "./sumo.ts";
 import { createWrestlers } from "./wrestlers.ts";
+import { MODELS } from "./models.ts";
+
+await MODELS.load(async (url) => new Uint8Array(readFileSync(url)).buffer);
 
 const SCREENS = [
   ["16:9", 1920, 1080],

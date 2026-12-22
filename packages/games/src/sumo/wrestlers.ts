@@ -27,8 +27,15 @@ import type { SumoEvent, SumoMatch } from "./match.ts";
 import { addRimLight } from "./rimLight.ts";
 import { SUMO } from "./sumo.ts";
 import type { Vec2, Wrestler } from "./sumo.ts";
-import { BONES, RIG, boneInverses, buildStuds, buildWrestlerBody } from "./wrestlerModel.ts";
-import type { BoneName } from "./wrestlerModel.ts";
+import {
+  BONES,
+  RIG,
+  boneInverses,
+  buildStuds,
+  buildWrestlerBody,
+  extremes,
+} from "./wrestlerModel.ts";
+import type { BoneName, Extreme } from "./wrestlerModel.ts";
 import {
   bendLimb,
   blendPose,
@@ -70,8 +77,10 @@ const UNTUCK = 0.35;
 const BELLY = { rate: 17, damping: 0.16, lag: 0.3, max: 0.13 };
 const STRANDS = { rate: 11, damping: 0.18, lag: 1.1, max: 1 };
 /** Squash of the whole body; `hit` = speed (1/s) at full force. */
-const SQUASH = { rate: 21, damping: 0.3, hit: 9, launch: 4.5, land: 3, max: 0.38 };
+const SQUASH = { rate: 21, damping: 0.3, hit: 9, drum: 7.7, launch: 4.5, land: 3, max: 0.38 };
 const GROW = { rate: 13, damping: 0.42 };
+/** Where the soles are when he stands (m). */
+const SOLE = -0.01;
 const RING = { y: 0.03, inner: 0.98, outer: 1.12, tail: 0.65, reach: 1.5 };
 const STARS = { count: 4, orbit: 0.45, rate: 4.5 };
 /** Shows flushed skin and glowing edges at full charge; flickers this fast (rad/s) before dizziness. */
@@ -227,6 +236,10 @@ interface Figure {
   roll: number;
   rest: Quaternion;
   undone: number;
+  /** Lift that keeps him on the floor while he turns over. */
+  lift: number;
+  /** Drawn length of his pointer. */
+  pointer: number;
   squash: Spring;
   drop: Spring;
   bellyX: Spring;
@@ -331,6 +344,8 @@ function newFigure(
     roll: 0,
     rest: new Quaternion(),
     undone: 1,
+    lift: 0,
+    pointer: RING.tail,
     squash: spring(),
     drop: spring(),
     bellyX: spring(),
@@ -354,6 +369,8 @@ function reset(f: Figure, w: Wrestler): void {
   f.last.y = w.pos.y;
   f.tuck = f.roll = f.studSize = f.stars = 0;
   f.undone = 1;
+  f.lift = 0;
+  f.pointer = RING.tail;
   f.rest.identity();
   f.dyes.glow.value = 0;
   for (const s of [f.squash, f.drop, f.bellyX, f.bellyY, f.bellyZ, f.strandX, f.strandZ, f.size]) {
@@ -394,6 +411,17 @@ function hit(f: Figure, dx: number, dy: number, speed: number): void {
     f.unpress.rotation.y = -f.press.rotation.y;
     f.squash.v = speed;
   }
+}
+
+/** Height of his lowest point in the world, as last drawn. */
+function lowestPoint(f: Figure, points: Array<Extreme>): number {
+  const b = f.bones.ball.matrixWorld.elements;
+  let low = b[13] - RIG.ball * Math.hypot(b[1], b[5], b[9]);
+  for (const { bone, at } of points) {
+    const e = f.mesh.skeleton.bones[bone].matrixWorld.elements;
+    low = Math.min(low, e[1] * at.x + e[5] * at.y + e[9] * at.z + e[13]);
+  }
+  return low;
 }
 
 /** Turns the pose into bones. */
@@ -471,6 +499,7 @@ export function createWrestlers(
   const group = new Group();
   scene.add(group);
   const bodyGeometry = buildWrestlerBody();
+  const outline = extremes(bodyGeometry);
   const studGeometry = buildStuds();
   const studMaterial = new MeshStandardMaterial({
     color: "#e8edf5",
@@ -509,7 +538,8 @@ export function createWrestlers(
     depthFunc: GreaterDepth,
     depthWrite: false,
   });
-  const ghosts = instanced(markGeometry([[dart(1, 0.33), 0.008, 1]]), ghostMaterial, count);
+  // Above the ring and the pointer itself, so only what stands on the floor covers it.
+  const ghosts = instanced(markGeometry([[dart(1, 0.33), 0.06, 1]]), ghostMaterial, count);
   const stars = instanced(starGeometry(), starMaterial, count * STARS.count);
   const marks = [rings, pointers, ghosts, stars];
   [...figures.values()].forEach((f, i) => {
@@ -520,7 +550,37 @@ export function createWrestlers(
   ghosts.instanceMatrix = pointers.instanceMatrix;
   ghosts.instanceColor = pointers.instanceColor;
 
+  /** Whose shockwave the coming hits belong to, and whom it has thrown so far. */
+  let blaster: string | null = null;
+  const thrown = new Set<string>();
+
+  const squashBoth = (e: Extract<SumoEvent, { type: "hit" }>) => {
+    // A shockwave reports one hit per victim right after its pickup; it does not hit its maker.
+    const wave = e.by === blaster && !thrown.has(e.to);
+    if (wave) {
+      thrown.add(e.to);
+    } else {
+      blaster = null;
+    }
+    // Along the line between them: a shockwave's hits are placed on the victims themselves.
+    const by = match.wrestlers.find((x) => x.id === e.by)!;
+    const to = match.wrestlers.find((x) => x.id === e.to)!;
+    const dx = to.pos.x - by.pos.x;
+    const dy = to.pos.y - by.pos.y;
+    const speed = SQUASH.hit * (0.3 + 0.7 * e.force);
+    hit(figures.get(e.to)!, dx, dy, speed);
+    if (!wave) {
+      hit(figures.get(e.by)!, dx, dy, speed);
+    }
+  };
+
   const onEvent = (e: SumoEvent) => {
+    if (e.type === "hit") {
+      squashBoth(e);
+      return;
+    }
+    blaster = e.type === "pickup" && e.kind === "shockwave" ? e.id : null;
+    thrown.clear();
     if (e.type === "round") {
       for (const w of match.wrestlers) {
         reset(figures.get(w.id)!, w);
@@ -529,13 +589,9 @@ export function createWrestlers(
       const w = match.wrestlers.find((x) => x.id === e.id)!;
       const speed = -SQUASH.launch * (0.4 + 0.6 * e.power);
       hit(figures.get(e.id)!, Math.cos(w.heading), Math.sin(w.heading), speed);
-    } else if (e.type === "hit" || e.type === "drum") {
-      const force = e.type === "hit" ? e.force : 0.8;
-      for (const id of e.type === "hit" ? [e.by, e.to] : [e.id]) {
-        const w = match.wrestlers.find((x) => x.id === id)!;
-        const speed = SQUASH.hit * (0.3 + 0.7 * force);
-        hit(figures.get(id)!, w.pos.x - e.pos.x, w.pos.y - e.pos.y, speed);
-      }
+    } else if (e.type === "drum") {
+      const w = match.wrestlers.find((x) => x.id === e.id)!;
+      hit(figures.get(e.id)!, w.pos.x - e.pos.x, w.pos.y - e.pos.y, SQUASH.drum);
     }
   };
 
@@ -607,9 +663,7 @@ export function createWrestlers(
     // The ball rolls true to the floor; afterwards he comes undone rolling on until upright.
     yaw.setFromAxisAngle(UP, -w.heading);
     if (w.mode === "roll") {
-      if (f.undone >= 1 && f.tuck === 0) {
-        f.turn.copy(yaw);
-      }
+      // From how he was last drawn: his heading may already have bounced off something.
       f.tuck = Math.min(1, f.tuck + dt / TUCK);
       f.undone = 0;
       rollBy(f.turn, dx, dz, SUMO.radius * f.size.x);
@@ -651,6 +705,14 @@ export function createWrestlers(
     f.studs.position.copy(RIG.chest).multiplyScalar(-f.studs.scale.x);
 
     f.root.updateMatrixWorld(true);
+    // Head over heels he rests on whatever is lowest; once he falls there is no floor to rest on.
+    if (w.mode === "out") {
+      f.lift *= 1 - ease(dt, 0.1);
+    } else {
+      f.lift = f.tuck > 0 || f.undone < 1 ? SOLE - lowestPoint(f, outline) : 0;
+    }
+    f.root.position.y += f.lift;
+    f.root.updateMatrixWorld(true);
     f.head.set(0, RIG.top + 0.12, 0).applyMatrix4(f.bones.head.matrixWorld);
     // A name circling a rolling ball would be unreadable: it waits above.
     const above = w.height + (2 * SUMO.radius + 0.2) * f.size.x;
@@ -673,7 +735,9 @@ export function createWrestlers(
         w.pos.y + Math.sin(w.heading) * reach,
       );
       const long = RING.tail + (w.mode === "charge" ? w.power * RING.reach : 0);
-      pointers.setMatrixAt(i, matrix.compose(from, yaw, scale.set(long * wide, 1, wide)));
+      // It grows with the charge itself, and only shrinks back softly.
+      f.pointer = Math.max(long, f.pointer + (long - f.pointer) * ease(dt, 0.06));
+      pointers.setMatrixAt(i, matrix.compose(from, yaw, scale.set(f.pointer * wide, 1, wide)));
       pointers.setColorAt(i, tint.copy(f.color).multiplyScalar(1 + 0.5 * f.dyes.glow.value));
     }
 

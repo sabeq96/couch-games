@@ -1,8 +1,10 @@
-import { Scene } from "three";
-import type { BufferGeometry, Material, Mesh, Object3D } from "three";
+import { Matrix4, Scene, Vector3 } from "three";
+import type { BufferGeometry, InstancedMesh, Material, Mesh, Object3D, SkinnedMesh } from "three";
 import { describe, expect, it } from "vite-plus/test";
 import { SumoMatch } from "./match.ts";
+import type { SumoEvent } from "./match.ts";
 import { SUMO, setMode } from "./sumo.ts";
+import { BONES } from "./wrestlerModel.ts";
 import { createWrestlers } from "./wrestlers.ts";
 
 function setup() {
@@ -22,10 +24,12 @@ function setup() {
   return { scene, match, wrestlers, w, frames };
 }
 
-const isMesh = (o: Object3D): o is Mesh<BufferGeometry, Material> => "isMesh" in o;
+type Drawn = Mesh<BufferGeometry, Material>;
 
-function meshes(scene: Scene): Array<Mesh<BufferGeometry, Material>> {
-  const found: Array<Mesh<BufferGeometry, Material>> = [];
+const isMesh = (o: Object3D): o is Drawn => "isMesh" in o;
+
+function meshes(scene: Scene): Array<Drawn> {
+  const found: Array<Drawn> = [];
   scene.traverse((o) => {
     if (isMesh(o)) {
       found.push(o);
@@ -34,7 +38,38 @@ function meshes(scene: Scene): Array<Mesh<BufferGeometry, Material>> {
   return found;
 }
 
-const bodies = (scene: Scene) => meshes(scene).filter((m) => "isSkinnedMesh" in m);
+const isBody = (m: Drawn): m is Drawn & SkinnedMesh => "isSkinnedMesh" in m;
+const isInstanced = (m: Drawn): m is Drawn & InstancedMesh => "isInstancedMesh" in m;
+const bodies = (scene: Scene) => meshes(scene).filter(isBody);
+
+/** Turns and squashes with the body, but takes no part in any pose. */
+const core = (scene: Scene, index: number) =>
+  bodies(scene)[index].skeleton.bones[BONES.indexOf("ball")].matrixWorld;
+
+/** How far from round the body is drawn: 0 = not squashed. */
+function squash(scene: Scene, index: number): number {
+  const sizes = [0, 1, 2].map((i) => new Vector3().setFromMatrixColumn(core(scene, index), i));
+  const lengths = sizes.map((v) => v.length());
+  return Math.max(...lengths) / Math.min(...lengths) - 1;
+}
+
+/** Drawn length of the first wrestler's pointer. */
+function pointer(scene: Scene): number {
+  const matrix = new Matrix4();
+  meshes(scene).filter(isInstanced)[1].getMatrixAt(0, matrix);
+  return new Vector3().setFromMatrixColumn(matrix, 0).length();
+}
+
+/** Height of the lowest point of the first wrestler. */
+function lowest(scene: Scene): number {
+  const [body] = bodies(scene);
+  const at = new Vector3();
+  let low = Infinity;
+  for (let i = 0; i < body.geometry.getAttribute("position").count; i++) {
+    low = Math.min(low, body.getVertexPosition(i, at).y);
+  }
+  return low;
+}
 
 describe("head", () => {
   it("is just above a standing wrestler from the start", () => {
@@ -71,6 +106,109 @@ describe("head", () => {
     expect(head.z).toBeCloseTo(w.pos.y);
     expect(head.y).toBeGreaterThan(2 * SUMO.radius);
   });
+});
+
+it("does not flip him when a launch bounces off a drum in the same frame", () => {
+  const { scene, match, wrestlers, w } = setup();
+  match.update(SUMO.countdown);
+  const [drum] = match.drums;
+  const heading = 0.52;
+  const gap = SUMO.radius + drum.radius + 0.02;
+  w.pos = {
+    x: drum.pos.x - Math.cos(heading) * gap,
+    y: drum.pos.y - Math.sin(heading) * gap,
+  };
+  w.heading = heading;
+  match.input("a", { button: "dash", down: true });
+  match.update(1 / 60);
+  wrestlers.update(match.takeEvents(), 1 / 60);
+  match.input("a", { button: "dash", down: false });
+  const forward = new Vector3(1, 0, 0).transformDirection(core(scene, 0));
+  const turns = Array.from({ length: 20 }, () => {
+    match.update(1 / 60);
+    wrestlers.update(match.takeEvents(), 1 / 60);
+    const next = new Vector3(1, 0, 0).transformDirection(core(scene, 0));
+    const turn = next.angleTo(forward);
+    forward.copy(next);
+    return turn;
+  });
+  expect(Math.cos(w.heading - heading)).toBeLessThan(-0.9); // he did bounce back
+  expect(Math.max(...turns)).toBeLessThan(0.8);
+});
+
+/** Most that either wrestler is squashed after these events, placed on the second one. */
+const peaks = (events: (pos: { x: number; y: number }) => Array<SumoEvent>) => {
+  const { scene, match, wrestlers } = setup();
+  wrestlers.update(events({ ...match.wrestlers[1].pos }), 1 / 60);
+  const peak = [0, 0];
+  for (let i = 0; i < 20; i++) {
+    wrestlers.update([], 1 / 60);
+    peak.forEach((p, k) => (peak[k] = Math.max(p, squash(scene, k))));
+  }
+  return peak;
+};
+const hit = (pos: { x: number; y: number }): SumoEvent => {
+  return { type: "hit", by: "a", to: "b", pos, force: 0.6, blocked: false };
+};
+
+const wave = (pos: { x: number; y: number }): SumoEvent => {
+  return { type: "pickup", id: "a", kind: "shockwave", pos };
+};
+
+describe("squash", () => {
+  it("shows a hit even when it is placed right on the victim, on both of them", () => {
+    const [by, to] = peaks((pos) => [hit(pos)]);
+    expect(to).toBeGreaterThan(0.1);
+    expect(by).toBeGreaterThan(0.1);
+  });
+
+  it("spares whoever set off a shockwave, but not from a hit after it", () => {
+    const [by, to] = peaks((pos) => [wave(pos), hit(pos)]);
+    expect(to).toBeGreaterThan(0.1);
+    expect(by).toBeLessThan(0.01);
+    expect(peaks((pos) => [wave(pos), hit(pos), hit(pos)])[0]).toBeGreaterThan(0.1);
+  });
+});
+
+describe("pointer", () => {
+  it("shrinks back over several frames when a charge ends, and at once for a new round", () => {
+    const { scene, match, wrestlers, w, frames } = setup();
+    const rest = pointer(scene);
+    setMode(w, "charge");
+    w.power = 1;
+    frames(30);
+    const full = pointer(scene);
+    expect(full).toBeGreaterThan(rest + 1);
+    setMode(w, "walk");
+    frames(1);
+    expect(pointer(scene)).toBeGreaterThan(full - 0.6);
+    expect(pointer(scene)).toBeLessThan(full);
+    wrestlers.update([{ type: "round", round: 2, layout: match.layout }], 0);
+    expect(pointer(scene)).toBeCloseTo(rest);
+  });
+});
+
+it.each([4, 10, 18])("keeps him on the floor while rolling at %i m/s and standing up", (speed) => {
+  const { scene, w, frames } = setup();
+  let low = Infinity;
+  let high = -Infinity;
+  const watch = (n: number, v: number) => {
+    for (let i = 0; i < n; i++) {
+      frames(1, v);
+      low = Math.min(low, lowest(scene));
+      high = Math.max(high, lowest(scene));
+    }
+  };
+  for (const n of [17, 21, 25, 29]) {
+    setMode(w, "roll");
+    watch(n, speed);
+    setMode(w, "recover");
+    watch(27, 0);
+    setMode(w, "walk");
+    watch(15, 0);
+  }
+  expect(low).toBeGreaterThan(-0.05);
+  expect(high).toBeLessThan(0.08); // nor does he float
 });
 
 it("hides a wrestler once he is gone and brings him back clean for the next round", () => {

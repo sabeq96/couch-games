@@ -59,6 +59,8 @@ export const RIG = {
   fore: 0.36,
   /** Topknot top above the head's joint. */
   top: 0.5,
+  /** The ball with its belt. */
+  ball: 0.865,
 };
 
 /** Who gives a vertex its colour: its own, or times the wrestler's skin or belt colour. */
@@ -347,7 +349,7 @@ function limbs(): Array<BufferGeometry> {
 }
 
 const stripe = (half: number) =>
-  new SphereGeometry(0.865, 28, 4, 0, 2 * Math.PI, Math.PI / 2 - half, 2 * half);
+  new SphereGeometry(RIG.ball, 28, 4, 0, 2 * Math.PI, Math.PI / 2 - half, 2 * half);
 
 /** Darker toward the hems of a stripe. */
 const edge = (across: number, half: number) => (Math.abs(across) > half * 0.8 ? 0.7 : 1);
@@ -392,6 +394,40 @@ export function buildWrestlerBody(): BufferGeometry {
     ...limbs(),
     ...ball(),
   ]);
+}
+
+/** A point that may touch the floor, in the space of the bone at this index of `BONES`. */
+export interface Extreme {
+  bone: number;
+  at: Vector3;
+}
+
+/** The outermost vertices of the parts on each bone, but for the ball: that is just a sphere. */
+export function extremes(body: BufferGeometry): Array<Extreme> {
+  const pos = body.getAttribute("position");
+  const index = body.getAttribute("skinIndex");
+  const weight = body.getAttribute("skinWeight");
+  const inverses = boneInverses();
+  const byBone = BONES.map((): Array<Vector3> => []);
+  for (let i = 0; i < pos.count; i++) {
+    let main = 0;
+    for (let j = 1; j < 4; j++) {
+      main = weight.getComponent(i, j) > weight.getComponent(i, main) ? j : main;
+    }
+    const bone = index.getComponent(i, main);
+    byBone[bone].push(new Vector3().fromBufferAttribute(pos, i).applyMatrix4(inverses[bone]));
+  }
+  const sides = [-1, 0, 1];
+  const ways = sides
+    .flatMap((x) => sides.flatMap((y) => sides.map((z) => new Vector3(x, y, z))))
+    .filter((d) => d.lengthSq() > 0);
+  return byBone.flatMap((points, bone) => {
+    if (BONES[bone] === "ball") {
+      return [];
+    }
+    const outer = ways.map((d) => points.reduce((a, b) => (b.dot(d) > a.dot(d) ? b : a)));
+    return [...new Set(outer)].map((at) => ({ bone, at }));
+  });
 }
 
 /** Inverse of each bone's place at rest: only the torso parts are modelled away from their joint. */

@@ -215,9 +215,10 @@ const POSES: Record<PoseKind, (p: Pose, i: PoseInput) => void> = {
     p.hipY = 0.1;
     p.lean = 0.3;
     p.curl = 0.5;
-    p.headX = 0.12;
-    p.headY = 0;
-    p.nod = 0.2;
+    // Head back, so the face looks out of the ball and the topknot lies along it.
+    p.headX = 0.04;
+    p.headY = -0.1;
+    p.nod = -0.7;
     feet(p, 0.72, 0.16, 0.34);
     p.toeL = p.toeR = -1.1;
     hands(p, 0.72, 0.8, 0.52);

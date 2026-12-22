@@ -72,7 +72,7 @@ const TINTS: Partial<Record<Model, Record<string, Tint>>> = {
   cactus: { tint: (t) => mix("#508a44", "#74ab50", t) },
   rock: { tint: (t) => mix("#908578", "#a99e90", t) },
   boulder: { tint: (t) => mix("#cc8448", "#e0a262", t) },
-  haystack: { tint: (t) => mix("#d8b54a", "#bf9433", t) },
+  haystack: { tint: (t) => mix("#f2c230", "#d9a520", t) },
   tyres: { tint: (t) => (t < 0.6 ? "#4a3428" : t < 0.8 ? "#f4ead0" : "#c8553c") },
   house: { tint: (t) => PICK(WALLS, t), tint2: (t) => mix("#a8432f", "#e0803e", twist(t)) },
   barn: { tint: (t) => mix("#a8432f", "#8f3626", t) },

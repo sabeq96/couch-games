@@ -9,7 +9,7 @@ import type { Player } from "./player.ts";
  * A bumped ball flies `flight` s; the stick moves a pass by `nudge` m. Aimed balls stay `margin` m inside the side lines. A bump is clean from a player who
  * stood still for `still` s.
  */
-export const TOUCH = { flight: 1.3, nudge: 1.5, margin: 0.5, still: 0.25 };
+export const TOUCH = { flight: 1.6, nudge: 1.5, margin: 0.5, still: 0.25 };
 
 export interface Touches {
   /** Of whoever touched last. */

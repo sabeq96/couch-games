@@ -19,7 +19,7 @@ export { DIVE };
  */
 export const ATTACK = {
   armed: 0.25,
-  reach: 1.3,
+  reach: 1.6,
   slow: 0.8,
   fast: 0.45,
   drop: 1.1,

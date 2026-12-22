@@ -19,7 +19,6 @@ function play(matches: number) {
   /** Points by how they were won. */
   const points: Record<string, number> = {};
   const happened = { block: 0, drop: 0, super: 0, dive: 0 };
-  let seconds = 0;
   for (let seed = 1; seed <= matches; seed++) {
     const random = seeded(seed);
     const ids = botPlayers(4, []).map((b) => b.id);
@@ -39,9 +38,8 @@ function play(matches: number) {
       }
     }
     ended += match.phase === "over" ? 1 : 0;
-    seconds += match.time;
   }
-  return { ended, points, happened, seconds: seconds / matches };
+  return { ended, points, happened };
 }
 
 describe("balance", () => {

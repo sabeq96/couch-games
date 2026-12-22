@@ -92,7 +92,7 @@ describe("a match nobody plays", () => {
     }
     expect(ended).toBe(true);
     expect(m.phase).toBe("over");
-    expect(serves[0]).toBeCloseTo(MATCH.serveWait, 1);
+    expect(serves[0]).toBeCloseTo(MATCH.firstServeWait, 1);
     serves.slice(1).forEach((t, i) => {
       expect(t - points[i]).toBeCloseTo(MATCH.pointPause + MATCH.serveWait, 1);
     });

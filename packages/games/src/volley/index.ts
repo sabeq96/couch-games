@@ -26,7 +26,6 @@ function start(ctx: GameContext): GameInstance {
     ctx.container,
     match,
     Object.fromEntries(entrants.map((e) => [e.id, e.color])),
-    calm,
     undefined,
     Object.fromEntries(entrants.map((e) => [e.id, e.name])),
   );

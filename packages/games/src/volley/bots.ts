@@ -28,7 +28,7 @@ const BOT = {
   /** Seconds before it has seen where a new flight of the ball goes. */
   reaction: [0.3, 0.6] as Range,
   /** m it may be wrong by about where the ball lands. */
-  error: 0.85,
+  error: 0.92,
   /** Seconds it waits before it serves. */
   serve: [0.8, 2] as Range,
   /** How far the stick goes, either way, to aim a serve: depth and across. */
@@ -44,7 +44,7 @@ const BOT = {
   /** Share of its attacks that are drop shots. */
   drops: 0.4,
   /** Share of its spikes it holds back to the top of the jump. */
-  patient: 0.4,
+  patient: 0.1,
   /** Share of flights on which it will dive for a ball it cannot walk to. */
   dives: 0.5,
   /** How far the stick goes across to aim an attack. */

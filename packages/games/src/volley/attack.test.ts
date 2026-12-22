@@ -192,6 +192,102 @@ describe("spike", () => {
   });
 });
 
+/**
+ * "a" passes `far` m to "c", who waits on the landing spot and jumps `wait` steps later, pressing A
+ * whenever `pressing` says; whether "c" gets a spike.
+ */
+function hitsPass(far: number, wait: number, pressing: (c: Player) => boolean): boolean {
+  const m = rally();
+  put(m, "a", -4, -far / 2);
+  const c = put(m, "c", -4, far / 2);
+  ballAt(m, -4, PLAYER.bumpHeight - 0.1, -far / 2, 0, -1);
+  expect(find(steps(m, MATCH.step), "bump")).toMatchObject({ id: "a" });
+  steps(m, wait * MATCH.step);
+  m.input("c", JUMP);
+  while (c.mode === "air") {
+    if (pressing(c)) {
+      m.input("c", PRESS);
+    }
+    if (find(steps(m, MATCH.step), "spike")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const atTop = (c: Player) => Math.abs(c.vy) / BALL.gravity <= ATTACK.perfect;
+
+describe.each([2, 4, 6])("a pass of %s m", (far) => {
+  const waits = Array.from({ length: 2 / MATCH.step }, (_, i) => i);
+
+  it("can be hit at every jump time across one window", () => {
+    const hits = waits.filter((wait) => hitsPass(far, wait, () => true));
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.at(-1)! - hits[0] + 1).toBe(hits.length);
+  });
+
+  it("can be hit at the best moment of a jump", () => {
+    expect(waits.some((wait) => hitsPass(far, wait, atTop))).toBe(true);
+  });
+});
+
+describe("after the third touch", () => {
+  it("leaves a spike on its way over to a team mate's press", () => {
+    const m = rally();
+    put(m, "a", -1.2, 0);
+    put(m, "c", -1.2, 0.4);
+    m.touches = { team: "left", count: 2, last: "c" };
+    m.input("a", JUMP);
+    m.input("c", JUMP);
+    steps(m, RISE);
+    toHand(m, "a");
+    m.input("a", PRESS);
+    expect(find(steps(m, MATCH.step), "spike")).toMatchObject({ id: "a" });
+    m.input("c", PRESS);
+    const events = steps(m, 0.3);
+    expect(find(events, "spike")).toBeUndefined();
+    expect(find(events, "point")).toBeUndefined();
+    expect(sideOf(m.ball.pos.x)).toBe("right");
+  });
+
+  it("leaves a bump on its way over to a team mate under it", () => {
+    const m = rally();
+    put(m, "c", -0.6, 0);
+    m.touches = { team: "left", count: MATCH.touches, last: "a" };
+    ballAt(m, -0.5, PLAYER.bumpHeight - 0.1, 0, 4, -0.1);
+    const events = steps(m, MATCH.step);
+    expect(find(events, "bump")).toBeUndefined();
+    expect(find(events, "point")).toBeUndefined();
+  });
+
+  it("still faults a team mate who plays it coming back off the net", () => {
+    const m = rally();
+    put(m, "c", -0.6, 0);
+    m.touches = { team: "left", count: MATCH.touches, last: "a" };
+    ballAt(m, -0.5, PLAYER.bumpHeight - 0.1, 0, -1, -1);
+    expect(find(steps(m, MATCH.step), "point")).toMatchObject({ team: "right", how: "error" });
+  });
+});
+
+describe("a point after an earlier attack", () => {
+  it.each(["bump", "dive"])("is not called by it once a %s has gone over", (by) => {
+    const { m } = attack(RISE);
+    park(m);
+    steps(m, 1);
+    m.touches = { team: "left", count: 2, last: "c" };
+    const a = put(m, "a", -4, 0);
+    put(m, "b", 7, -5);
+    put(m, "d", 7, 5);
+    ballAt(m, a.pos.x, 1, a.pos.z - 0.5, 0, -1);
+    if (by === "dive") {
+      m.input("a", PRESS);
+    }
+    const events = steps(m, 4);
+    expect(find(events, "bump")).toMatchObject({ id: "a" });
+    expect(find(events, "point")).toMatchObject({ team: "left", how: "error" });
+  });
+});
+
 describe("attack at the net", () => {
   it.each([-0.1, -0.5])("still flies hard from a low ball %s m off it", (x) => {
     for (const stick of [-1, 0, 1]) {

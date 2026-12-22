@@ -29,7 +29,6 @@ function start(container: HTMLElement, { view }: Picked): PreviewScene {
     container,
     match,
     Object.fromEntries(bots.map((b) => [b.id, b.color])),
-    calm,
     free,
     Object.fromEntries(bots.map((b) => [b.id, b.name])),
   );

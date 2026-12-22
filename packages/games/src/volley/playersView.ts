@@ -102,12 +102,11 @@ function ballShape(asset: "ball" | "coconut", part: string): BufferGeometry {
   return geometry.scale(k, k, k);
 }
 
-function crabModel(keep: (material: Material) => void): Group {
+function crabModel(keep: (...made: Array<{ dispose(): void }>) => void): Group {
   const crab = new Group();
   for (const { geometry, color } of MODELS.get("crab").values()) {
-    const material = toyMaterial({ color });
-    keep(material);
-    const mesh = new Mesh(geometry, material);
+    const mesh = new Mesh(geometry.clone(), toyMaterial({ color }));
+    keep(mesh.geometry, mesh.material);
     mesh.castShadow = true;
     crab.add(mesh);
   }
@@ -134,9 +133,18 @@ export function createPlayers(
     return mesh;
   };
 
+  // Copies of the loaded shapes: drawing hangs on to a geometry until it is disposed.
+  const body = new Map(
+    [...MODELS.get("beach_player")].map(([name, { geometry, color }]) => {
+      const copy = geometry.clone();
+      parts.push(copy);
+      return [name, { geometry: copy, color }];
+    }),
+  );
+
   const players = match.players.map((p) => {
     const { name, color } = who.get(p.id)!;
-    const model = createPlayerModel(color, p.team);
+    const model = createPlayerModel(body, color, p.team);
     parts.push(model);
     const shadow = keep(decal(new CircleGeometry(BODY, 24), PALETTE.wood, 0.3));
     const ring = keep(decal(new RingGeometry(RING.inner, RING.outer, 32), color, 1));
@@ -157,7 +165,7 @@ export function createPlayers(
   // It casts no shadow from the sun: that one falls aside and reads as where the ball is.
   const ballShadow = keep(decal(new CircleGeometry(BALL.radius, 24), PALETTE.wood, 0.45));
   const mark = keep(decal(new RingGeometry(MARK.inner, MARK.outer, 32), PALETTE.brick, 0.9));
-  const crab = crabModel((material) => parts.push(material));
+  const crab = crabModel((...made) => parts.push(...made));
   group.add(ball, ballShadow, mark, crab);
 
   const at: Vec3 = { x: 0, y: 0, z: 0 };

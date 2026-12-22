@@ -15,13 +15,12 @@ export interface VolleyRenderer {
 
 /**
  * Draws the match into `container`, sized to it. `colors` and `names` are by player id; without a name
- * none is written. `_calm` = without shaking, for effects to come. `free` looks from its own place.
+ * none is written. `free` looks from its own place.
  */
 export function createRenderer(
   container: HTMLElement,
   match: VolleyMatch,
   colors: Record<string, string>,
-  _calm: boolean,
   free?: FreeCamera,
   names: Record<string, string> = {},
 ): VolleyRenderer {

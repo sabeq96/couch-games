@@ -8,6 +8,15 @@ import type { How, VolleyEvent, VolleyMatch } from "./match.ts";
 
 const CALL = 1.4; // s a call stays
 const TEAMS: ReadonlyArray<Team> = ["left", "right"];
+/** Control → what it does, shown until the first serve. */
+const HOW_TO_PLAY = [
+  ["Stick", "move and aim"],
+  ["B", "jump"],
+  ["A in the air", "attack"],
+  ["Stick back + A", "drop shot"],
+  ["A on the sand", "dive"],
+  ["Jump at the net", "block"],
+];
 const HOW: Record<How, string> = {
   spike: "Spike!",
   drop: "Drop shot!",
@@ -42,6 +51,11 @@ const STYLE = `${HUD_STYLE}
 .volley-call small { display: block; font-size: calc(3.6 * var(--u)); }
 .volley-call.show { animation: volley-grow 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
 @keyframes volley-grow { from { scale: 0.4; } }
+.volley-how { position: absolute; bottom: calc(1.4 * var(--u)); left: 50%; translate: -50%; white-space: nowrap;
+  display: grid; grid-template-columns: repeat(3, auto auto); gap: calc(0.5 * var(--u)) calc(1.2 * var(--u));
+  padding: calc(1 * var(--u)) calc(2 * var(--u)); font-size: calc(2.6 * var(--u)); }
+.volley-how b { color: var(--gold); text-align: right; }
+.volley-how span { margin-right: calc(1.2 * var(--u)); }
 `;
 
 export interface VolleyHud {
@@ -118,6 +132,15 @@ export function createHud(
   };
   call.style.display = "none";
 
+  const how = div(root, "toy-panel volley-how");
+  for (const [control, does] of HOW_TO_PLAY) {
+    const key = document.createElement("b");
+    key.textContent = control;
+    const what = document.createElement("span");
+    what.textContent = does;
+    how.append(key, what);
+  }
+
   const names = (team: Team) =>
     mates(team)
       .map((e) => e.name)
@@ -127,6 +150,7 @@ export function createHud(
   let sand: "in" | "out" | null = null;
   const hear = (e: VolleyEvent) => {
     if (e.type === "serve") {
+      how.style.display = "none";
       sand = null;
     } else if (e.type === "spike" && !e.drop) {
       shout("SPIKE!", "");

@@ -6,12 +6,12 @@ Two against two on a beach court, for 1–4 players. Bots take the free places. 
 
 - **Goal:** most points in 4 minutes. The rally in play finishes; a tie plays one more point.
 - **Teams:** by join order: left, right, left, right.
-- **Serve:** the side that lost the point serves, team mates in turn. A serves, the stick aims. It serves itself after 3 s.
+- **Serve:** the side that lost the point serves, team mates in turn. A serves, the stick aims. It serves itself after 3 s; the first one after 6 s, while how to play is up.
 - **Bump:** a ball reaching a standing player is bumped up. The first two touches go to the team mate, the third over the net.
 - **Attack:** jump and press A by the ball. The nearer the top of the jump, the faster. With the stick pulled back it is a drop shot.
 - **Block:** a player in the air at the net when the ball comes over sends it back. It counts as no one's touch.
 - **Dive:** A on the sand. A ball reached is lobbed high; a miss leaves the diver down for 0.8 s.
-- **Point:** the ball in the sand, out of bounds, or a fourth touch.
+- **Point:** the ball in the sand, out of bounds, or a fourth touch. While a third touch is on its way over, that side's touches are ignored; if the net sends it back, touching it is a fourth.
 - **Super spike:** two clean bumps, then a spike pressed within 0.1 s of the top of the jump. It flies much faster and knocks its receiver down for 1 s; the ball still pops up.
 - **Hot ball:** shots over the net get faster each time the ball crosses it; passes keep their arc. From the 6th crossing it glows and the point is worth 2.
 - **Final rush:** in the last 30 s every point is worth 2. A point is never worth more.
@@ -22,6 +22,7 @@ Two against two on a beach court, for 1–4 players. Bots take the free places. 
 ## Features
 
 - **Match.** As a player I want a 4 minute match of two against two on one shared screen, so that the whole couch plays at once.
+- **How to play.** As a player I want the controls on screen before the first serve, each with what it does, so that I can start without being told.
 - **Serve.** As a player I want to serve with A and aim with the stick, the serve going by itself if I wait, so that the game never stalls.
 - **Bump.** As a player I want to play the ball just by standing under it, steering it with the stick, so that I can rally from the first minute.
 - **Move and jump.** As a player I want to walk with the stick and jump with B, so that I can get to the ball and meet it high.

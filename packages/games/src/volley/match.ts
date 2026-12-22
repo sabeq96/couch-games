@@ -31,13 +31,15 @@ export type VolleyEvent =
   | { type: "end" };
 
 /**
- * `length` s of play; the server has `serveWait` s before the ball serves itself, and for
- * `serveGrace` s after it their A does not dive. `touches` = the most a side may take.
+ * `length` s of play; the server has `serveWait` s before the ball serves itself (`firstServeWait`
+ * for the first one, while how to play is up), and for `serveGrace` s after it their A does not
+ * dive. `touches` = the most a side may take.
  */
 export const MATCH = {
   step: 1 / 60,
   length: 240,
   serveWait: 3,
+  firstServeWait: 6,
   serveGrace: 0.6,
   pointPause: 1.5,
   endPause: 2,
@@ -203,7 +205,9 @@ export class VolleyMatch {
       this.rally(dt);
     } else if (this.phase === "serve") {
       // Time may run out while the server waits.
-      if (!this.judge() && this.phaseTime >= MATCH.serveWait - 1e-9) {
+      const first = this.serves.left + this.serves.right === 1;
+      const wait = first ? MATCH.firstServeWait : MATCH.serveWait;
+      if (!this.judge() && this.phaseTime >= wait - 1e-9) {
         this.serve();
       }
     } else if (this.winner) {
@@ -302,6 +306,10 @@ export class VolleyMatch {
     }
     const mate = players.find((x) => x.team === p.team && x !== p)!;
     const last = this.touches.count >= MATCH.touches;
+    if (last) {
+      // The ball going back over is no attack: the point is not called by an earlier one.
+      delete this.attacks[p.team];
+    }
     const to = last ? aimOf(p.team, p.stick) : passTarget(p, mate);
     // Only a ball going over is sped up: a pass needs its height for the attack.
     const quicker = last ? flightFactor(this.crossings) : 1;
@@ -333,10 +341,16 @@ export class VolleyMatch {
     }
   }
 
-  /** Counts a touch; a fourth one loses the point and says no. */
+  /**
+   * Counts a touch and says whether the ball is theirs to play. After a third touch it is not while
+   * it is on its way over; coming back off the net, a fourth touch loses the point.
+   */
   private take(p: Player): boolean {
     if (this.touches.team === p.team && this.touches.count >= MATCH.touches) {
-      this.point(other(p.team), "error");
+      const over = p.team === "left" ? 1 : -1;
+      if (this.ball.vel.x * over <= 0) {
+        this.point(other(p.team), "error");
+      }
       return false;
     }
     touch(this.touches, p);

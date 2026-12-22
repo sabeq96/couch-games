@@ -1,6 +1,6 @@
 import { Group, Mesh } from "three";
 import type { Team } from "./court.ts";
-import { MODELS } from "./models.ts";
+import type { Part } from "../stl.ts";
 import { PLAYER } from "./player.ts";
 import type { Mode } from "./player.ts";
 import { toyMaterial } from "../look.ts";
@@ -38,8 +38,12 @@ export interface PlayerModel {
   dispose(): void;
 }
 
-export function createPlayerModel(color: string, team: Team): PlayerModel {
-  const parts = MODELS.get("beach_player");
+/** `parts` are of the `beach_player` model; their geometries stay the caller's to free. */
+export function createPlayerModel(
+  parts: ReadonlyMap<string, Part>,
+  color: string,
+  team: Team,
+): PlayerModel {
   const group = new Group();
   group.rotation.order = "YXZ";
   const materials: Array<{ dispose(): void }> = [];

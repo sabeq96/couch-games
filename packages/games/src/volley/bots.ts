@@ -3,6 +3,7 @@ import { landing } from "./ball.ts";
 import { isIn, sideOf, startSpot } from "./court.ts";
 import type { Spot } from "./court.ts";
 import type { VolleyMatch } from "./match.ts";
+import { PLAYER } from "./player.ts";
 import type { Player } from "./player.ts";
 
 const NAMES = [
@@ -29,6 +30,8 @@ const BOT = {
   serve: [0.8, 2] as Range,
   /** How far the stick goes, either way, to aim a serve: depth and across. */
   aim: { x: 0.5, z: 0.7 },
+  /** Seconds a person stands still before it stops waiting for them to move. */
+  idle: 0.5,
   /** m from its goal at which it stands still. */
   there: 0.15,
 };
@@ -112,7 +115,8 @@ export function createBots(
 
   /**
    * Whether the ball coming down at `spot` is this one's to take, not their team mate's. Each judges
-   * by their own guess, so now and then both leave one that falls between them.
+   * by their own guess, so now and then both leave one that falls between them. A person who stands
+   * still out of reach of it is not waited for: they may have put their phone down.
    */
   const mine = (me: Player, spot: Spot): boolean => {
     if (sideOf(spot.x) !== me.team || !isIn(spot.x, spot.z) || match.touches.last === me.id) {
@@ -120,11 +124,14 @@ export function createBots(
     }
     const away = (p: Player) => Math.hypot(p.pos.x - spot.x, p.pos.z - spot.z);
     const order = (p: Player) => match.players.indexOf(p);
+    const idle = (p: Player) =>
+      !ids.includes(p.id) && p.stillFor > BOT.idle && away(p) > PLAYER.reach;
     return match.players.every(
       (p) =>
         p === me ||
         p.team !== me.team ||
         p.id === match.touches.last ||
+        idle(p) ||
         away(me) < away(p) ||
         (away(me) === away(p) && order(me) < order(p)),
     );

@@ -4,6 +4,7 @@ import { landing } from "./ball.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import { sideOf, startSpot } from "./court.ts";
 import { MATCH, VolleyMatch } from "./match.ts";
+import { PLAYER } from "./player.ts";
 
 const FRAME = MATCH.step;
 
@@ -192,6 +193,28 @@ describe("bots", () => {
     expect(far.stick.z).toBeLessThan(-0.5);
     expect(near.stick.x).toBeLessThanOrEqual(0); // home, not after the ball
     expect(near.stick.z).toBeCloseTo(0);
+  });
+
+  it.each([
+    ["take the ball from an idle person who cannot reach it", PLAYER.reach + 0.5, true],
+    ["leave the ball to an idle person who can reach it", PLAYER.reach - 0.3, false],
+  ])("%s", (_, off, goes) => {
+    const random = seeded(1);
+    const [bot] = botPlayers(1, []);
+    const match = new VolleyMatch(["me", "them", bot.id], random);
+    const drive = createBots(match, [bot.id], random);
+    const [person, , mate] = match.players;
+    match.phase = "rally";
+    Object.assign(match.ball.pos, { x: 2, y: 4, z: 0 });
+    Object.assign(match.ball.vel, { x: -4, y: 2, z: 0 });
+    match.ball.vel.x = -6 / landing(match.ball).time; // lands at (-4, 0)
+    Object.assign(person.pos, { x: -4, z: off });
+    person.stillFor = 1;
+    Object.assign(mate.pos, { x: -4, z: -3 });
+    for (let s = 0; s < 0.5; s += FRAME) {
+      drive(FRAME);
+    }
+    expect(mate.stick.z > 0.5).toBe(goes);
   });
 
   it("rally across the net, and sometimes miss", () => {

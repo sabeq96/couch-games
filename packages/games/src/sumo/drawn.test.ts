@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Matrix4, Scene, Vector3 } from "three";
 import type { InstancedMesh, Object3D } from "three";
 import { describe, expect, it } from "vite-plus/test";
@@ -6,6 +7,9 @@ import { SumoMatch } from "./match.ts";
 import { PACE } from "./pace.ts";
 import { SUMO } from "./sumo.ts";
 import { createWrestlers } from "./wrestlers.ts";
+import { MODELS } from "./models.ts";
+
+await MODELS.load(async (url) => new Uint8Array(readFileSync(url)).buffer);
 
 /** A fight on a platform with an empty middle; the first wrestler rolls at full speed through it. */
 function rolling() {

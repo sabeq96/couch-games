@@ -1,6 +1,7 @@
 import {
   AmbientLight,
   BoxGeometry,
+  BufferAttribute,
   Color,
   DirectionalLight,
   FogExp2,
@@ -12,7 +13,9 @@ import {
   PlaneGeometry,
   RingGeometry,
 } from "three";
-import type { Scene } from "three";
+import type { BufferGeometry, Scene } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { MODELS } from "./models.ts";
 import type { Side } from "./rules.ts";
 import { FIELD } from "./rules.ts";
 
@@ -36,6 +39,26 @@ export interface Arena {
   walls: { top: MeshBasicMaterial; bottom: MeshBasicMaterial };
   // Goal-line strips in each player's colour.
   goals: Record<Side, MeshBasicMaterial>;
+}
+
+/** How much brighter than the rail its posts glow. */
+const POST_GLOW = 1.6;
+
+/** A wall `length` long along x, made of as many of the 1 m wall models as come closest. */
+function wallModel(length: number): BufferGeometry {
+  const segments = Math.round(length);
+  const parts = [...MODELS.get("wall")].flatMap(([name, { geometry }]) => {
+    const light = name === "post" ? POST_GLOW : 1;
+    return Array.from({ length: segments }, (_, i) => {
+      const part = geometry.clone().translate(i - (segments - 1) / 2, 0, 0);
+      const count = part.getAttribute("position").count;
+      return part.setAttribute(
+        "color",
+        new BufferAttribute(new Float32Array(count * 3).fill(light), 3),
+      );
+    });
+  });
+  return mergeGeometries(parts).scale(length / segments, 1, 1);
 }
 
 // The static court: dark floor, a grid fading into the fog, glowing walls, centre line and goal lines.
@@ -82,15 +105,14 @@ export function buildArena(scene: Scene, colors: Record<Side, string>): Arena {
   court.add(circle);
 
   // Glowing walls along the top and bottom edges, slightly outside the field so the ball touches them.
-  const wallGeometry = new BoxGeometry(COURT.width + 0.24, 0.14, 0.06);
-  const walls = {
-    top: new MeshBasicMaterial({ color: glow(WALL_COLOR, 1.4) }),
-    bottom: new MeshBasicMaterial({ color: glow(WALL_COLOR, 1.4) }),
-  };
+  const wallGeometry = wallModel(COURT.width + 0.24);
+  const wallMaterial = () =>
+    new MeshBasicMaterial({ color: glow(WALL_COLOR, 1.4), vertexColors: true });
+  const walls = { top: wallMaterial(), bottom: wallMaterial() };
   const top = new Mesh(wallGeometry, walls.top);
-  top.position.set(0, 0.07, -COURT.depth / 2 - 0.03);
+  top.position.set(0, 0, -COURT.depth / 2 - 0.03);
   const bottom = new Mesh(wallGeometry, walls.bottom);
-  bottom.position.set(0, 0.07, COURT.depth / 2 + 0.03);
+  bottom.position.set(0, 0, COURT.depth / 2 + 0.03);
   court.add(top, bottom);
 
   // Goal lines in each player's colour.

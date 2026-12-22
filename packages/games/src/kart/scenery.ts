@@ -21,8 +21,8 @@ import type { MeshStandardMaterialParameters, Texture } from "three";
 import { canvasTexture } from "./canvas.ts";
 import type { Setting } from "./conditions.ts";
 import { decorFor } from "./decor.ts";
-import type { AddPart, ShapeName } from "./decorParts.ts";
-import { decorParts, farShapes, shapes } from "./decorParts.ts";
+import type { AddPart, ShapeName, Surface } from "./decorParts.ts";
+import { decorParts, shapes, stand } from "./decorParts.ts";
 import { SHADOW } from "./mesh.ts";
 import { RAMP, deckHeight } from "./pose.ts";
 import type { Air, Chunks } from "./shader.ts";
@@ -34,6 +34,9 @@ const FENCE_STEP = 2; // m of centre line per fence segment
 const CURVED = 0.04; // rad of heading change over 10 m above which the fence is a red/white barrier
 const LAMP_STEP = 60; // m between lamp posts on each side
 const SAIL_SPEED = 0.4; // rad/s
+const ARCH_TALL = 8; // m, as the model of the arch is
+const SAILS = "windmill/sails";
+const FLOWERS = "flowers/tint";
 
 /** Barrier and kerb colours. */
 export const RED = new Color("#d5281e");
@@ -78,17 +81,14 @@ function fenceParts(place: Place, setting: Setting): void {
         1,
       ).multiply(new Matrix4().makeRotationZ(Math.atan2(h1 - h0, flat)));
       place(base, (add) => {
+        const size = [len / FENCE_STEP, 1, 1] as const;
         if (gap) {
-          add("box", [0, 0.1, 0], [len + 0.02, 0.3, 0.3], RED);
-          add("box", [0, 0.9, 0], [len + 0.02, 0.2, 0.2], RED);
-          add("box", [0, 0.1, 0], [0.12, 0.9, 0.12], WHITE);
+          // As girders across the gorge.
+          stand(add, "fence", { size, colors: { tint: RED } });
         } else if (Math.abs(turnAt((a0 + a1) / 2)) > CURVED) {
-          add("barrier", [0, 0, 0], [len + 0.02, 0.85, 0.75], i % 2 === 0 ? RED : WHITE);
+          stand(add, "barrier", { size, colors: { tint: i % 2 === 0 ? RED : WHITE } });
         } else {
-          add("box", [-len / 2, -0.2, 0], [0.18, 1.3, 0.18], wood);
-          add("box", [0, 0.45, 0], [len, 0.12, 0.07], wood);
-          add("box", [0, 0.9, 0], [len, 0.12, 0.07], wood);
-          add("point", [-len / 2, 1.1, 0], [0.24, 0.16, 0.24], wood);
+          stand(add, "fence", { size, colors: { tint: wood } });
         }
       });
     }
@@ -103,17 +103,9 @@ function archParts(place: Place): void {
       [j.along - 0.5, 11],
     ]) {
       const { pos, heading } = pointAt(along);
-      const span = FENCE.offset + 0.8;
-      place(objectMatrix(pos.x, roadHeight(along), pos.y, heading, 1), (add) => {
-        for (const z of [-span, span]) {
-          for (let y = 0; y < height; y++) {
-            add("box", [0, y, z], [0.8, 1, 0.8], y % 2 === 0 ? RED : WHITE);
-          }
-          add("glow", [0, height + 0.9, z], [0.9, 0.9, 0.9], "#ffd75a");
-        }
-        add("box", [0, height, 0], [0.8, 0.9, 2 * span + 0.8], RED);
-        add("glow", [-0.42, height + 0.25, 0], [0.1, 0.4, 2 * span - 1], "#ffd75a");
-      });
+      place(objectMatrix(pos.x, roadHeight(along), pos.y, heading, 1), (add) =>
+        stand(add, "jump_arch", { size: [1, height / ARCH_TALL, 1] }),
+      );
     }
   }
 }
@@ -154,11 +146,7 @@ function lampParts(place: Place): Array<Head> {
     // Face the road: right of travel is heading + π/2, so the left-side lamps face that way.
     const facing = heading - (s * Math.PI) / 2;
     const ground = roadHeight(along);
-    place(objectMatrix(pos.x, ground, pos.y, facing, 1), (add) => {
-      add("cyl", [0, 0, 0], [0.22, LAMP_HEIGHT, 0.22], "#3a3d44");
-      add("box", [reach / 2, LAMP_HEIGHT - 0.1, 0], [reach, 0.14, 0.14], "#3a3d44");
-      add("glow", [reach, LAMP_HEIGHT - 0.35, 0], [0.7, 0.25, 0.45], "#fff2c4");
-    });
+    place(objectMatrix(pos.x, ground, pos.y, facing, 1), (add) => stand(add, "lamp_post"));
     const head = offset(along, post - s * reach).pos;
     heads.push({ at: new Vector3(head.x, ground + LAMP_HEIGHT - 0.4, head.y), along });
   }
@@ -185,57 +173,6 @@ export interface Scenery {
   update(dt: number): void;
   /** Shows full detail near `eye`, simple shapes further off and nothing beyond `reach` m. */
   aim(eye: Vector3 | null, reach: number): void;
-}
-
-/** White arrowheads on red, pointing right. */
-function chevronTexture(): Texture {
-  return canvasTexture(192, 64, (g) => {
-    g.fillStyle = "#c91f16";
-    g.fillRect(0, 0, 192, 64);
-    g.strokeStyle = "#ffffff";
-    g.lineWidth = 13;
-    for (const x of [30, 86, 142]) {
-      g.beginPath();
-      g.moveTo(x, 8);
-      g.lineTo(x + 24, 32);
-      g.lineTo(x, 56);
-      g.stroke();
-    }
-  });
-}
-
-/** Windows in 6 columns and 10 rows on white; with `lit`, only the glow of the ones left on. */
-function facadeTexture(lit: boolean): Texture {
-  return canvasTexture(192, 320, (g) => {
-    g.fillStyle = lit ? "#000000" : "#ffffff";
-    g.fillRect(0, 0, 192, 320);
-    for (let row = 0; row < 10; row++) {
-      if (!lit) {
-        g.fillStyle = "#c4c4c8"; // a ledge under each floor
-        g.fillRect(0, row * 32 + 29, 192, 3);
-      }
-      for (let col = 0; col < 6; col++) {
-        const chance = Math.abs(Math.sin(row * 12.9 + col * 78.2) * 43_758.5) % 1;
-        const [x, y] = [col * 32 + 8, row * 32 + 7];
-        if (lit) {
-          if (chance < 0.45) {
-            g.fillStyle = chance < 0.08 ? "#9cc4ff" : chance < 0.25 ? "#ffb04a" : "#ffcf86";
-            g.fillRect(x, y, 16, 18);
-          }
-          continue;
-        }
-        g.fillStyle = "#8e9098";
-        g.fillRect(x - 2, y - 2, 20, 22);
-        const glass = g.createLinearGradient(0, y, 0, y + 18);
-        glass.addColorStop(0, "#7ba3c8");
-        glass.addColorStop(1, "#2c3c50");
-        g.fillStyle = glass;
-        g.fillRect(x, y, 16, 18);
-        g.fillStyle = "#8e9098";
-        g.fillRect(x + 7, y, 2, 18);
-      }
-    }
-  });
 }
 
 /** Passes each vertex's place in the world and how high it sits in its shape (0…1). */
@@ -312,12 +249,6 @@ const LAMP: Chunks = {
 const BLOCK = 110; // m
 const DETAIL = 55; // m from the camera within which a block is drawn in full
 
-/** Shapes too thin or small for their shadow to be missed. */
-const FLAT: ReadonlySet<ShapeName> = new Set(["window", "glow", "dots"]);
-
-/** Shapes drawn as leaves instead of solid things. */
-const LEAFY: ReadonlyArray<ShapeName> = ["cones", "blob", "cluster", "frond", "flag"];
-
 interface Part {
   shape: ShapeName;
   matrix: Matrix4;
@@ -337,17 +268,15 @@ interface Block {
   leafy: Array<Part>;
 }
 
-const corners = (g: BufferGeometry) => g.index?.count ?? g.getAttribute("position").count;
-
 /** One geometry of all `parts` where they stand: a single draw, however many there are. */
 function fuse(
   parts: ReadonlyArray<Part>,
   shapeOf: (shape: ShapeName) => BufferGeometry | null,
 ): BufferGeometry {
-  const total = parts.reduce((sum, p) => {
-    const g = shapeOf(p.shape);
-    return g ? sum + corners(g) : sum;
-  }, 0);
+  const total = parts.reduce(
+    (sum, p) => sum + (shapeOf(p.shape)?.getAttribute("position").count ?? 0),
+    0,
+  );
   const positions = new Float32Array(total * 3);
   const colors = new Float32Array(total * 3);
   const rises = new Float32Array(total);
@@ -357,21 +286,21 @@ function fuse(
     if (!g) {
       continue;
     }
-    const { array: from } = g.getAttribute("position");
+    const { array: from, count } = g.getAttribute("position");
+    const { array: own } = g.getAttribute("color");
     const { array: rise } = g.getAttribute("rise");
     const m = matrix.elements;
     // Written out by hand: this runs for some hundred thousand corners before a race.
-    for (let k = 0, n = corners(g); k < n; k++, at++) {
-      const i = g.index ? g.index.array[k] : k;
+    for (let i = 0; i < count; i++, at++) {
       const x = from[i * 3];
       const y = from[i * 3 + 1];
       const z = from[i * 3 + 2];
       positions[at * 3] = m[0] * x + m[4] * y + m[8] * z + m[12];
       positions[at * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
       positions[at * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
-      colors[at * 3] = color.r;
-      colors[at * 3 + 1] = color.g;
-      colors[at * 3 + 2] = color.b;
+      colors[at * 3] = color.r * own[i * 3];
+      colors[at * 3 + 1] = color.g * own[i * 3 + 1];
+      colors[at * 3 + 2] = color.b * own[i * 3 + 2];
       rises[at] = rise[i];
     }
   }
@@ -383,43 +312,24 @@ function fuse(
 }
 
 const flat = (params: MeshStandardMaterialParameters = {}) =>
-  new MeshStandardMaterial({ flatShading: true, roughness: 0.85, ...params });
+  new MeshStandardMaterial({ flatShading: true, roughness: 0.85, vertexColors: true, ...params });
 
 export function buildScenery(setting: Setting, night: boolean, air: Air): Scenery {
   const geos = shapes();
   const lit = { lit: { value: night ? 1 : 0 } };
   const standard = shade(flat(), air, "solid", SOLID);
   const leaves = shade(flat({ side: DoubleSide }), air, "leaves", LEAVES);
-  const facade = new MeshStandardMaterial({ roughness: 0.7 });
-  // Only the city has tower blocks to put windows on.
-  if (setting === "city") {
-    facade.map = facadeTexture(false);
-  }
-  if (setting === "city" && night) {
-    facade.emissiveMap = facadeTexture(true);
-    facade.emissive.set("#ffffff");
-    facade.emissiveIntensity = 0.95;
-  }
-  const board = chevronTexture();
-  const signs = shade(
-    new MeshStandardMaterial({
-      map: board,
-      emissiveMap: board,
-      emissive: "#ffffff",
-      emissiveIntensity: night ? 0.6 : 0.1,
-    }),
-    air,
-    "solid",
-    SOLID,
-  );
-  const materials: Partial<Record<ShapeName, MeshStandardMaterial>> = {
+  const materials: Record<Surface, MeshStandardMaterial> = {
+    solid: standard,
+    leaf: leaves,
     glow: shade(flat(), air, "lamp", LAMP, lit),
-    window: shade(new MeshStandardMaterial({ roughness: 0.2 }), air, "glass", GLASS, lit),
-    banner: shade(new MeshStandardMaterial({ map: checkerTexture() }), air, "solid", SOLID),
-    facade: shade(facade, air, "solid", SOLID),
-    chevronL: signs,
-    chevronR: signs,
-    ...Object.fromEntries(LEAFY.map((shape) => [shape, leaves])),
+    window: shade(
+      new MeshStandardMaterial({ roughness: 0.2, vertexColors: true }),
+      air,
+      "glass",
+      GLASS,
+      lit,
+    ),
   };
   // By shape and by block of land, so a view only draws the blocks it looks at.
   const lists = new Map<string, { block: string; parts: Array<Part> }>();
@@ -467,40 +377,43 @@ export function buildScenery(setting: Setting, night: boolean, air: Air): Scener
   let sails: { mesh: InstancedMesh; bases: Array<Matrix4> } | null = null;
   for (const { block, parts } of lists.values()) {
     const { shape } = parts[0];
-    const mesh = new InstancedMesh(geos[shape], materials[shape] ?? standard, parts.length);
+    const { geometry, surface } = geos.get(shape)!;
+    const mesh = new InstancedMesh(geometry, materials[surface], parts.length);
     parts.forEach((p, i) => {
       mesh.setMatrixAt(i, p.matrix);
       mesh.setColorAt(i, p.color);
     });
-    mesh.castShadow = !FLAT.has(shape);
-    mesh.layers.enable(shape === "sails" ? SHADOW.moving : SHADOW.still);
+    const turning = shape === SAILS;
+    // Too thin or small for their shadow to be missed.
+    mesh.castShadow = surface !== "window" && surface !== "glow" && shape !== FLOWERS;
+    mesh.layers.enable(turning ? SHADOW.moving : SHADOW.still);
     mesh.receiveShadow = true;
     meshes.push(mesh);
     instanced.push(mesh);
-    if (shape === "sails") {
+    if (turning) {
       sails = { mesh, bases: parts.map((p) => p.matrix) };
     }
     const [x, z] = block.split(",").map((n) => (Number(n) + 0.5) * BLOCK);
     const b = blocks.get(block) ?? { x, z, near: [], far: [], always: [], solid: [], leafy: [] };
     blocks.set(block, b);
-    const leafy = LEAFY.includes(shape);
-    if (shape === "sails" || (!leafy && materials[shape])) {
+    const leafy = surface === "leaf";
+    if (turning || surface === "window" || surface === "glow") {
       b.always.push(mesh);
     } else {
       b.near.push(mesh);
       b[leafy ? "leafy" : "solid"].push(...parts);
     }
   }
-  const simple = farShapes();
-  const farSolid = shade(flat({ vertexColors: true }), air, "solid", SOLID);
-  const farLeaves = shade(flat({ vertexColors: true, side: DoubleSide }), air, "leaves", LEAVES);
+  const farSolid = shade(flat(), air, "solid", SOLID);
+  const farLeaves = shade(flat({ side: DoubleSide }), air, "leaves", LEAVES);
   for (const b of blocks.values()) {
     for (const [parts, material] of [
       [b.solid, farSolid],
       [b.leafy, farLeaves],
     ] as const) {
       const far = new Mesh(
-        fuse(parts, (shape) => (simple[shape] === undefined ? geos[shape] : simple[shape])),
+        // Blossoms are too small to see from far off.
+        fuse(parts, (shape) => (shape === FLOWERS ? null : geos.get(shape)!.geometry)),
         material,
       );
       far.receiveShadow = true;
@@ -511,9 +424,9 @@ export function buildScenery(setting: Setting, night: boolean, air: Air): Scener
     }
   }
   const used = new Set(meshes.map((m) => m.geometry));
-  for (const g of [...Object.values(geos), ...Object.values(simple)]) {
-    if (g && !used.has(g)) {
-      g.dispose();
+  for (const { geometry } of geos.values()) {
+    if (!used.has(geometry)) {
+      geometry.dispose();
     }
   }
 

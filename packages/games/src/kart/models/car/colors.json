@@ -1,8 +1,8 @@
 {
-  "tint": "#3f86c8",
-  "window": "#22303e",
-  "tyre": "#1b1b1f",
-  "glow_front": "#fff2c4",
-  "glow_tail": "#ff3322",
-  "trim": "#d3d5da"
+  "tint": "#3f8fd0",
+  "window": "#8fd0e0",
+  "tyre": "#46303a",
+  "glow_front": "#ffedb0",
+  "glow_tail": "#ff5a36",
+  "trim": "#f4ead0"
 }

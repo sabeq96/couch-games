@@ -71,9 +71,14 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## Domain docs
 
-`GLOSSARY.md` at the root for the domain language, keeps names, domains, modules etc consistent and clear to understand.
-`ARCHITECTURE.md` for architecture definition.
-`FEATURES.md`for definition of all features and requiremnets: "As a user I want to ..." each single feature should have it.
+Docs come in three levels, each with its features ("As a user I want to ..."; every feature has one), architecture and glossary:
+
+- **Repo:** `FEATURES.md`, `ARCHITECTURE.md`, `GLOSSARY.md` at the root. Only what more than one workspace shares; never names a game.
+- **Workspace:** `README.md` in `apps/*` and `packages/*`.
+- **Game:** `README.md` in `packages/games/src/<game>`.
+
+Before working in a folder, read its README and the ones above it. Use their words for names, domains and modules.
+When a change makes a doc wrong, update it in the same change, at the lowest level that owns the fact. Link to other levels, don't repeat them. The full rule is in `ARCHITECTURE.md`, "Where things are written".
 
 ## 5. Development rules
 

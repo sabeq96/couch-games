@@ -1,54 +1,18 @@
 # Features
 
+What the whole system does for the people on the couch: features that need the launcher and the phones together. Features of one app are in its README, features of a game in that game's README (see the map in [ARCHITECTURE.md](ARCHITECTURE.md#where-things-are-written)).
+
 - **Join by QR.** As a player I want to scan the QR code on the launcher so that my phone opens the gamepad with the host code pre-filled.
 - **Join by code.** As a player I want to type the host code on the gamepad so that I can join when I can't scan the QR.
 - **Enter name.** As a player I want to enter my name when joining so that others see who I am on the launcher and in the summary.
 - **Leader is first.** As the first player to join I want to become the leader so that someone is clearly in charge of the launcher; when I leave, the next player becomes leader.
 - **Leader drives the launcher with the D-pad.** As the leader I want my phone to show a D-pad with A/B so that I can pick games and confirm from the couch.
-- **Mouse control.** As a person at the laptop I want to click games, Play again, Back to games and Quit so that I can use the launcher without a phone.
-- **Keyboard control.** As a developer I want arrows / Enter / Esc to mirror D-pad / A / B so that I can test without a phone.
 - **Start game.** As the leader I want to press A on a highlighted game once enough players have joined so that it begins on every playing phone.
-- **See who plays.** As a player I want players beyond the highlighted game's `maxPlayers` greyed out on Home so that I know who will sit out.
-- **Tilt to move paddle.** As a player I want to tilt my phone left/right so that my Pong paddle moves left/right in my view.
 - **Quit game.** As the leader I want a Quit button with confirmation during any game so that I can stop a game and return to Home.
-- **Summary.** As a player I want a summary with the winner and scores, and Play again (A) / Back to games (B), so that we can continue or pick another game.
-- **Rejoin by name.** As a player who dropped during a game I want to rejoin with the same name so that I get my slot (and paddle) back.
 - **One room per evening.** As a player I want to stay connected across games so that nobody rescans between rounds.
-- **Overflow players wait.** As a player beyond a game's `maxPlayers` I want to see "Waiting for the next game" so that I know I'm not playing this round.
-- **Toast on connection errors.** As a player or host I want a toast when connecting fails so that I know to retry or check the network.
-- **Pong rules.** As a player I want Pong where the ball speeds up over time and resets after each point, with a short pause before each serve, and the first to 5 points wins.
-- **Screen stays awake.** As a player I want my phone screen to stay on while I play so that the controller doesn't lock mid-game.
-- **Motion permission.** As an iPhone player I want to be asked for motion access when a tilt game starts, and see a toast if I deny it, so that I know why tilt isn't working.
+- **Rejoin by name.** As a player who dropped during a game I want to rejoin with the same name so that I get my slot back.
 - **Leaving frees the slot.** As a player who leaves between games I want my slot freed (and leadership passed on if I was the leader) so that others can join or play.
+- **Overflow players wait.** As a player beyond a game's `maxPlayers` I want to see "Waiting for the next game" so that I know I'm not playing this round.
 - **Player colours.** As a player I want my own colour in the lobby and in every game so that I can spot myself at a glance; I keep it all evening and get it back if I rejoin.
-- **Pong split view.** As a player I want my own half of the screen, looking from behind my paddle, so that steering is obvious.
-- **Pong spin.** As a player I want a paddle that is moving when it hits to curve the ball that way, so that I can fool my opponent.
-- **Pong smash.** As a player I want to press A (Smash) just before the ball arrives to send it back faster (silver), and even faster if I time it perfectly (gold), with a pause before I can tap again, so that timing pays off.
-- **Pong neon look.** As a player I want a 3D neon arena with glowing paddles in my colour, a ball and trail in the last hitter's colour, sparks on hits, walls that flash on bounces, a flash and camera shake in the scorer's colour and both names beside the score, so that the game is fun to watch.
+- **Toast on connection errors.** As a player or host I want a toast when connecting fails so that I know to retry or check the network.
 - **Version tag.** As a player or host I want a small version number in the bottom-right corner of the launcher and the gamepad so that I can check every screen runs the latest deploy and nothing is cached.
-- **Kart race.** As a player I want a 1–4 player kart race on one track in split screen (the whole screen for 1, side by side for 2, quarters for 3–4, with an overview of the track in the spare quarter for 3), with a 3-2-1-GO countdown, 3 laps, my name, place, lap and held item in my view with a border in my colour, and banners for laps, falls, wrong way and my finish, so that I always know how I'm doing; when every player has finished, or 30 s after the first player to finish, the finishing order is the result.
-- **Kart bots.** As a player I want bots with their own names and unused player colours to fill the grid to 8 karts, starting in front of me, using items and pads, and staying near the players, so that the track is never empty and I can race alone; nobody waits for a bot to finish.
-- **Kart place labels.** As a player I want to see the place, in the kart's colour, above the nearest karts in my view so that I know who I am fighting.
-- **Kart controller.** As a player I want to steer my kart by tilting my phone like a steering wheel (it turns the kart relative to itself, gentler at top speed), hold the big A button for gas and B to brake (at a stop B reverses) and press X to use my item, so that I can drive without looking at my phone.
-- **Kart items.** As a player I want mystery boxes that give me one item at a time — banana (dropped behind, spins out whoever hits it), bomb (dropped behind, blows whoever hits it several metres away in a tumble, costing most of their speed), rocket (homes on the kart one place ahead and spins it out), shield (blocks the next hit for a few seconds), speed (short boost) — each equally likely whatever my place, so that the boxes stay a surprise.
-- **Kart catch-up.** As a player I want my kart to get slightly faster on the road for each place I am behind, up to three, so that I can catch up and the race stays close.
-- **Kart day or night.** As a player I want each race to be randomly by day or by night (moonlight, headlights and lamps along the track) so that races look different.
-- **Kart settings.** As a player I want each race to be randomly set in a meadow, a desert, snow or a city, each with its own plants, buildings and monuments, so that races look different.
-- **Kart weather.** As a player I want drifting clouds and randomly clear, overcast or wet races (rain, or snowfall in the snow; never in the desert) that don't change how my kart drives, so that races have different moods.
-- **Kart hills.** As a player I want the road to climb and drop over hills that don't change how my kart drives, so that the track feels less flat.
-- **Kart bumps.** As a player I want karts to bump each other apart, and fences along both sides of the track to bump me back onto it, so that contact is fun and nobody leaves the track; trees and buildings outside the fence are only scenery.
-- **Kart jump.** As a player I want one big jump on the back straight, a tall ramp launching karts over a wide gorge, where enough speed carries me over (I keep my speed in the air, even when bumped) and too little drops me in and restarts me just after it from a standstill, so that taking it fast is the high point of the lap.
-- **Kart boost pads.** As a player I want glowing arrow pads on the straights that give me a one-second boost when I drive over them, so that picking my line through the lap pays off.
-- **Kart surfaces.** As a player I want the road and the ground to look like real materials (worn asphalt, puddles in the rain, drifted snow and sand, grass, pavement) so that the track isn't plain.
-- **Sumo match.** As a player I want a 1–6 player sumo match on one shared screen, where shoving everyone else off a floating platform wins the round and the first to 3 rounds wins the match, so that the whole couch plays at once and nobody is out for long.
-- **Sumo bots.** As a player I want bots with their own names and fighting styles to fill the platform to 4 wrestlers, and the round to speed up when only bots are left, so that I can play alone and nobody waits for a bot.
-- **Sumo controller.** As a player I want a thumb stick that appears wherever my left thumb lands and one big A button, working with the phone sideways or upright, so that I can play without looking at my phone.
-- **Sumo dash.** As a player I want to hold A to dig in and store power, and release it to roll into the others, faster the longer I held, but dizzy if I hold too long, so that timing and bluffing matter more than mashing.
-- **Sumo guard.** As a player I want a wrestler who is digging in to send back whoever hits him from the front, but to be open from behind, so that every attack has an answer.
-- **Sumo drums.** As a player I want drums that my roll bounces off at full speed so that I can fake a charge and hit someone round a corner.
-- **Sumo rim.** As a player I want walking alone never to take me over the edge so that I fall because of someone, or of my own roll, not of my thumb.
-- **Sumo falling rings.** As a player I want the outer rings to crack, glow and count down before they fall, and the last core to crumble, so that every round gets tighter and always ends.
-- **Sumo pickups.** As a player I want giant, shockwave, spikes and ice to appear during a round and work as soon as I touch them so that there is something worth leaving safety for.
-- **Sumo variety.** As a player I want a new drum layout every round, one of them slowly turning, and each match randomly at a sunset temple, on a lantern-lit night or on a snowy peak, so that matches feel different.
-- **Sumo look.** As a player I want real low-poly sumo wrestlers with a slow waddle who tuck into a ball to roll, belts, floor rings and pointers in our colours, and slow motion on the last knockout, so that I always find myself and the big moments feel big.
-- **Sumo points.** As a player I want everyone's name and points at the top of the screen, one point for each round won, and the usual Summary right after the match, so that I always know who is ahead.

@@ -38,11 +38,11 @@ const twist = (t: number) => (t * 7.31) % 1;
 
 // Colours of the toy box (DESIGN.md); none of them imitates a player's.
 const FLOWERS = ["#e0803e", "#ffd66b", "#fdfaf2", "#d9939b", "#a8432f"];
-const WALLS = ["#f4ead0", "#ffe2a8", "#fdfaf2", "#f0c8b0", "#cfe8e2"];
+const WALLS = ["#fff3d6", "#f4ead0", "#d2a66b", "#a5e6e4", "#d9939b"];
 const CROWD = ["#a8432f", "#4a7fb0", "#ffd66b", "#f4ead0", "#80ad4a", "#d9939b", "#e0803e"];
 const ADOBE = ["#e0a86c", "#d6945e", "#eabb84"];
-const BLOCKS = ["#e8d2b8", "#bcd6dc", "#d9a08a", "#f4ead0", "#a9bcd8", "#d2a66b"];
-const SHOPS = ["#c8553c", "#4a7fb0", "#d9a520", "#5f9c86", "#d9939b"];
+const BLOCKS = ["#d6cbb4", "#f4ead0", "#fff3d6", "#d2a66b", "#c2b29a", "#a5e6e4"];
+const SHOPS = ["#a8432f", "#4a7fb0", "#d9a520", "#4f8a42", "#d9939b"];
 const CARS = ["#a8432f", "#4a7fb0", "#d9a520", "#f4ead0", "#5f9c86", "#7a4a28"];
 const BALLOONS = [
   ["#c8553c", "#fff3d6"],
@@ -74,15 +74,15 @@ const TINTS: Partial<Record<Model, Record<string, Tint>>> = {
   boulder: { tint: (t) => mix("#cc8448", "#e0a262", t) },
   haystack: { tint: (t) => mix("#d8b54a", "#bf9433", t) },
   tyres: { tint: (t) => (t < 0.6 ? "#4a3428" : t < 0.8 ? "#f4ead0" : "#c8553c") },
-  house: { tint: (t) => PICK(WALLS, t), tint2: (t) => mix("#b8503a", "#8a5444", twist(t)) },
-  barn: { tint: (t) => mix("#b0462f", "#983a2a", t) },
+  house: { tint: (t) => PICK(WALLS, t), tint2: (t) => mix("#a8432f", "#e0803e", twist(t)) },
+  barn: { tint: (t) => mix("#a8432f", "#8f3626", t) },
   mesa: {
-    tint: (t) => mix("#d07c48", "#c56c42", t),
-    tint2: (t) => mix("#cf8450", "#c2703f", t),
+    tint: (t) => mix("#b9583a", "#a8432f", t),
+    tint2: (t) => mix("#e0803e", "#c96f38", t),
   },
   pyramid: { tint: (t) => mix("#dcb570", "#d2a55e", t) },
   adobe: { tint: (t) => PICK(ADOBE, t) },
-  cabin: { tint: (t) => mix("#7a5230", "#5f3f26", t) },
+  cabin: { tint: (t) => mix("#d2a66b", "#b8884f", t) },
   snowman: { tint: (t) => PICK(CROWD, t) },
   tower: { tint: (t) => PICK(BLOCKS, t) },
   shop: { tint: (t) => PICK(BLOCKS, twist(t)), tint2: (t) => PICK(SHOPS, t) },

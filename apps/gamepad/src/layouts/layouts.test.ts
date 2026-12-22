@@ -3,6 +3,7 @@ import { createRenderer, nextTick } from "vue";
 import type { Component } from "vue";
 import { sendInput } from "../session.ts";
 import DpadLayout from "./DpadLayout.vue";
+import StickAimLayout from "./StickAimLayout.vue";
 import StickLayout from "./StickLayout.vue";
 import TiltAbxLayout from "./TiltAbxLayout.vue";
 import TiltLayout from "./TiltLayout.vue";
@@ -111,7 +112,7 @@ afterEach(() => {
 });
 
 const HELD = [[{ stick: { x: 1, y: 0 } }], [{ button: "a", down: true }]];
-const RELEASED = [[{ button: "a", down: false }], [{ stick: { x: 0, y: 0 } }]];
+const RELEASED = [[{ stick: { x: 0, y: 0 } }], [{ button: "a", down: false }]];
 
 const leaving: Array<[string, () => void]> = [
   ["loses focus", () => screen.dispatchEvent(new Event("blur"))],
@@ -197,4 +198,50 @@ it("dpad sends each press once and never a release, as the menu expects", () => 
     touch(root, key, "onPointerup", 1, 0);
     expect(calls).toEqual([[key.length === 1 ? { button: key } : { dpad: key }]]);
   }
+});
+
+it("stick-aim sends the last aim before the release of A", () => {
+  mount(StickAimLayout);
+  const { calls } = vi.mocked(sendInput).mock;
+  touch(root, "a", "onPointerdown", 1, 0);
+  touch(root, "a", "onPointermove", 1, 64);
+  touch(root, "a", "onPointermove", 1, -64);
+  touch(root, "a", "onPointermove", 9, 64); // a second finger changes nothing
+  touch(root, "a", "onPointerup", 1, -64);
+  vi.advanceTimersByTime(2000);
+  expect(calls[0]).toEqual([{ button: "a", down: true }]);
+  expect(calls.slice(-2)).toEqual([[{ aim: { x: -1, y: 0 } }], [{ button: "a", down: false }]]);
+});
+
+it("stick-aim sends no aim for a tap", () => {
+  mount(StickAimLayout);
+  touch(root, "a", "onPointerdown", 1, 0);
+  touch(root, "a", "onPointerup", 1, 0);
+  vi.advanceTimersByTime(2000);
+  expect(vi.mocked(sendInput).mock.calls).toEqual([
+    [{ button: "a", down: true }],
+    [{ button: "a", down: false }],
+  ]);
+});
+
+it.each(leaving)("stick-aim lets go of stick, A and B once when the page %s", (_name, leave) => {
+  mount(StickAimLayout);
+  touch(root, "stick", "onPointerdown", 1, 0);
+  touch(root, "stick", "onPointermove", 1, 64);
+  touch(root, "a", "onPointerdown", 2, 0);
+  touch(root, "a", "onPointermove", 2, 64);
+  touch(root, "b", "onPointerdown", 3, 0);
+  const { calls } = vi.mocked(sendInput).mock;
+  leave();
+  vi.advanceTimersByTime(2000);
+  const sent = calls.map(([data]) => data);
+  expect(sent.filter((d) => "stick" in d).at(-1)).toEqual({ stick: { x: 0, y: 0 } });
+  const releases = sent.filter((d) => "down" in d && !d.down);
+  expect(releases).toHaveLength(2);
+  expect(releases).toEqual(
+    expect.arrayContaining([
+      { button: "a", down: false },
+      { button: "b", down: false },
+    ]),
+  );
 });

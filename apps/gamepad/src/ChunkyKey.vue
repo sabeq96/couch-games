@@ -4,7 +4,7 @@ import { useLetGo } from "./useLetGo.ts";
 
 /** `look` picks the colour. */
 defineProps<{ look: "a" | "b" | "x" | "arrow" }>();
-const emit = defineEmits<{ press: []; release: [] }>();
+const emit = defineEmits<{ press: [event: PointerEvent]; release: [] }>();
 
 // Follows the first finger on it, so two thumbs never steal from each other.
 let pointer: number | null = null;
@@ -16,7 +16,7 @@ function press(event: PointerEvent) {
   }
   pointer = event.pointerId;
   phase.value = "pressed";
-  emit("press");
+  emit("press", event);
   // Keeps events coming when the thumb slides off the key.
   (event.currentTarget as Element).setPointerCapture(event.pointerId);
 }

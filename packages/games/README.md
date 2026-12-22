@@ -5,6 +5,7 @@ The contract between the launcher and a game, the list of games, and the games. 
 - [Pong](src/pong/README.md)
 - [Kart](src/kart/README.md)
 - [Sumo](src/sumo/README.md)
+- [Cork Pirates](src/pirates/README.md)
 
 ## Architecture
 
@@ -14,12 +15,13 @@ The contract between the launcher and a game, the list of games, and the games. 
 
 The contract also names the controller layouts and what they send:
 
-| Input  | Example                             | From                          |
-| ------ | ----------------------------------- | ----------------------------- |
-| Tilt   | `{ tilt: 0.4 }`                     | `tilt`, `tilt-abx`            |
-| Stick  | `{ stick: { x: 0, y: -1 } }`        | `stick`                       |
-| Button | `{ button: "a", down: true }`       | `tilt`, `tilt-abx`, `stick`   |
-| Menu   | `{ dpad: "up" }`, `{ button: "a" }` | `dpad`, for the launcher only |
+| Input  | Example                             | From                                     |
+| ------ | ----------------------------------- | ---------------------------------------- |
+| Tilt   | `{ tilt: 0.4 }`                     | `tilt`, `tilt-abx`                       |
+| Stick  | `{ stick: { x: 0, y: -1 } }`        | `stick`, `stick-aim`                     |
+| Aim    | `{ aim: { x: 1, y: 0 } }`           | `stick-aim`, while A is held and dragged |
+| Button | `{ button: "a", down: true }`       | `tilt`, `tilt-abx`, `stick`, `stick-aim` |
+| Menu   | `{ dpad: "up" }`, `{ button: "a" }` | `dpad`, for the launcher only            |
 
 ### Rules every game follows
 

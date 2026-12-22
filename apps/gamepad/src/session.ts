@@ -1,7 +1,7 @@
 import { computed, reactive } from "vue";
 import { joinHost } from "@couch/net";
 import type { HostMessage, PhoneLink } from "@couch/net";
-import type { ButtonInput, DpadInput, StickInput, TiltInput } from "@couch/games";
+import type { AimInput, ButtonInput, DpadInput, StickInput, TiltInput } from "@couch/games";
 
 export const state = reactive<{
   status: "join" | "connecting" | "joined";
@@ -93,7 +93,7 @@ export async function join(code: string, name: string): Promise<void> {
   }
 }
 
-export function sendInput(data: TiltInput | StickInput | ButtonInput | DpadInput): void {
+export function sendInput(data: TiltInput | StickInput | AimInput | ButtonInput | DpadInput): void {
   link?.send({ type: "input", data });
 }
 

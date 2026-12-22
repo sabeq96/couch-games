@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { clampToRadius, stickSender, stickVector } from "./stick.ts";
+import { aimSender, clampToRadius, stickSender, stickVector } from "./stick.ts";
 
 const origin = { x: 100, y: 200 };
 const at = (dx: number, dy: number) => stickVector(origin, { x: 100 + dx, y: 200 + dy }, 50);
@@ -82,5 +82,28 @@ describe("stickSender", () => {
     vi.advanceTimersByTime(100);
     expect(send.mock.calls.at(-1)).toEqual([{ x: 0.3, y: 0 }]);
     expect(send).not.toHaveBeenCalledWith({ x: 0.2, y: 0 });
+  });
+});
+
+describe("aimSender", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("sends the newest aim on release, even inside the throttle, and nothing after it", () => {
+    const send = vi.fn();
+    const aim = aimSender(send);
+    aim.move({ x: 1, y: 0 });
+    aim.move({ x: 0, y: 1 });
+    aim.release();
+    aim.release();
+    vi.advanceTimersByTime(100);
+    expect(send.mock.calls).toEqual([[{ x: 1, y: 0 }], [{ x: 0, y: 1 }]]);
+  });
+
+  it("sends nothing if never moved", () => {
+    const send = vi.fn();
+    aimSender(send).release();
+    vi.advanceTimersByTime(100);
+    expect(send).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,20 @@
+{
+  "hull": "#a8432f",
+  "trim": "#d2a66b",
+  "fender": "#c08f55",
+  "nose": "#cfa06a",
+  "deck": "#d9b47c",
+  "castle": "#8b3626",
+  "castle_rail": "#d2a66b",
+  "door": "#4e2a1a",
+  "windows": "#ffd66b",
+  "helm": "#6b3f22",
+  "port_frames": "#d9a520",
+  "port_glass": "#7fc8e8",
+  "mainmast": "#7a4a28",
+  "mainsail": "#f4ead0",
+  "foremast": "#7a4a28",
+  "foresail": "#f4ead0",
+  "flag": "#222831",
+  "emblem": "#f2c230"
+}

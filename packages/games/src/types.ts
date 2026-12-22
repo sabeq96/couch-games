@@ -1,10 +1,14 @@
-export type ControllerLayout = "tilt" | "tilt-abx" | "stick" | "dpad";
+export type ControllerLayout = "tilt" | "tilt-abx" | "stick" | "stick-aim" | "dpad";
 export interface TiltInput {
   tilt: number; // -1…1
 }
 /** `stick` has length ≤ 1, x right and y down the TV. */
 export interface StickInput {
   stick: { x: number; y: number };
+}
+/** Where a held A is dragged: length ≤ 1, x right and y down the TV; zero = not dragged. */
+export interface AimInput {
+  aim: { x: number; y: number };
 }
 /** A button on a game's pad, pressed or let go. */
 export interface ButtonInput {

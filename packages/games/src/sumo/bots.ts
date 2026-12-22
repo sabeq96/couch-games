@@ -51,6 +51,8 @@ const BOT = {
   digIn: [0.5, 0.9] as Range,
   /** s it sidesteps for. */
   dodge: 0.5,
+  /** m it keeps between itself and someone with spikes, whatever he does. */
+  berth: 4,
   /** m it plans ahead when it keeps away from spikes. */
   steps: 3,
   /** rad it then turns off straight away from them, at the rim. */
@@ -351,8 +353,11 @@ export function createBots(
     }
 
     const threat = findThreat(b);
-    if (threat && threat.spikes > 0) {
-      evade(b, threat);
+    const spiked = b.seen.find(
+      (s) => s.spikes > 0 && s.mode !== "out" && gap(me.pos, s.pos) < BOT.berth,
+    );
+    if (spiked || (threat && threat.spikes > 0)) {
+      evade(b, spiked ?? threat!);
       return;
     }
     if (!threat) {
@@ -397,9 +402,9 @@ export function createBots(
     }
     if (!target || target.spikes > 0) {
       b.target = chooseTarget(b);
-      const spiked = b.seen.find((s) => s.id === b.target && s.spikes > 0);
-      if (spiked) {
-        evade(b, spiked);
+      const last = b.seen.find((s) => s.id === b.target && s.spikes > 0);
+      if (last) {
+        evade(b, last);
       }
       return;
     }

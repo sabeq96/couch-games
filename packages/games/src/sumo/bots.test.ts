@@ -338,6 +338,26 @@ describe("bots", () => {
     expect(fleeing / frames).toBeGreaterThan(0.9);
   });
 
+  it("move away from someone with spikes close by, even while resting", () => {
+    let frames = 0;
+    let away = 0;
+    for (const seed of SEEDS) {
+      const { me, bot, frame } = duel(seed, "turtle");
+      pin(bot, 2.5);
+      // He stands beside the bot looking elsewhere, so nothing warns of a charge or a walk at it.
+      for (let t = 0; t < 1.6; t += FRAME) {
+        pin(me, 0, { mode: "walk", heading: Math.PI, spikes: 1 });
+        frame();
+        if (t > 1) {
+          frames++;
+          const gap = Math.hypot(bot.pos.x - me.pos.x, bot.pos.y - me.pos.y);
+          away += gap > 3 ? 1 : 0;
+        }
+      }
+    }
+    expect(away / frames).toBeGreaterThan(0.9);
+  });
+
   it("have temper: turtles keep to the centre, tricksters use the drums", () => {
     const [bully, turtle, trickster] = (["bully", "turtle", "trickster"] as const).map(habits);
     expect(turtle.distance).toBeLessThan(bully.distance - 0.5);

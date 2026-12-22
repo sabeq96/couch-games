@@ -15,6 +15,7 @@ import {
   Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { SUMO } from "./sumo.ts";
 
 /**
  * Sumo wrestler from primitives, about 2 m tall: forward +x, up +y, right +z, soles on y = 0.
@@ -40,6 +41,9 @@ export const BONES = [
   "footR",
 ] as const;
 export type BoneName = (typeof BONES)[number];
+
+/** The model is built for a radius of 0.9 m in the rules; everything about it is drawn this much bigger. */
+export const BODY = SUMO.radius / 0.9;
 
 /** Joints on the standing wrestler (m), and limb lengths. z is for the right side. */
 export const RIG = {

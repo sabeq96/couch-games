@@ -1,6 +1,7 @@
 import { PerspectiveCamera } from "three";
 import { RINGS } from "./arena.ts";
 import type { SumoMatch } from "./match.ts";
+import { SUMO } from "./sumo.ts";
 
 /** The platform and everyone on it stay between these edges of the picture (−1…1). */
 export const FRAME = { side: 0.96, bottom: -0.94, top: 0.78 };
@@ -11,8 +12,8 @@ const VIEW = {
   pitch: (50 * Math.PI) / 180,
   near: 1,
   far: 260,
-  /** m a giant reaches up. */
-  tall: 3.3,
+  /** m a giant reaches up, topknot included. */
+  tall: 2.34 * SUMO.radius * SUMO.giant.scale,
   /** Radius of the smallest platform it goes closer for: there has to be room to fall into. */
   smallest: 6.8,
   /** m it moves at most toward the fight, and which share of the way there it goes. */

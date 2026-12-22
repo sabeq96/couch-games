@@ -12,7 +12,7 @@ const CORE = RINGS[3];
 const CRUMBLE_CALL = 3; // s
 const RING_NAMES = ["Outer ring", "Next ring", "Next ring"];
 /** m a wrestler is wide and tall on the screen, to keep other people's names off him. */
-const BODY = { half: 0.8, tall: 1.9 };
+const BODY = { half: 0.89 * SUMO.radius, tall: 2.11 * SUMO.radius };
 
 // Everything hangs like the split cloth curtains (noren) at a tournament: plain dyed cloth, ink,
 // paper white. Won rounds are white stars, as in real sumo: a white disc for each win.

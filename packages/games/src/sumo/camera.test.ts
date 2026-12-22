@@ -11,7 +11,7 @@ const SCREENS = [
   ["21:9", 2520, 1080],
 ] as const;
 /** A giant, topknot included. */
-const TALL = 3.3;
+const TALL = 2.34 * SUMO.radius * SUMO.giant.scale;
 
 const newMatch = () => new SumoMatch(["a", "b", "c", "d"], () => 0.5);
 

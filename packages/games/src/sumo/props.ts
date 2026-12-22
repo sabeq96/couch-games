@@ -105,7 +105,7 @@ function roughen(g: BufferGeometry, amount: number, random: Random): BufferGeome
 
 // --- Drum -----------------------------------------------------------------------------------------
 
-const DRUM_TALL = 1.35;
+const DRUM_TALL = 1.69 * SUMO.drum.radius;
 
 /** A standing taiko, as wide as the rules say, its foot at y = 0. */
 export function drumGeometry(): BufferGeometry {
@@ -130,7 +130,7 @@ export function drumGeometry(): BufferGeometry {
     });
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * 2 * Math.PI;
-      kit.add(new IcosahedronGeometry(0.055, 0), "#f0c25a", {
+      kit.add(new IcosahedronGeometry(0.069 * wide, 0), "#f0c25a", {
         at: [Math.cos(a) * wide * 0.87, y * DRUM_TALL, Math.sin(a) * wide * 0.87],
         glow: 0.15,
       });

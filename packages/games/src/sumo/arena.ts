@@ -33,24 +33,24 @@ function circle(count: number, distance: number, angle: number): Array<Vec2> {
 
 // Drums keep off the circle the wrestlers start on.
 const POSITIONS: Record<LayoutId, (time: number) => Array<Vec2>> = {
-  cross: () => [{ x: 0, y: 0 }, ...circle(4, 8, 45 * DEGREE)],
+  cross: () => [{ x: 0, y: 0 }, ...circle(4, 7.8, 45 * DEGREE)],
   // Two gates, left and right, with an empty middle.
   gate: () => [
-    { x: -7.7, y: -2 },
-    { x: -7.7, y: 2 },
-    { x: 7.7, y: -2 },
-    { x: 7.7, y: 2 },
+    { x: -7.4, y: -2.35 },
+    { x: -7.4, y: 2.35 },
+    { x: 7.4, y: -2.35 },
+    { x: 7.4, y: 2.35 },
   ],
   triangle: () => circle(3, 3.2, 30 * DEGREE),
   scatter: () => [
     { x: -1.2, y: -3 },
     { x: 3.3, y: 2.2 },
-    { x: -3.6, y: 2 },
-    { x: 7.2, y: -5.6 },
-    { x: -4.4, y: 8.4 },
-    { x: -8.6, y: -4.2 },
+    { x: -3.2, y: 1.5 },
+    { x: 7, y: -5.45 },
+    { x: -4.3, y: 8.15 },
+    { x: -8.4, y: -4.1 },
   ],
-  carousel: (time) => circle(4, 4.2, time * SUMO.drum.turn),
+  carousel: (time) => circle(4, 3.48, time * SUMO.drum.turn),
 };
 
 /** The drums of a layout after `time` s of fight; only the carousel moves. */

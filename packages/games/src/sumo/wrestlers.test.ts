@@ -75,9 +75,9 @@ describe("head", () => {
   it("is just above a standing wrestler from the start", () => {
     const { wrestlers, w } = setup();
     const head = wrestlers.head("a");
-    expect(head.y).toBeGreaterThan(1.9);
-    expect(head.y).toBeLessThan(2.5);
-    expect(Math.hypot(head.x - w.pos.x, head.z - w.pos.y)).toBeLessThan(0.3);
+    expect(head.y).toBeGreaterThan(2.1 * SUMO.radius);
+    expect(head.y).toBeLessThan(2.8 * SUMO.radius);
+    expect(Math.hypot(head.x - w.pos.x, head.z - w.pos.y)).toBeLessThan(0.33 * SUMO.radius);
   });
 
   it("follows a squat down, a giant up and a fall", () => {
@@ -94,7 +94,7 @@ describe("head", () => {
     setMode(w, "out");
     w.height = -10;
     frames(1);
-    expect(wrestlers.head("a").y).toBeLessThan(-6);
+    expect(wrestlers.head("a").y).toBeLessThan(-10 + 1.2 * standing * SUMO.giant.scale);
   });
 
   it("stays right over a rolling ball, with no lag", () => {
@@ -106,6 +106,32 @@ describe("head", () => {
     expect(head.z).toBeCloseTo(w.pos.y);
     expect(head.y).toBeGreaterThan(2 * SUMO.radius);
   });
+});
+
+it("draws him and his ground ring as big as the rules say", () => {
+  const { scene, w, frames } = setup();
+  const [body] = bodies(scene);
+  const at = new Vector3();
+  let wide = 0;
+  for (let i = 0; i < body.geometry.getAttribute("position").count; i++) {
+    body.getVertexPosition(i, at);
+    wide = Math.max(wide, Math.hypot(at.x - w.pos.x, at.z - w.pos.y));
+  }
+  expect(wide).toBeGreaterThan(0.9 * SUMO.radius);
+  expect(wide).toBeLessThan(1.35 * SUMO.radius);
+
+  const matrix = new Matrix4();
+  const [ring] = meshes(scene).filter(isInstanced);
+  ring.getMatrixAt(0, matrix);
+  ring.geometry.computeBoundingSphere();
+  const drawn = ring.geometry.boundingSphere!.radius * matrix.getMaxScaleOnAxis();
+  expect(drawn).toBeGreaterThan(SUMO.radius);
+  expect(drawn).toBeLessThan(1.4 * SUMO.radius);
+
+  // Rolling, the ball touches the floor.
+  setMode(w, "roll");
+  frames(20, 12);
+  expect(Math.abs(lowest(scene))).toBeLessThan(0.05);
 });
 
 it("does not flip him when a launch bounces off a drum in the same frame", () => {
@@ -167,6 +193,19 @@ describe("squash", () => {
     expect(to).toBeGreaterThan(0.1);
     expect(by).toBeLessThan(0.01);
     expect(peaks((pos) => [wave(pos), hit(pos), hit(pos)])[0]).toBeGreaterThan(0.1);
+  });
+
+  it("forgets a shockwave that threw nobody by the next frame", () => {
+    const { scene, match, wrestlers } = setup();
+    const { pos } = match.wrestlers[1];
+    wrestlers.update([wave(pos)], 1 / 60);
+    wrestlers.update([hit(pos)], 1 / 60);
+    let peak = 0;
+    for (let i = 0; i < 20; i++) {
+      wrestlers.update([], 1 / 60);
+      peak = Math.max(peak, squash(scene, 0));
+    }
+    expect(peak).toBeGreaterThan(0.1);
   });
 });
 

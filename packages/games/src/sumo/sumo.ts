@@ -49,8 +49,8 @@ export const SUMO = {
   countdown: 3,
   roundEnd: 2.5,
   wins: 3,
-  radius: 0.9,
-  startRadius: 6,
+  radius: 1.2,
+  startRadius: 5.75,
   /** Any speed after a shove or a bounce. */
   maxSpeed: 22,
   walk: { speed: 4, turn: 10 },
@@ -71,16 +71,16 @@ export const SUMO = {
   rim: 0.3,
   fall: { gravity: 25, gone: -30 },
   credit: 4,
-  drum: { radius: 0.8, bounce: 1.15, turn: 0.35 },
+  drum: { radius: 1.05, bounce: 1.15, turn: 0.35 },
   /** Ring drop times, warning before each, then how long the core takes to crumble away. */
   platform: { drops: [15, 27, 39], warning: 3, crumble: 15 },
   /** `margin` keeps a new pickup off the edge, `clear` away from wrestlers. */
   pickup: { every: 8, max: 2, radius: 0.6, margin: 1, clear: 2.5 },
-  giant: { time: 5, scale: 1.45, mass: 2.5, turn: 0.4 },
+  giant: { time: 5, scale: 1.3, mass: 2.5, turn: 0.4 },
   spikes: { time: 4, mass: 1000, bounce: 0.6 },
-  ice: { time: 6, radius: 2.2 },
+  ice: { time: 6, radius: 2.7 },
   /** Push speed next to the blast and at its edge. */
-  shockwave: { radius: 5, near: 11, far: 5 },
+  shockwave: { radius: 5.6, near: 11, far: 5 },
 };
 
 export function newWrestler(id: string): Wrestler {

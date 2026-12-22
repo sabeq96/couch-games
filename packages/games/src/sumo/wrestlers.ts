@@ -28,6 +28,7 @@ import { addRimLight } from "./rimLight.ts";
 import { SUMO } from "./sumo.ts";
 import type { Vec2, Wrestler } from "./sumo.ts";
 import {
+  BODY,
   BONES,
   RIG,
   boneInverses,
@@ -614,7 +615,7 @@ export function createWrestlers(
     }
     f.blend = Math.min(1, f.blend + dt / BLEND[kind]);
     if (kind === "walk") {
-      f.phase = walkPhase(f.phase, (dx * cos + dz * sin) / f.size.x);
+      f.phase = walkPhase(f.phase, (dx * cos + dz * sin) / (BODY * f.size.x));
     }
     const stride = kind === "walk" ? Math.min(1, speed / SUMO.walk.speed) : 0;
     f.stride += (stride - f.stride) * ease(dt, 0.08);
@@ -685,7 +686,8 @@ export function createWrestlers(
     const visible = w.height > SUMO.fall.gone;
     f.root.visible = f.mesh.visible = visible;
     f.root.position.set(w.pos.x, w.height, w.pos.y);
-    f.root.scale.setScalar(f.size.x);
+    const wide = BODY * f.size.x;
+    f.root.scale.setScalar(wide);
     const s = clamp(f.squash.x, SQUASH.max);
     const d = clamp(f.drop.x, SQUASH.max);
     f.press.scale.set((1 - s) * (1 + d / 2), (1 + s / 2) * (1 - d), (1 + s / 2) * (1 + d / 2));
@@ -715,7 +717,7 @@ export function createWrestlers(
     f.root.updateMatrixWorld(true);
     f.head.set(0, RIG.top + 0.12, 0).applyMatrix4(f.bones.head.matrixWorld);
     // A name circling a rolling ball would be unreadable: it waits above.
-    const above = w.height + (2 * SUMO.radius + 0.2) * f.size.x;
+    const above = w.height + 2 * SUMO.radius * f.size.x + 0.2 * wide;
     const tucked = smooth(f.tuck);
     f.head.x += (w.pos.x - f.head.x) * tucked;
     f.head.y += (above - f.head.y) * tucked;
@@ -725,7 +727,6 @@ export function createWrestlers(
       rings.setMatrixAt(i, HIDDEN);
       pointers.setMatrixAt(i, HIDDEN);
     } else {
-      const wide = f.size.x;
       matrix.compose(from.set(w.pos.x, RING.y, w.pos.y), yaw, scale.setScalar(wide));
       rings.setMatrixAt(i, matrix);
       const reach = (RING.inner + 0.05) * wide;
@@ -750,17 +751,18 @@ export function createWrestlers(
       }
       const a = f.clock * STARS.rate + (k / STARS.count) * 2 * Math.PI;
       from.set(
-        f.head.x + Math.cos(a) * STARS.orbit * f.size.x,
-        f.head.y - 0.12 + 0.07 * Math.sin(a * 2),
-        f.head.z + Math.sin(a) * STARS.orbit * f.size.x,
+        f.head.x + Math.cos(a) * STARS.orbit * wide,
+        f.head.y + (0.07 * Math.sin(a * 2) - 0.12) * wide,
+        f.head.z + Math.sin(a) * STARS.orbit * wide,
       );
       q.setFromAxisAngle(UP, f.clock * 3 + k);
-      stars.setMatrixAt(slot, matrix.compose(from, q, scale.setScalar(f.stars * f.size.x)));
+      stars.setMatrixAt(slot, matrix.compose(from, q, scale.setScalar(f.stars * wide)));
     }
   };
 
   const update = (events: Array<SumoEvent>, dt: number) => {
     events.forEach(onEvent);
+    blaster = null; // a shockwave's hits come with its pickup, never in a later frame
     let dizzy = false;
     match.wrestlers.forEach((w, i) => {
       const f = figures.get(w.id)!;

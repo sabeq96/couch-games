@@ -20,6 +20,7 @@ import type { PickupKind } from "./pickups.ts";
 import { CLOUD_LEVEL, LOOKS } from "./settings.ts";
 import { SUMO, radiusOf } from "./sumo.ts";
 import type { Vec2, Wrestler } from "./sumo.ts";
+import { BODY } from "./wrestlerModel.ts";
 
 export interface Fx {
   update(events: Array<SumoEvent>, dt: number): void;
@@ -36,9 +37,10 @@ const PICKUP: Record<PickupKind, string> = {
 };
 const HOT = "#ffc163"; // heart of a clean hit
 const STEEL = "#6fbcff"; // a blocked one
-const STEP = 1.1; // m walked per puff
-const SKID = 0.5; // m slid per puff
-const ROLL_DUST = 1.3; // m rolled per puff
+// All sizes and heights below are for a wrestler of the model's own size; BODY makes them his.
+const STEP = 1.1 * BODY; // m walked per puff
+const SKID = 0.5 * BODY; // m slid per puff
+const ROLL_DUST = 1.3 * BODY; // m rolled per puff
 
 // --- Particles ------------------------------------------------------------------------------------
 
@@ -468,13 +470,13 @@ export function createFx(
     for (let i = 0; i < count; i++) {
       const a = Math.random() * 2 * Math.PI;
       const v = speed * (0.35 + 0.65 * Math.random());
-      p.x = x + Math.cos(a) * 0.3;
+      p.x = x + Math.cos(a) * 0.3 * BODY;
       p.y = y;
-      p.z = z + Math.sin(a) * 0.3;
+      p.z = z + Math.sin(a) * 0.3 * BODY;
       p.vx = Math.cos(a) * v;
       p.vy = 0.4 + Math.random() * speed * 0.3;
       p.vz = Math.sin(a) * v;
-      p.size = size * (0.6 + 0.6 * Math.random());
+      p.size = size * BODY * (0.6 + 0.6 * Math.random());
       p.grow = 2;
       p.life = 0.45 + 0.35 * Math.random();
       p.gravity = 0;
@@ -500,12 +502,12 @@ export function createFx(
       const a = Math.random() * 2 * Math.PI;
       const v = speed * (0.3 + 0.7 * Math.random());
       p.x = x;
-      p.y = y;
+      p.y = y * BODY;
       p.z = z;
       p.vx = (Math.cos(a) * 0.8 + dx) * v;
       p.vy = (0.25 + 0.75 * Math.random()) * v * 0.8;
       p.vz = (Math.sin(a) * 0.8 + dz) * v;
-      p.size = 0.13 + 0.08 * Math.random();
+      p.size = (0.13 + 0.08 * Math.random()) * BODY;
       p.grow = 1;
       p.life = 0.3 + 0.4 * Math.random();
       p.gravity = 14;
@@ -529,11 +531,12 @@ export function createFx(
     nearer = 1,
   ) => {
     p.x = x;
-    p.y = y;
+    p.y = y * BODY;
     p.z = z;
     p.vx = p.vy = p.vz = p.gravity = 0;
-    p.size = size;
-    p.grow = nearer;
+    p.size = kind === WAVE ? size : size * BODY; // the wave is as wide as the rules say
+    // For what lies on the floor this multiplies the size again.
+    p.grow = kind === BURST || kind === SHIELD ? nearer * BODY : nearer;
     p.life = life;
     p.spin = spin;
     p.kind = kind;
@@ -545,7 +548,7 @@ export function createFx(
       const a = Math.random() * 2 * Math.PI;
       const v = 2 + 7 * Math.random();
       p.x = x;
-      p.y = 2.2;
+      p.y = 2.2 * BODY;
       p.z = z;
       p.vx = Math.cos(a) * v;
       p.vy = 9 + 9 * Math.random();
@@ -691,7 +694,7 @@ export function createFx(
     const gap = w.mode === "roll" ? ROLL_DUST : sliding ? SKID : STEP;
     if (path.far > gap) {
       path.far = 0;
-      const back = w.mode === "roll" ? 0.7 : 0.3;
+      const back = (w.mode === "roll" ? 0.7 : 0.3) * BODY;
       puffs(
         clay,
         pos.x - Math.cos(w.heading) * back,

@@ -1,0 +1,203 @@
+import { describe, expect, it } from "vite-plus/test";
+import { PLAYER_COLORS } from "../colors.ts";
+import { landing } from "./ball.ts";
+import { botPlayers, createBots } from "./bots.ts";
+import { sideOf, startSpot } from "./court.ts";
+import { MATCH, VolleyMatch } from "./match.ts";
+
+const FRAME = MATCH.step;
+
+/** Repeatable random numbers in [0, 1). */
+function seeded(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d_2b_79_f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+/** A stick no longer than 1. */
+function isStick(data: unknown): boolean {
+  if (typeof data !== "object" || data === null || !("stick" in data)) {
+    return false;
+  }
+  const s = data.stick;
+  return (
+    typeof s === "object" &&
+    s !== null &&
+    "x" in s &&
+    "y" in s &&
+    typeof s.x === "number" &&
+    typeof s.y === "number" &&
+    Math.hypot(s.x, s.y) <= 1 + 1e-9
+  );
+}
+
+function field(seed: number) {
+  const random = seeded(seed);
+  const ids = botPlayers(4, []).map((b) => b.id);
+  const match = new VolleyMatch(ids, random);
+  const drive = createBots(match, ids, random);
+  const frame = () => {
+    drive(FRAME);
+    match.update(FRAME);
+    return match.takeEvents();
+  };
+  return { match, drive, frame, ids };
+}
+
+/**
+ * A rally with a ball on its way down to the left half at (-4, 0), and the two left bots on the
+ * sand at `near` and on their second start spot.
+ */
+function incoming(seed: number, near = { x: -4, z: -2 }) {
+  const f = field(seed);
+  const [a, b, c, d] = f.match.players;
+  f.match.phase = "rally";
+  Object.assign(a.pos, near);
+  Object.assign(c.pos, { x: -7, z: 3 }); // clearly the further one
+  Object.assign(b.pos, startSpot("right", 0));
+  Object.assign(d.pos, startSpot("right", 1));
+  Object.assign(f.match.ball.pos, { x: 2, y: 4, z: 0 });
+  Object.assign(f.match.ball.vel, { x: -4, y: 2, z: 0 });
+  const t = landing(f.match.ball).time;
+  f.match.ball.vel.x = -6 / t;
+  /** Lets the bots think for `seconds` while nothing moves. */
+  const think = (seconds: number) => {
+    for (let s = 0; s < seconds; s += FRAME) {
+      f.drive(FRAME);
+    }
+  };
+  return { ...f, near: a, far: c, think };
+}
+
+/** Net crossings in each of the first `rallies` rallies of a match of four bots. */
+function crossings(seed: number, rallies: number): Array<number> {
+  const { match, frame } = field(seed);
+  const out: Array<number> = [];
+  let count = 0;
+  let side = sideOf(match.ball.pos.x);
+  for (let t = 0; t < 600 && out.length < rallies; t += FRAME) {
+    const events = frame();
+    if (events.some((e) => e.type === "serve")) {
+      count = 0;
+      side = sideOf(match.ball.pos.x);
+    } else if (match.phase === "rally" && sideOf(match.ball.pos.x) !== side) {
+      side = sideOf(match.ball.pos.x);
+      count++;
+    }
+    if (events.some((e) => e.type === "point")) {
+      out.push(count);
+    }
+  }
+  return out;
+}
+
+describe("bot players", () => {
+  it("have their own ids, names and colours, none of them taken", () => {
+    const [first] = botPlayers(1, []);
+    const taken = [PLAYER_COLORS[0], PLAYER_COLORS[3], first.name];
+    const bots = botPlayers(4, taken);
+    for (const key of ["id", "name", "color"] as const) {
+      expect(new Set(bots.map((b) => b[key])).size).toBe(4);
+    }
+    for (const b of bots) {
+      expect(taken).not.toContain(b.color);
+      expect(taken).not.toContain(b.name);
+    }
+  });
+});
+
+describe("bots", () => {
+  it("send only what a phone could send", () => {
+    const { match, frame, ids } = field(1);
+    const send = match.input.bind(match);
+    const sent: Array<{ id: string; data: unknown }> = [];
+    match.input = (id, data) => {
+      sent.push({ id, data });
+      send(id, data);
+    };
+    for (let t = 0; t < 30; t += FRAME) {
+      frame();
+    }
+    const sticks = sent.filter(({ data }) => isStick(data));
+    const presses = sent.filter(
+      ({ data }) => JSON.stringify(data) === JSON.stringify({ button: "a", down: true }),
+    );
+    expect(sticks.length).toBeGreaterThan(0);
+    expect(presses.length).toBeGreaterThan(0);
+    expect(sticks.length + presses.length).toBe(sent.length);
+    expect(sent.every((s) => ids.includes(s.id))).toBe(true);
+  });
+
+  it("touch the match only through its input", () => {
+    const { match, drive, frame } = field(2);
+    while (match.phase === "serve") {
+      frame();
+    }
+    match.input = () => {};
+    const state = () => JSON.stringify([match.players, match.ball, match.phase, match.touches]);
+    const before = state();
+    for (let i = 0; i < 120; i++) {
+      drive(FRAME);
+    }
+    expect(state()).toBe(before);
+  });
+
+  it("serve before the ball serves itself", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { match, frame } = field(seed);
+      let waited = 0;
+      let serves = 0;
+      for (let t = 0; t < 60; t += FRAME) {
+        waited = match.phase === "serve" ? waited + FRAME : waited;
+        if (frame().some((e) => e.type === "serve")) {
+          serves++;
+          expect(waited).toBeLessThan(MATCH.serveWait - 0.2);
+          waited = 0;
+        }
+      }
+      expect(serves).toBeGreaterThan(0);
+    }
+  });
+
+  it("take a moment to react to a ball", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { near, think } = incoming(seed);
+      think(0.2);
+      expect(near.stick).toEqual({ x: 0, z: 0 });
+      think(0.3);
+      expect(near.stick).not.toEqual({ x: 0, z: 0 });
+    }
+  });
+
+  it("go to where the ball lands only when the nearer of their team", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { match, near, far, think } = incoming(seed);
+      think(0.5);
+      const to = landing(match.ball);
+      const heading = Math.atan2(to.z - near.pos.z, to.x - near.pos.x);
+      // Off by up to 0.5 m, seen from 2 m away.
+      expect(Math.abs(Math.atan2(near.stick.z, near.stick.x) - heading)).toBeLessThan(0.3);
+      expect(far.stick).toEqual({ x: 0, z: 0 });
+    }
+  });
+
+  it("leave the ball to the other when they touched it last", () => {
+    const { match, near, far, think } = incoming(1);
+    match.touches = { team: "left", count: 1, last: near.id };
+    think(0.5);
+    expect(far.stick.z).toBeLessThan(-0.5);
+    expect(near.stick.x).toBeLessThanOrEqual(0); // home, not after the ball
+    expect(near.stick.z).toBeCloseTo(0);
+  });
+
+  it("rally across the net, and sometimes miss", () => {
+    const rallies = Array.from({ length: 10 }, (_, i) => crossings(i + 1, 10)).flat();
+    // Every rally ended.
+    expect(rallies).toHaveLength(100);
+    expect(rallies.filter((n) => n >= 3).length).toBeGreaterThan(50);
+  }, 60_000);
+});

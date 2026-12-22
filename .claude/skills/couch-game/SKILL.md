@@ -58,4 +58,5 @@ Build on your own and show the finished game, not test builds. Ask before pushin
   - a fresh agent that sees only screenshots and says what is confusing or unpolished.
 
   Fix what you find and play again. You cannot hear it or hold the phone, so say that at hand over.
+
 - [ ] **Hand over:** how to run it, what changed from the design, what you could not judge.

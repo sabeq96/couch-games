@@ -2,6 +2,7 @@ import { PALETTE } from "@couch/theme";
 import { HUD_STYLE } from "../hudKit.ts";
 import { CARDS } from "./camera.ts";
 import type { Team } from "./court.ts";
+import { HOOKS } from "./hooks.ts";
 import { MATCH } from "./match.ts";
 import type { How, VolleyEvent, VolleyMatch } from "./match.ts";
 
@@ -127,6 +128,16 @@ export function createHud(
   const hear = (e: VolleyEvent) => {
     if (e.type === "serve") {
       sand = null;
+    } else if (e.type === "spike" && !e.drop) {
+      shout("SPIKE!", "");
+    } else if (e.type === "block") {
+      shout("BLOCK!", "");
+    } else if (e.type === "super") {
+      shout("SUPER!", "");
+    } else if (e.type === "hot") {
+      shout("HOT BALL", "x2");
+    } else if (e.type === "rush") {
+      shout("x2", "Every point counts double");
     } else if (e.type === "sand") {
       sand = e.in ? "in" : "out";
     } else if (e.type === "point") {
@@ -148,7 +159,7 @@ export function createHud(
     if (text !== shownClock) {
       shownClock = text;
       clock.textContent = text;
-      clock.classList.toggle("late", rest <= 30);
+      clock.classList.toggle("late", rest <= HOOKS.rush);
     }
   };
 

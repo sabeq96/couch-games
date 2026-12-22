@@ -4,9 +4,10 @@ import { BALL, clearingTime, launch, stepBall } from "./ball.ts";
 import type { Ball, Vec3 } from "./ball.ts";
 import { isIn, serveSpot, sideOf, startSpot } from "./court.ts";
 import type { Team } from "./court.ts";
-import { DIVE, STILL_STICK, dive, jump, newPlayer, stepPlayer } from "./player.ts";
+import { HOOKS, flightFactor, worthOf } from "./hooks.ts";
+import { DIVE, STILL_STICK, dive, jump, knockDown, newPlayer, stepPlayer } from "./player.ts";
 import type { Player } from "./player.ts";
-import { bump, bumper, crossed, noTouches, passTarget, touch } from "./touch.ts";
+import { TOUCH, bump, bumper, crossed, noTouches, passTarget, touch } from "./touch.ts";
 
 export type How = "spike" | "drop" | "block" | "super" | "serve" | "error";
 
@@ -15,6 +16,9 @@ export type VolleyEvent =
   | { type: "bump"; id: string; clean: boolean }
   | { type: "spike"; id: string; power: number; drop: boolean }
   | { type: "block"; id: string }
+  | { type: "super"; id: string }
+  | { type: "hot" }
+  | { type: "rush" }
   | { type: "dive"; id: string }
   | { type: "net" }
   | { type: "sand"; x: number; z: number; in: boolean }
@@ -23,13 +27,14 @@ export type VolleyEvent =
   | { type: "end" };
 
 /**
- * `length` s of play; the server has `serveWait` s before the ball serves itself. `touches` = the
- * most a side may take.
+ * `length` s of play; the server has `serveWait` s before the ball serves itself, and for
+ * `serveGrace` s after it their A does not dive. `touches` = the most a side may take.
  */
 export const MATCH = {
   step: 1 / 60,
   length: 240,
   serveWait: 3,
+  serveGrace: 0.6,
   pointPause: 1.5,
   endPause: 2,
   touches: 3,
@@ -58,6 +63,10 @@ export class VolleyMatch {
   touches = noTouches();
   phase: "serve" | "rally" | "point" | "over" = "serve";
   server = "";
+  /** Times the ball has crossed the net in this rally. */
+  crossings = 0;
+  /** The ball in flight is a super spike nobody has played yet. */
+  superBall = false;
   /** Seconds of the match. */
   time = 0;
 
@@ -80,8 +89,16 @@ export class VolleyMatch {
   private unreturned = false;
   /** How each side last attacked in this rally. */
   private attacks: Partial<Record<Team, How>> = {};
-  /** Who pressed A since the last step; answered there, so that a B sent with it comes first. */
-  private pressed = new Set<string>();
+  /**
+   * Who pressed A since the last step, and whether they were in the air then; answered there, so
+   * that a B sent with it comes first.
+   */
+  private pressed = new Map<string, boolean>();
+  /** Who pressed A in the air at the best moment of the jump. */
+  private timed = new Set<string>();
+  /** Clean bumps in a row by the side that has the ball. */
+  private clean = 0;
+  private rushed = false;
   /** Serves each team has had; its players take turns. */
   private serves: Record<Team, number> = { left: 0, right: 0 };
 
@@ -117,7 +134,7 @@ export class VolleyMatch {
       if (serving && id === this.server) {
         this.serve();
       } else if (this.phase === "rally") {
-        this.pressed.add(id);
+        this.pressed.set(id, p.mode === "air" || this.pressed.get(id) === true);
       }
     } else if (data.button === "b" && !(serving && id === this.server)) {
       jump(p);
@@ -153,6 +170,10 @@ export class VolleyMatch {
     this.remember();
     this.time += dt;
     this.phaseTime += dt;
+    if (!this.rushed && MATCH.length - this.time <= HOOKS.rush + 1e-9) {
+      this.rushed = true;
+      this.events.push({ type: "rush" });
+    }
     for (const p of this.players) {
       // The server stays on the spot: their stick aims.
       if (this.phase !== "serve" || p.id !== this.server) {
@@ -180,14 +201,26 @@ export class VolleyMatch {
     }
   }
 
-  /** A in the air readies an attack; on the sand it is a dive. */
+  /**
+   * A in the air readies an attack; on the sand it is a dive. Not from a jump that has just ended,
+   * nor from a server whose serve has only just left.
+   */
   private answer(): void {
     for (const p of this.players) {
-      if (!this.pressed.has(p.id) || this.phase !== "rally") {
+      const inAir = this.pressed.get(p.id);
+      if (inAir === undefined || this.phase !== "rally") {
         continue;
       }
       if (p.mode === "air") {
         p.armed = ATTACK.armed;
+        if (Math.abs(p.vy) / this.ball.gravity <= ATTACK.perfect) {
+          this.timed.add(p.id);
+        } else {
+          this.timed.delete(p.id);
+        }
+        continue;
+      }
+      if (inAir || (p.id === this.server && this.phaseTime < MATCH.serveGrace)) {
         continue;
       }
       const resting = Math.hypot(p.stick.x, p.stick.z) < STILL_STICK;
@@ -205,7 +238,7 @@ export class VolleyMatch {
     const hit = stepBall(this.ball, dt);
     const over = sideOf(this.ball.pos.x) !== side;
     if (over) {
-      crossed(this.touches);
+      this.cross();
     }
     if (hit === "net") {
       this.events.push({ type: "net" });
@@ -226,12 +259,23 @@ export class VolleyMatch {
         for (const x of players.filter((x) => x.team === attacker.team)) {
           x.armed = 0;
         }
-        const { power, drop } = spike(ball, attacker);
-        this.attacks[attacker.team] = drop ? "drop" : "spike";
-        this.events.push({ type: "spike", id: attacker.id, power, drop });
+        const third = touches.count === MATCH.touches;
+        const charged = third && this.clean === MATCH.touches - 1 && this.timed.has(attacker.id);
+        const { power, drop, big } = spike(ball, attacker, flightFactor(this.crossings), charged);
+        this.attacks[attacker.team] = big ? "super" : drop ? "drop" : "spike";
+        this.superBall = big;
+        this.clean = 0;
+        this.events.push(
+          big
+            ? { type: "super", id: attacker.id }
+            : { type: "spike", id: attacker.id, power, drop },
+        );
       }
       return;
     }
+    // The side of the net a super spike comes from, for whoever it floors.
+    const way = { x: Math.sign(ball.vel.x), z: 0 };
+    const floored = this.superBall;
     const saver = diver(players, ball, touches);
     const p = saver ?? bumper(players, ball, touches);
     if (!p || !this.take(p)) {
@@ -240,15 +284,32 @@ export class VolleyMatch {
     const mate = players.find((x) => x.team === p.team && x !== p)!;
     const last = this.touches.count >= MATCH.touches;
     const to = last ? aimOf(p.team, p.stick) : passTarget(p, mate);
+    // Only a ball going over is sped up: a pass needs its height for the attack.
+    const quicker = last ? flightFactor(this.crossings) : 1;
     let clean = false;
     if (saver) {
-      const time = clearingTime(ball.pos, to, DIVE.lob, ball.gravity);
+      const time = clearingTime(ball.pos, to, DIVE.lob * quicker, ball.gravity);
       ball.vel = launch(ball.pos, to, time, ball.gravity);
       p.downFor = DIVE.saved;
     } else {
-      clean = bump(ball, p, to);
+      clean = bump(ball, p, to, TOUCH.flight * quicker) && !floored;
     }
+    if (floored) {
+      knockDown(p, HOOKS.knockDown, way);
+    }
+    this.superBall = false;
+    this.clean = clean ? this.clean + 1 : 0;
     this.events.push({ type: "bump", id: p.id, clean });
+  }
+
+  /** The ball has gone over the net. */
+  private cross(): void {
+    crossed(this.touches);
+    this.clean = 0;
+    this.crossings++;
+    if (this.crossings === HOOKS.hotAt) {
+      this.events.push({ type: "hot" });
+    }
   }
 
   /** Counts a touch; a fourth one loses the point and says no. */
@@ -264,7 +325,9 @@ export class VolleyMatch {
 
   /** A block is nobody's touch: either side, and anyone, may play on. */
   private block(p: Player): void {
-    rebound(this.ball, p);
+    this.cross(); // and back
+    rebound(this.ball, p, flightFactor(this.crossings));
+    this.superBall = false;
     this.touches = { team: p.team, count: 0, last: null };
     this.unreturned = false;
     this.attacks[p.team] = "block";
@@ -284,7 +347,7 @@ export class VolleyMatch {
   /** `otherwise` = how it was won if the winners never attacked. */
   private point(team: Team, otherwise: How): void {
     const how = this.attacks[team] ?? otherwise;
-    const worth = 1;
+    const worth = worthOf(this.crossings, MATCH.length - this.time);
     this.score[team] += worth;
     this.loser = other(team);
     this.phase = "point";
@@ -314,6 +377,7 @@ export class VolleyMatch {
     this.phase = "serve";
     this.phaseTime = 0;
     this.touches = noTouches();
+    this.newBall();
     for (const side of ["left", "right"] as const) {
       this.players
         .filter((p) => p.team === side)
@@ -344,9 +408,18 @@ export class VolleyMatch {
     this.touches = { team: p.team, count: 0, last: p.id };
     this.unreturned = true;
     this.attacks = {};
+    this.newBall();
     this.phase = "rally";
     this.phaseTime = 0;
     this.events.push({ type: "serve", id: p.id });
+  }
+
+  /** Forgets what the last ball had been through. */
+  private newBall(): void {
+    this.crossings = 0;
+    this.superBall = false;
+    this.clean = 0;
+    this.timed.clear();
   }
 
   private remember(): void {

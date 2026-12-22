@@ -69,9 +69,9 @@ export function passTarget(p: Player, mate: Player): Spot {
   };
 }
 
-/** Plays the ball up and onto `to`; says whether it was clean. */
-export function bump(ball: Ball, p: Player, to: Spot): boolean {
-  const time = clearingTime(ball.pos, to, TOUCH.flight, ball.gravity);
+/** Plays the ball up and onto `to`, in `flight` s if the net lets it; says whether it was clean. */
+export function bump(ball: Ball, p: Player, to: Spot, flight: number): boolean {
+  const time = clearingTime(ball.pos, to, flight, ball.gravity);
   ball.vel = launch(ball.pos, to, time, ball.gravity);
   return p.stillFor >= TOUCH.still;
 }

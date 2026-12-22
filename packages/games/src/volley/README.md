@@ -12,17 +12,23 @@ Two against two on a beach court, for 1–4 players. Bots take the free places. 
 - **Block:** a player in the air at the net when the ball comes over sends it back. It counts as no one's touch.
 - **Dive:** A on the sand. A ball reached is lobbed high; a miss leaves the diver down for 0.8 s.
 - **Point:** the ball in the sand, out of bounds, or a fourth touch.
+- **Super spike:** two clean bumps, then a spike pressed within 0.1 s of the top of the jump. It flies much faster and knocks its receiver down for 1 s; the ball still pops up.
+- **Hot ball:** shots over the net get faster each time the ball crosses it; passes keep their arc. From the 6th crossing it glows and the point is worth 2.
+- **Final rush:** in the last 30 s every point is worth 2. A point is never worth more.
 
 ## Features
 
 - **Match.** As a player I want a 4 minute match of two against two on one shared screen, so that the whole couch plays at once.
 - **Serve.** As a player I want to serve with A and aim with the stick, the serve going by itself if I wait, so that the game never stalls.
 - **Bump.** As a player I want to play the ball just by standing under it, steering it with the stick, so that I can rally from the first minute.
-- **Walk and jump.** As a player I want to walk with the stick and jump with B, so that I can get to the ball and meet it high.
+- **Move and jump.** As a player I want to walk with the stick and jump with B, so that I can get to the ball and meet it high.
 - **Spike.** As a player I want to hit the ball hard with A at the top of my jump, so that good timing wins points.
 - **Drop shot.** As a player I want to pull the stick back as I attack for a soft ball just over the net, so that I can catch out players who stand deep.
 - **Block.** As a player I want to stop an attack just by jumping at the net, so that the defending side can strike back.
 - **Dive.** As a player I want to throw myself at a ball I cannot walk to, at the risk of ending up on the sand, so that long balls can be saved.
+- **Super spike.** As a player I want three clean touches in a row to end in a spike that floors its receiver, so that playing well as a pair pays off.
+- **Hot ball.** As a player I want a long rally to make the ball faster, glowing and worth 2, so that it builds up to a finish.
+- **Final rush.** As a player I want every point of the last 30 s to be worth 2, so that the match is open until the end.
 - **Landing marker.** As a player I want a ring on the sand where the ball will come down and shadows under everything, so that I can judge depth.
 - **Bots.** As a player I want bots with their own names to fill both teams, so that I can play alone.
 - **Points.** As a player I want both team scores, the time left, each side's touches and a call for every point on screen, so that I always know where the match stands.
@@ -41,12 +47,12 @@ Layout `stick-aim`, read in `VolleyMatch.input`. The aim drag is ignored.
 
 ## Architecture
 
-| Part        | Modules                                                                                                                                                                                   |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rules, pure | `match.ts` (clock, serve, step order, score, events, input), `court.ts`, `ball.ts`, `player.ts` (walking, jumping, diving), `touch.ts`, `attack.ts` (spike, drop shot, block, dive reach) |
-| Bots        | `bots.ts`, through the same input as players                                                                                                                                              |
-| Drawing     | `render.ts`, `scene.ts` (beach, court, net), `playersView.ts` (players, ball, shadows, landing ring), `camera.ts`, `hud.ts`; `drawn.ts` blends the last two steps                         |
-| Wiring      | `index.ts`                                                                                                                                                                                |
+| Part        | Modules                                                                                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rules, pure | `match.ts` (clock, serve, step order, score, events, input), `court.ts`, `ball.ts`, `player.ts` (walking, jumping, diving), `touch.ts`, `attack.ts` (spike, drop shot, block, dive reach), `hooks.ts` (hot ball, final rush, super spike numbers) |
+| Bots        | `bots.ts`, through the same input as players                                                                                                                                                                                                      |
+| Drawing     | `render.ts`, `scene.ts` (beach, court, net), `playersView.ts` (players, ball, shadows, landing ring), `camera.ts`, `fx.ts` (glow and trail), `hud.ts`; `drawn.ts` blends the last two steps                                                       |
+| Wiring      | `index.ts`                                                                                                                                                                                                                                        |
 
 The rules run in fixed steps, so a match can be replayed in a test.
 
@@ -62,4 +68,6 @@ The rules run in fixed steps, so a match can be replayed in a test.
 | **Block**        | The ball rebounding off a player in the air at the net.        |
 | **Dive**         | A lunge across the sand that ends lying on it.                 |
 | **Rally**        | From the serve until a point.                                  |
+| **Super spike**  | A perfectly timed spike after two clean bumps.                 |
+| **Hot ball**     | A ball that has crossed the net 6 times; its point counts 2.   |
 | **Landing ring** | The mark on the sand where the ball in flight will come down.  |

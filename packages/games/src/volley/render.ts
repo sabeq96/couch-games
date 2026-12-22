@@ -2,6 +2,7 @@ import { Scene, WebGLRenderer } from "three";
 import type { FreeCamera } from "../freeCamera.ts";
 import { setupRenderer } from "../look.ts";
 import { VolleyCamera } from "./camera.ts";
+import { createFx } from "./fx.ts";
 import type { VolleyEvent, VolleyMatch } from "./match.ts";
 import { createPlayers } from "./playersView.ts";
 import { createScene } from "./scene.ts";
@@ -41,6 +42,7 @@ export function createRenderer(
     match,
     match.players.map(({ id }) => ({ id, color: colors[id], name: names[id] ?? "" })),
   );
+  const fx = createFx(scene, match);
   const view = new VolleyCamera();
   const { camera } = view;
 
@@ -60,12 +62,14 @@ export function createRenderer(
   return {
     update() {
       players.update();
+      fx.update();
       free?.move(camera);
       renderer.render(scene, camera);
     },
     dispose() {
       observer.disconnect();
       players.dispose();
+      fx.dispose();
       beach.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

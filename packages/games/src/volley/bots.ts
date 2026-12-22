@@ -26,9 +26,9 @@ type Range = readonly [number, number];
 
 const BOT = {
   /** Seconds before it has seen where a new flight of the ball goes. */
-  reaction: [0.25, 0.45] as Range,
+  reaction: [0.3, 0.6] as Range,
   /** m it may be wrong by about where the ball lands. */
-  error: 0.5,
+  error: 1,
   /** Seconds it waits before it serves. */
   serve: [0.8, 2] as Range,
   /** How far the stick goes, either way, to aim a serve: depth and across. */
@@ -48,7 +48,7 @@ const BOT = {
   /** m from the meeting point at which it will still jump for it. */
   jumpFrom: 0.9,
   /** Share of attacks against its side that it goes to the net for. */
-  blocks: 0.3,
+  blocks: 0.2,
   /** Seconds before a ball reaches the net at which a blocker takes off. */
   blockIn: 0.3,
 };
@@ -165,15 +165,17 @@ export function createBots(
   const atNet = (p: Player) => bots.some((b) => b.me === p && b.blocks === true);
 
   /**
-   * Whether the ball coming down at `spot` is this one's to take, not their team mate's. Each judges
-   * by their own guess, so now and then both leave one that falls between them. A person who stands
-   * still out of reach of it is not waited for: they may have put their phone down.
+   * Whether the ball coming down at `spot` is this one's to take, not their team mate's. Who is the
+   * nearer is judged by where it really lands, not by each one's own guess, so that two bots never
+   * both leave it. A team mate who is down is not waited for, nor is a person who stands still out of
+   * reach of it: they may have put their phone down.
    */
   const mine = (me: Player, spot: Spot): boolean => {
     if (sideOf(spot.x) !== me.team || !isIn(spot.x, spot.z) || match.touches.last === me.id) {
       return false;
     }
-    const away = (p: Player) => Math.hypot(p.pos.x - spot.x, p.pos.z - spot.z);
+    const at = landing(match.ball);
+    const away = (p: Player) => Math.hypot(p.pos.x - at.x, p.pos.z - at.z);
     const order = (p: Player) => match.players.indexOf(p);
     const idle = (p: Player) =>
       !ids.includes(p.id) && p.stillFor > BOT.idle && away(p) > PLAYER.reach;
@@ -182,6 +184,7 @@ export function createBots(
         p === me ||
         p.team !== me.team ||
         p.id === match.touches.last ||
+        p.mode === "down" ||
         idle(p) ||
         atNet(p) ||
         away(me) < away(p) ||

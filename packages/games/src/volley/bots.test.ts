@@ -7,6 +7,8 @@ import { MATCH, VolleyMatch } from "./match.ts";
 import { PLAYER } from "./player.ts";
 
 const FRAME = MATCH.step;
+/** Seconds after which a bot has certainly seen a new flight. */
+const SEEN = 0.65;
 
 /** Repeatable random numbers in [0, 1). */
 function seeded(seed: number): () => number {
@@ -169,7 +171,7 @@ describe("bots", () => {
       const { near, think } = incoming(seed);
       think(0.2);
       expect(near.stick).toEqual({ x: 0, z: 0 });
-      think(0.3);
+      think(0.45);
       expect(near.stick).not.toEqual({ x: 0, z: 0 });
     }
   });
@@ -177,19 +179,36 @@ describe("bots", () => {
   it("go to where the ball lands only when the nearer of their team", () => {
     for (let seed = 1; seed <= 20; seed++) {
       const { match, near, far, think } = incoming(seed);
-      think(0.5);
+      think(SEEN);
       const to = landing(match.ball);
       const heading = Math.atan2(to.z - near.pos.z, to.x - near.pos.x);
-      // Off by up to 0.5 m, seen from 2 m away.
-      expect(Math.abs(Math.atan2(near.stick.z, near.stick.x) - heading)).toBeLessThan(0.3);
+      // Off by up to 1 m, seen from 2 m away.
+      expect(Math.abs(Math.atan2(near.stick.z, near.stick.x) - heading)).toBeLessThan(0.55);
       expect(far.stick).toEqual({ x: 0, z: 0 });
+    }
+  });
+
+  it("take the ball of a team mate who is down", () => {
+    const { near, far, think } = incoming(1);
+    near.mode = "down";
+    think(SEEN);
+    expect(far.stick.z).toBeLessThan(-0.5);
+  });
+
+  it("never both leave a ball that falls between them", () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const { far, near, think } = incoming(seed);
+      Object.assign(far.pos, { x: -4, z: 2 });
+      think(1);
+      const going = [near, far].filter((p) => Math.hypot(p.stick.x, p.stick.z) > 0);
+      expect(going).toHaveLength(1);
     }
   });
 
   it("leave the ball to the other when they touched it last", () => {
     const { match, near, far, think } = incoming(1);
     match.touches = { team: "left", count: 1, last: near.id };
-    think(0.5);
+    think(SEEN);
     expect(far.stick.z).toBeLessThan(-0.5);
     expect(near.stick.x).toBeLessThanOrEqual(0); // home, not after the ball
     expect(near.stick.z).toBeCloseTo(0);
@@ -211,7 +230,7 @@ describe("bots", () => {
     Object.assign(person.pos, { x: -4, z: off });
     person.stillFor = 1;
     Object.assign(mate.pos, { x: -4, z: -3 });
-    for (let s = 0; s < 0.5; s += FRAME) {
+    for (let s = 0; s < SEEN; s += FRAME) {
       drive(FRAME);
     }
     expect(mate.stick.z > 0.5).toBe(goes);
@@ -229,11 +248,11 @@ describe("bots", () => {
       let ended = false;
       for (let t = 0; t < 600 && !ended; t += FRAME) {
         for (const e of frame()) {
-          if (e.type === "spike" || e.type === "bump") {
+          if (e.type === "spike" || e.type === "super" || e.type === "bump") {
             const { team } = match.players.find((p) => p.id === e.id)!;
             returned += from !== null && team !== from ? 1 : 0;
-            from = e.type === "spike" ? team : null;
-            spikes += e.type === "spike" ? 1 : 0;
+            from = e.type === "bump" ? null : team;
+            spikes += e.type === "bump" ? 0 : 1;
           }
           blocks += e.type === "block" ? 1 : 0;
           if (e.type === "point") {
@@ -245,17 +264,39 @@ describe("bots", () => {
       }
       expect(ended).toBe(true);
     }
-    const attacked = how.filter((h) => h === "spike" || h === "drop" || h === "block");
+    const attacked = how.filter((h) => h !== "serve" && h !== "error");
     expect(attacked.length).toBeGreaterThan(how.length / 2);
+    for (const way of ["spike", "drop", "block"]) {
+      expect(how.filter((h) => h === way).length).toBeLessThan(how.length / 2);
+    }
     expect(blocks).toBeGreaterThan(0);
     expect(returned).toBeGreaterThan(spikes / 5);
     expect(how).toContain("error");
+  }, 60_000);
+
+  it("end a rally well within half a minute, nearly always", () => {
+    const lengths: Array<number> = [];
+    for (let seed = 1; seed <= 10; seed++) {
+      const { match, frame } = field(seed);
+      let served = 0;
+      for (let t = 0; t < 600 && match.phase !== "over"; t += FRAME) {
+        for (const e of frame()) {
+          served = e.type === "serve" ? t : served;
+          if (e.type === "point") {
+            lengths.push(t - served);
+          }
+        }
+      }
+    }
+    lengths.sort((a, b) => a - b);
+    expect(lengths[Math.floor(lengths.length / 2)]).toBeLessThan(12);
+    expect(lengths.filter((s) => s > 30).length).toBeLessThan(lengths.length / 20);
   }, 60_000);
 
   it("rally across the net, and sometimes miss", () => {
     const rallies = Array.from({ length: 10 }, (_, i) => crossings(i + 1, 10)).flat();
     // Every rally ended.
     expect(rallies).toHaveLength(100);
-    expect(rallies.filter((n) => n >= 3).length).toBeGreaterThan(50);
+    expect(rallies.filter((n) => n >= 3).length).toBeGreaterThan(30);
   }, 60_000);
 });

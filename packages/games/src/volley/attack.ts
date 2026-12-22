@@ -2,6 +2,7 @@ import { BALL, clearingTime, launch } from "./ball.ts";
 import type { Ball } from "./ball.ts";
 import { COURT, sideOf } from "./court.ts";
 import type { Spot, Team } from "./court.ts";
+import { HOOKS } from "./hooks.ts";
 import { DIVE, PLAYER } from "./player.ts";
 import type { Player } from "./player.ts";
 import { TOUCH, across, nearest } from "./touch.ts";
@@ -13,7 +14,8 @@ export { DIVE };
  * A press of A in the air counts for `armed` s, and hits a ball within `reach` m of the raised hand.
  * A spike flies `slow` s at take-off down to `fast` s at the top of the jump, longer if the net asks
  * for it. With the stick pulled back past `pulled` it is a drop shot and flies `drop` s. `perfect` =
- * s either side of the top that count as the best moment.
+ * s either side of the top that count as the best moment. A ball met within `netZone` m of the net is
+ * hit from at least `lift` m up, or it could only be lobbed over.
  */
 export const ATTACK = {
   armed: 0.25,
@@ -23,6 +25,8 @@ export const ATTACK = {
   drop: 1.1,
   pulled: 0.5,
   perfect: 0.1,
+  netZone: 1,
+  lift: 2.6,
 };
 
 /**
@@ -67,15 +71,23 @@ export function spiker(players: Array<Player>, ball: Ball, touches: Touches): Pl
   );
 }
 
-/** Hits the ball over, where the stick aims. */
-export function spike(ball: Ball, p: Player) {
+/**
+ * Hits the ball over, where the stick aims. `quicker` multiplies the flight time. With `charged`,
+ * anything but a drop shot is a super spike.
+ */
+export function spike(ball: Ball, p: Player, quicker: number, charged: boolean) {
   const power = spikePower(p);
   const drop = p.stick.x * toward(p.team) <= -ATTACK.pulled;
+  const big = charged && !drop;
   const to = aimOf(p.team, p.stick);
-  const wanted = drop ? ATTACK.drop : ATTACK.slow + (ATTACK.fast - ATTACK.slow) * power;
+  if (Math.abs(ball.pos.x) < ATTACK.netZone) {
+    ball.pos.y = Math.max(ball.pos.y, ATTACK.lift);
+  }
+  const hit = drop ? ATTACK.drop : ATTACK.slow + (ATTACK.fast - ATTACK.slow) * power;
+  const wanted = big ? HOOKS.super : hit * quicker;
   const time = clearingTime(ball.pos, to, wanted, ball.gravity);
   ball.vel = launch(ball.pos, to, time, ball.gravity);
-  return { power, drop };
+  return { power, drop, big };
 }
 
 /** Who blocks a ball that has just come over the net. */
@@ -96,11 +108,12 @@ export function blocker(players: Array<Player>, ball: Ball): Player | undefined 
 }
 
 /** Puts the ball back on the side it came from, on its way down there. */
-export function rebound(ball: Ball, p: Player): void {
+export function rebound(ball: Ball, p: Player, quicker: number): void {
   const back = toward(p.team); // the opponents' side
   ball.pos.x = back * BALL.radius;
-  const to = { x: back * BLOCK.back, z: ball.pos.z };
-  ball.vel = launch(ball.pos, to, BLOCK.flight, ball.gravity);
+  const depth = COURT.halfWidth - TOUCH.margin;
+  const to = { x: back * BLOCK.back, z: Math.max(-depth, Math.min(depth, ball.pos.z)) };
+  ball.vel = launch(ball.pos, to, BLOCK.flight * quicker, ball.gravity);
 }
 
 /** Who plays the ball out of a dive. */

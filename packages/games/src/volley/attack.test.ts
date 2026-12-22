@@ -25,6 +25,7 @@ function rally(): VolleyMatch {
   put(m, "d", 4, 2);
   park(m);
   m.touches = { team: "left", count: 0, last: null }; // anyone may play it, the server too
+  steps(m, MATCH.serveGrace); // and the server may dive again
   return m;
 }
 
@@ -191,6 +192,23 @@ describe("spike", () => {
   });
 });
 
+describe("attack at the net", () => {
+  it.each([-0.1, -0.5])("still flies hard from a low ball %s m off it", (x) => {
+    for (const stick of [-1, 0, 1]) {
+      const m = rally();
+      put(m, "a", -0.6, 0);
+      m.input("a", JUMP);
+      steps(m, 0.2);
+      m.input("a", { stick: { x: stick, y: 0 } });
+      ballAt(m, x, 2, 0);
+      m.input("a", PRESS);
+      expect(find(steps(m, MATCH.step), "spike")).toBeDefined();
+      expect(landing(m.ball).time).toBeLessThan(1.3);
+      expect(find(steps(m, 0.5), "net")).toBeUndefined();
+    }
+  });
+});
+
 describe("drop shot", () => {
   it("floats to just over the net", () => {
     const { m, spike } = attack(RISE, { x: -1, y: 0 });
@@ -229,6 +247,20 @@ describe("block", () => {
     put(m, "a", -7, -3);
     put(m, "c", -7, 3);
     expect(find(steps(m, 2), "point")).toMatchObject({ team: "right", how: "block" });
+  });
+
+  it.each([-1, 1])("keeps a wide ball inside the lines (%s)", (side) => {
+    const z = side * (COURT.halfWidth + 0.5);
+    const m = rally();
+    put(m, "b", NET_GAP, z);
+    m.touches = { team: "left", count: 3, last: "a" };
+    m.input("b", JUMP);
+    steps(m, 0.3);
+    Object.assign(m.ball.pos, { x: -0.2, y: 2.8, z });
+    Object.assign(m.ball.vel, { x: 8, y: 0, z: 0 });
+    expect(find(steps(m, 0.1), "block")).toBeDefined();
+    const to = landing(m.ball);
+    expect(isIn(to.x, to.z)).toBe(true);
   });
 
   it.each([
@@ -316,6 +348,29 @@ describe("dive", () => {
       expect(get(m, "c").armed).toBeGreaterThan(0);
     },
   );
+
+  it("is not made by a server tapping A again", () => {
+    const m = new VolleyMatch(["a", "b"], () => 0.5);
+    m.input("a", PRESS);
+    steps(m, MATCH.serveGrace / 2);
+    m.input("a", PRESS);
+    expect(find(steps(m, MATCH.step), "dive")).toBeUndefined();
+    steps(m, MATCH.serveGrace / 2);
+    m.input("a", PRESS);
+    expect(find(steps(m, MATCH.step), "dive")).toBeDefined();
+  });
+
+  it("is not made by a press on the last step of a jump", () => {
+    const m = rally();
+    const c = get(m, "c");
+    m.input("c", JUMP);
+    while (c.y + c.vy * MATCH.step - (BALL.gravity * MATCH.step ** 2) / 2 > 0) {
+      steps(m, MATCH.step);
+    }
+    m.input("c", PRESS);
+    expect(find(steps(m, MATCH.step), "dive")).toBeUndefined();
+    expect(c.mode).toBe("stand");
+  });
 
   it("is not made outside a rally", () => {
     const m = new VolleyMatch(["a", "b"], () => 0.5);

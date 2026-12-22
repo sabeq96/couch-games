@@ -109,6 +109,14 @@ export function dive(p: Player, to: { x: number; z: number }): boolean {
   return true;
 }
 
+/** Puts them on the sand for `seconds`, lying along `way`, a direction of length 1. */
+export function knockDown(p: Player, seconds: number, way: { x: number; z: number }): void {
+  enter(p, "down");
+  p.downFor = seconds;
+  p.heading = { ...way };
+  p.stillFor = 0;
+}
+
 /** Moves `far` m along `way`, never over to the other side or far off the court. */
 function move(p: Player, way: { x: number; z: number }, far: number): void {
   const side = p.team === "left" ? -1 : 1;

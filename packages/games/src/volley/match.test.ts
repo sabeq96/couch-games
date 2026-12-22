@@ -282,7 +282,7 @@ describe("the end", () => {
     m.time = MATCH.length + 1;
     drop(m, 6.5, 0);
     const events = until(m, "point");
-    expect(m.score.left).toBe(2);
+    expect(m.score.left).toBe(3); // the last one in the final rush
     expect(events.at(-1)).toEqual({ type: "win", team: "left" });
     expect(until(m, "end")).toEqual([{ type: "end" }]);
     expect(m.phase).toBe("over");
@@ -292,7 +292,7 @@ describe("the end", () => {
     const m = make();
     lose(m, "right");
     m.time = MATCH.length;
-    expect(until(m, "win")).toEqual([{ type: "win", team: "left" }]);
+    expect(until(m, "win")).toEqual([{ type: "rush" }, { type: "win", team: "left" }]);
     expect(until(m, "end")).toEqual([{ type: "end" }]);
   });
 
@@ -302,7 +302,7 @@ describe("the end", () => {
     run(m, () => m.phase === "serve");
     m.time = MATCH.length;
     const events = until(m, "end");
-    expect(events).toEqual([{ type: "win", team: "left" }, { type: "end" }]);
+    expect(events).toEqual([{ type: "rush" }, { type: "win", team: "left" }, { type: "end" }]);
   });
 
   it("plays exactly one more point from a tie", () => {
@@ -313,7 +313,7 @@ describe("the end", () => {
     const events = lose(m, "left");
     expect(events.at(-1)).toEqual({ type: "win", team: "right" });
     expect(until(m, "end")).toEqual([{ type: "end" }]);
-    expect(m.score).toEqual({ left: 1, right: 2 });
+    expect(m.score).toEqual({ left: 1, right: 3 });
   });
 
   it("gives every player their team's points, winners first", () => {

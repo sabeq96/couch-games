@@ -84,7 +84,7 @@ describe("passTarget", () => {
 describe("bump", () => {
   it("sends the ball onto the target", () => {
     const ball = falling(-4, 0);
-    bump(ball, at("a", -4, 0), { x: 4, z: 1 });
+    bump(ball, at("a", -4, 0), { x: 4, z: 1 }, TOUCH.flight);
     const { x, z, time } = landing(ball);
     expect(x).toBeCloseTo(4);
     expect(z).toBeCloseTo(1);
@@ -94,7 +94,9 @@ describe("bump", () => {
   it("is clean only from a player who stood still", () => {
     const p = at("a", -4, 0);
     const to = { x: -4, z: 2 };
-    expect(bump(falling(-4, 0), { ...p, stillFor: TOUCH.still }, to)).toBe(true);
-    expect(bump(falling(-4, 0), { ...p, stillFor: TOUCH.still - 0.01 }, to)).toBe(false);
+    expect(bump(falling(-4, 0), { ...p, stillFor: TOUCH.still }, to, TOUCH.flight)).toBe(true);
+    expect(bump(falling(-4, 0), { ...p, stillFor: TOUCH.still - 0.01 }, to, TOUCH.flight)).toBe(
+      false,
+    );
   });
 });

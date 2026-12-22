@@ -128,6 +128,58 @@ describe("countdown", () => {
   });
 });
 
+/** A fight in which `dropped` rings have just gone, with everyone still in. */
+function stage(ids: Array<string>, layout: LayoutId, dropped: number): SumoMatch {
+  const m = fight(ids, layout);
+  for (const drop of SUMO.platform.drops.slice(0, dropped)) {
+    m.wrestlers.forEach((_, i) => place(m, ids[i], 2 * i, 0));
+    m.time = drop;
+    m.update(STEP);
+  }
+  expect(m.radius).toBeCloseTo(RINGS[dropped]);
+  return m;
+}
+
+/** The deepest overlap of `w` with a drum or another wrestler, 0 if none. */
+function overlap(m: SumoMatch, w: Wrestler): number {
+  const others = m.wrestlers.filter((o) => o !== w && o.mode !== "out");
+  const bodies = [...others.map((o) => ({ pos: o.pos, radius: radiusOf(o) })), ...m.drums];
+  return Math.max(
+    0,
+    ...bodies.map((o) => radiusOf(w) + o.radius - Math.hypot(w.pos.x - o.pos.x, w.pos.y - o.pos.y)),
+  );
+}
+
+interface Walked {
+  past: number;
+  deepest: number;
+}
+
+/**
+ * Walks `a` with a constant stick for `time` s. Returns how far a single step ever took him past
+ * the rim limit or, if he was already past it, past where he was; and his deepest overlap.
+ */
+function walkAlong(m: SumoMatch, angle: number, time: number): Walked {
+  const a = get(m, "a");
+  stick(m, "a", Math.cos(angle), Math.sin(angle));
+  let past = 0;
+  let deepest = 0;
+  for (let t = 0; t < time; t += STEP) {
+    const before = fromCentre(a);
+    m.update(STEP);
+    m.pickups = [];
+    if (m.phase !== "fight" || a.mode === "out") {
+      break;
+    }
+    past = Math.max(past, fromCentre(a) - Math.max(before, m.radius - SUMO.rim));
+    deepest = Math.max(deepest, overlap(m, a));
+  }
+  return { past, deepest };
+}
+
+const around = (count: number) =>
+  Array.from({ length: count }, (_, i) => (i * 2 * Math.PI) / count);
+
 describe("walking", () => {
   it("reaches walk speed toward the stick and faces that way", () => {
     const m = fight();
@@ -150,6 +202,65 @@ describe("walking", () => {
       expect(w.mode).toBe("walk");
       expect(fromCentre(w)).toBeLessThan(m.radius);
     }
+  });
+
+  it.each(LAYOUTS)("%s: drums never carry a walker over the rim, on any ring", (layout) => {
+    for (let dropped = 0; dropped < RINGS.length; dropped++) {
+      const probe = stage(["a"], layout, dropped);
+      const edge = probe.radius - SUMO.rim;
+      const starts = [
+        ...around(8).map((p) => ({ x: Math.cos(p) * edge, y: Math.sin(p) * edge })),
+        // Touching each drum, on both sides of it as seen from the centre.
+        ...probe.drums.flatMap((d) =>
+          [-1, 1].map((side) => {
+            const p = Math.atan2(d.pos.y, d.pos.x) + (side * Math.PI) / 2;
+            const reach = d.radius + SUMO.radius;
+            return { x: d.pos.x + Math.cos(p) * reach, y: d.pos.y + Math.sin(p) * reach };
+          }),
+        ),
+      ];
+      for (const start of starts) {
+        for (const angle of around(12)) {
+          const m = stage(["a"], layout, dropped);
+          const a = place(m, "a", start.x, start.y);
+          if (fromCentre(a) > edge + 1e-9 || overlap(m, a) > 1e-9) {
+            continue;
+          }
+          const { past, deepest } = walkAlong(m, angle, 2);
+          const where = `ring ${dropped}, from ${start.x} ${start.y}, stick ${angle}`;
+          expect(past, where).toBeLessThan(1e-6);
+          expect(deepest, where).toBeLessThan(0.02);
+        }
+      }
+    }
+  });
+
+  it("into an idle wrestler at the rim can push him off, but never the walker", () => {
+    let pushedOff = 0;
+    const edge = RINGS[0] - SUMO.rim;
+    const starts = [
+      // Beside him on the rim, and inside of him.
+      ...[0.17, 0.2, 0.3].map((p) => ({ x: Math.cos(p) * edge, y: Math.sin(p) * edge })),
+      { x: edge - 2, y: 0 },
+      { x: edge - 2, y: 0.5 },
+    ];
+    for (const { x, y } of starts) {
+      for (const angle of around(36)) {
+        const m = fight(["a", "b", "c"], "triangle");
+        place(m, "a", x, y);
+        const b = place(m, "b", edge, 0);
+        place(m, "c", -8, 0);
+        const { past, deepest } = walkAlong(m, angle, 5);
+        const where = `from ${x} ${y}, stick ${angle}`;
+        expect(past, where).toBeLessThan(1e-6);
+        expect(deepest, where).toBeLessThan(0.02);
+        if (b.mode === "out") {
+          pushedOff++;
+          expect(m.stats.get("a")!.knockouts).toBe(1);
+        }
+      }
+    }
+    expect(pushedOff).toBeGreaterThan(0);
   });
 
   it("creeping while charging never does either", () => {

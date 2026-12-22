@@ -10,6 +10,7 @@ import {
   drive,
   fall,
   guards,
+  holdInside,
   launch,
   massOf,
   newWrestler,
@@ -49,6 +50,7 @@ interface Contact {
 }
 
 const SEPARATE_PASSES = 12;
+const PUSHING = 0.01; // m/s into someone; anything slower is rounding
 
 /** Out of control and fast: his contacts shove instead of push. */
 const loose = (w: Wrestler): boolean => w.mode === "roll" || w.knocked > 0;
@@ -189,12 +191,19 @@ export class SumoMatch {
       this.time += dt;
       this.shrink();
     }
+    // Nobody walks past the rim limit; whoever was shoved past it may stay, but not go further.
+    const limits = new Map(
+      this.wrestlers.map((w) => [
+        w,
+        Math.max(Math.hypot(w.pos.x, w.pos.y), this.radius - SUMO.rim),
+      ]),
+    );
     for (const w of this.wrestlers) {
-      this.move(w, dt, fighting);
+      this.move(w, dt, fighting, limits.get(w)!);
     }
     this.collide();
     this.hitDrums();
-    this.separate();
+    this.separate(limits);
     if (fighting) {
       this.updatePickups(dt);
       this.knockOut();
@@ -229,7 +238,7 @@ export class SumoMatch {
   }
 
   /** Runs one wrestler's timers and mode changes, then moves him. */
-  private move(w: Wrestler, dt: number, fighting: boolean): void {
+  private move(w: Wrestler, dt: number, fighting: boolean, limit: number): void {
     w.modeTime += dt;
     if (w.mode === "out") {
       fall(w, dt);
@@ -260,7 +269,7 @@ export class SumoMatch {
 
     const onIce = this.ice.some((p) => Math.hypot(p.pos.x - w.pos.x, p.pos.y - w.pos.y) < p.radius);
     // The winner cannot throw his round away by rolling off after it.
-    drive(w, dt, this.radius, onIce, fighting, !fighting);
+    drive(w, dt, limit, onIce, fighting, !fighting);
   }
 
   private charge(w: Wrestler): void {
@@ -394,18 +403,36 @@ export class SumoMatch {
     }
   }
 
-  /** Moves overlapping bodies apart, the lighter one more, and all of them out of the drums. */
-  private separate(): void {
+  /**
+   * Moves overlapping bodies apart, the lighter one more, and all of them out of the drums. Only a
+   * shove, or someone else moving into him, takes a wrestler past his limit.
+   */
+  private separate(limits: Map<Wrestler, number>): void {
+    // Stays carried for the whole step, or a drum beside him would squeeze him into the pusher.
+    const carried = new Set<Wrestler>();
+    const push = (w: Wrestler, dx: number, dy: number): void => {
+      const before = Math.hypot(w.pos.x, w.pos.y);
+      w.pos.x += dx;
+      w.pos.y += dy;
+      if (!carried.has(w) && !loose(w)) {
+        holdInside(w, Math.max(before, limits.get(w)!));
+      }
+    };
     for (let pass = 0; pass < SEPARATE_PASSES; pass++) {
       const contacts = this.contacts();
       for (const { a, b, nx, ny, depth } of contacts) {
         const ma = massOf(a, guards(a, nx, ny));
         const mb = massOf(b, guards(b, -nx, -ny));
-        const share = mb / (ma + mb);
-        a.pos.x -= nx * depth * share;
-        a.pos.y -= ny * depth * share;
-        b.pos.x += nx * depth * (1 - share);
-        b.pos.y += ny * depth * (1 - share);
+        const da = (depth * mb) / (ma + mb);
+        const db = depth - da;
+        if (a.vel.x * nx + a.vel.y * ny > PUSHING) {
+          carried.add(b);
+        }
+        if (b.vel.x * nx + b.vel.y * ny < -PUSHING) {
+          carried.add(a);
+        }
+        push(a, -nx * da, -ny * da);
+        push(b, nx * db, ny * db);
       }
       let moved = contacts.length > 0;
       for (const w of this.standing()) {
@@ -413,10 +440,9 @@ export class SumoMatch {
           const dx = w.pos.x - d.pos.x;
           const dy = w.pos.y - d.pos.y;
           const distance = Math.hypot(dx, dy);
-          const apart = radiusOf(w) + d.radius;
-          if (distance > 0 && distance < apart) {
-            w.pos.x = d.pos.x + (dx / distance) * apart;
-            w.pos.y = d.pos.y + (dy / distance) * apart;
+          const depth = radiusOf(w) + d.radius - distance;
+          if (distance > 0 && depth > 0) {
+            push(w, (dx / distance) * depth, (dy / distance) * depth);
             moved = true;
           }
         }

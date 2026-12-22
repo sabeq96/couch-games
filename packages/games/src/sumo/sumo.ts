@@ -169,12 +169,12 @@ export function capSpeed(w: Wrestler): void {
 
 /**
  * Moves a wrestler on the platform for `dt`. `steered` = he obeys the stick (only during a fight),
- * `held` = the rim stops him even in a roll.
+ * `limit` = how far from the centre his own power may take him, `held` = also in a roll.
  */
 export function drive(
   w: Wrestler,
   dt: number,
-  platform: number,
+  limit: number,
   onIce: boolean,
   steered: boolean,
   held: boolean,
@@ -194,11 +194,10 @@ export function drive(
     walk(w, dt, onIce, steered);
   }
 
-  const before = Math.hypot(w.pos.x, w.pos.y);
   w.pos.x += w.vel.x * dt;
   w.pos.y += w.vel.y * dt;
   if (held || (w.mode !== "roll" && w.knocked === 0)) {
-    holdInside(w, Math.max(before, platform - SUMO.rim));
+    holdInside(w, limit);
   }
 }
 
@@ -225,7 +224,7 @@ function walk(w: Wrestler, dt: number, onIce: boolean, steered: boolean): void {
 }
 
 /** Puts a wrestler further out than `limit` back on it and takes away his outward speed. */
-function holdInside(w: Wrestler, limit: number): void {
+export function holdInside(w: Wrestler, limit: number): void {
   const d = Math.hypot(w.pos.x, w.pos.y);
   if (d <= limit) {
     return;

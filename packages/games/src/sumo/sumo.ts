@@ -100,7 +100,8 @@ export const SUMO = {
   rim: 0.3,
   fall: { gravity: 25, gone: -30 },
   credit: 4,
-  drum: { radius: 1.05, bounce: 1, turn: 0.35 },
+  /** A roll leaves a drum `bounce` times as fast; anyone else who walks into one, at `kick` m/s. */
+  drum: { radius: 1.05, bounce: 1.35, kick: 6, turn: 0.35 },
   /** When the outer section falls, and how long before that it warns. */
   platform: { dropAt: 180, warning: 3 },
 };

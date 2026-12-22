@@ -222,9 +222,12 @@ describe("walking", () => {
             const { past, deepest } = walkAlong(m, angle, 2);
             const where = `ring ${dropped}, from ${start.x} ${start.y}, stick ${angle}`;
             walked++;
-            expect(a.mode, where).toBe("walk");
-            expect(past, where).toBeLessThan(1e-6);
             expect(deepest, where).toBeLessThan(0.02);
+            // A drum's kick may throw him off; walking and being squeezed never do.
+            if (ofType(m.takeEvents(), "drum").length === 0) {
+              expect(a.mode, where).toBe("walk");
+              expect(past, where).toBeLessThan(1e-6);
+            }
           }
         }
         expect(walked, `ring ${dropped}`).toBeGreaterThanOrEqual(90);
@@ -519,7 +522,7 @@ describe("front guard", () => {
 });
 
 describe("drums", () => {
-  it("send a roll back about as fast as it came, never above the cap", () => {
+  it("send a roll back faster than it came, never above the cap", () => {
     const drum = drumsAt("cross", 0).find((d) => d.pos.x === 0 && d.pos.y === 0)!;
     for (const start of [10, SUMO.maxSpeed]) {
       const m = fight(["a", "b"], "cross");
@@ -533,22 +536,31 @@ describe("drums", () => {
         events.push(...run(m, STEP));
       }
       const back = Math.min(SUMO.maxSpeed, before * SUMO.drum.bounce);
-      expect(-a.vel.x / before).toBeGreaterThan(0.95);
-      expect(-a.vel.x / before).toBeLessThan(1.05);
-      expect(Math.abs(-a.vel.x - back)).toBeLessThan(2 * SUMO.roll.drag * STEP);
+      expect(Math.abs(-a.vel.x - back)).toBeLessThan(2 * SUMO.roll.drag * STEP * SUMO.drum.bounce);
       expect(-a.vel.x).toBeLessThanOrEqual(SUMO.maxSpeed);
       expect(ofType(events, "drum")).toHaveLength(1);
       expect(m.drums[ofType(events, "drum")[0].drum]).toEqual(drum);
     }
   });
 
-  it("stop a walker", () => {
+  it("throw a walker back, out of their control for a moment, filling no meter", () => {
     const m = fight(["a", "b"], "cross");
-    const a = place(m, "a", -4, 0);
+    const a = place(m, "a", -SUMO.radius - SUMO.drum.radius - 0.05, 0);
     place(m, "b", 0, 9);
     stick(m, "a", 1, 0);
-    expect(ofType(run(m, 2), "drum")).toEqual([]);
-    expect(a.pos.x).toBeCloseTo(-SUMO.radius - SUMO.drum.radius, 1);
+    run(m, 1, () => a.vel.x < 0);
+    expect(a.vel.x).toBeCloseTo(-SUMO.drum.kick, 0);
+    expect(a.knocked).toBeGreaterThan(0);
+    expect(a.meter).toBe(0);
+    expect(ofType(m.takeEvents(), "drum").length).toBeLessThanOrEqual(1);
+  });
+
+  it("leave one who lets go standing still", () => {
+    const m = fight(["a", "b"], "cross");
+    const a = place(m, "a", -SUMO.radius - SUMO.drum.radius + 0.1, 0);
+    place(m, "b", 0, 9);
+    run(m, 2);
+    expect(speed(a)).toBeCloseTo(0);
   });
 });
 

@@ -581,7 +581,7 @@ export class SumoMatch {
     this.events.push({ type: "hit", by: by.id, to: to.id, pos, force, blocked });
   }
 
-  /** Bounces rolling wrestlers off the drums; the others just stop. */
+  /** Drums throw off whoever runs into them, rolling or not; the gong and barrels only stop a walker. */
   private hitDrums(): void {
     for (const w of this.solid()) {
       this.posts().forEach((d, drum) => {
@@ -598,13 +598,28 @@ export class SumoMatch {
           return;
         }
         const rolls = w.mode === "roll";
-        const back = rolls ? 2 * inward : inward;
+        const drums = drum < this.drums.length;
+        // `inward` is negative: this much comes off the velocity along the way out.
+        const back = rolls
+          ? 2 * inward
+          : drums && inward < -0.01
+            ? inward - SUMO.drum.kick
+            : inward;
         w.vel.x -= back * nx;
         w.vel.y -= back * ny;
+        const kicked = !rolls && drums && inward < -0.01;
+        if (kicked) {
+          w.knocked = SUMO.drum.kick / SUMO.grip.knocked;
+          if (w.mode === "charge") {
+            setMode(w, "walk");
+          }
+        }
         if (rolls) {
           w.vel.x *= SUMO.drum.bounce;
           w.vel.y *= SUMO.drum.bounce;
           capSpeed(w);
+        }
+        if (rolls || kicked) {
           const pos = { x: d.pos.x + nx * d.radius, y: d.pos.y + ny * d.radius };
           if (d.pos === this.gong.pos) {
             this.gong.strike(w.id);

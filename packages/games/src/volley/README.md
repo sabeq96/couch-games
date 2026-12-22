@@ -15,6 +15,9 @@ Two against two on a beach court, for 1–4 players. Bots take the free places. 
 - **Super spike:** two clean bumps, then a spike pressed within 0.1 s of the top of the jump. It flies much faster and knocks its receiver down for 1 s; the ball still pops up.
 - **Hot ball:** shots over the net get faster each time the ball crosses it; passes keep their arc. From the 6th crossing it glows and the point is worth 2.
 - **Final rush:** in the last 30 s every point is worth 2. A point is never worth more.
+- **Odd balls:** after every 4 to 6 points one rally is played with a balloon (floats, drifts) or a coconut (heavy, drops fast), called before the serve. Aimed shots still land where aimed.
+- **Crab:** walks up one half, then down the other. In a rally it trips whoever on the sand it runs into, for 0.8 s; then it leaves them alone until 2 s after the trip.
+- **Slow motion:** on the winning point and on the point ending a hot rally. Off with reduced motion.
 
 ## Features
 
@@ -29,6 +32,9 @@ Two against two on a beach court, for 1–4 players. Bots take the free places. 
 - **Super spike.** As a player I want three clean touches in a row to end in a spike that floors its receiver, so that playing well as a pair pays off.
 - **Hot ball.** As a player I want a long rally to make the ball faster, glowing and worth 2, so that it builds up to a finish.
 - **Final rush.** As a player I want every point of the last 30 s to be worth 2, so that the match is open until the end.
+- **Odd balls.** As a player I want a serve now and then to be a balloon or a coconut, so that I have to read the ball again.
+- **Crab.** As a player I want a crab on the sand that trips whoever runs into it, so that I have to watch my feet too.
+- **Slow motion.** As a player I want the deciding moments to slow down, so that the couch can enjoy them.
 - **Landing marker.** As a player I want a ring on the sand where the ball will come down and shadows under everything, so that I can judge depth.
 - **Bots.** As a player I want bots with their own names to fill both teams, so that I can play alone.
 - **Points.** As a player I want both team scores, the time left, each side's touches and a call for every point on screen, so that I always know where the match stands.
@@ -47,12 +53,12 @@ Layout `stick-aim`, read in `VolleyMatch.input`. The aim drag is ignored.
 
 ## Architecture
 
-| Part        | Modules                                                                                                                                                                                                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rules, pure | `match.ts` (clock, serve, step order, score, events, input), `court.ts`, `ball.ts`, `player.ts` (walking, jumping, diving), `touch.ts`, `attack.ts` (spike, drop shot, block, dive reach), `hooks.ts` (hot ball, final rush, super spike numbers) |
-| Bots        | `bots.ts`, through the same input as players                                                                                                                                                                                                      |
-| Drawing     | `render.ts`, `scene.ts` (beach, court, net), `playersView.ts` (players, ball, shadows, landing ring), `camera.ts`, `fx.ts` (glow and trail), `hud.ts`; `drawn.ts` blends the last two steps                                                       |
-| Wiring      | `index.ts`                                                                                                                                                                                                                                        |
+| Part        | Modules                                                                                                                                                                                                                                                                                            |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rules, pure | `match.ts` (clock, serve, step order, score, events, input), `court.ts`, `ball.ts`, `player.ts` (walking, jumping, diving), `touch.ts`, `attack.ts` (spike, drop shot, block, dive reach), `hooks.ts` (hot ball, final rush, super spike and odd ball numbers), `crab.ts`, `pace.ts` (slow motion) |
+| Bots        | `bots.ts`, through the same input as players                                                                                                                                                                                                                                                       |
+| Drawing     | `render.ts`, `scene.ts` (beach, court, net), `playersView.ts` (players, ball, shadows, landing ring, crab), `camera.ts`, `fx.ts` (glow and trail), `hud.ts`; `drawn.ts` blends the last two steps                                                                                                  |
+| Wiring      | `index.ts`                                                                                                                                                                                                                                                                                         |
 
 The rules run in fixed steps, so a match can be replayed in a test.
 
@@ -70,4 +76,5 @@ The rules run in fixed steps, so a match can be replayed in a test.
 | **Rally**        | From the serve until a point.                                  |
 | **Super spike**  | A perfectly timed spike after two clean bumps.                 |
 | **Hot ball**     | A ball that has crossed the net 6 times; its point counts 2.   |
+| **Odd ball**     | A balloon or a coconut, played for one rally.                  |
 | **Landing ring** | The mark on the sand where the ball in flight will come down.  |

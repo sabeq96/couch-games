@@ -1,4 +1,4 @@
-import { BALL, clearingTime, hurry, launch } from "./ball.ts";
+import { BALL, clearingTime, hurry, launch, stretch } from "./ball.ts";
 import type { Ball } from "./ball.ts";
 import { COURT, sideOf } from "./court.ts";
 import type { Spot, Team } from "./court.ts";
@@ -84,8 +84,8 @@ export function spike(ball: Ball, p: Player, quicker: number, charged: boolean) 
     ball.pos.y = Math.max(ball.pos.y, ATTACK.lift);
   }
   const wanted = drop ? ATTACK.drop : ATTACK.slow + (ATTACK.fast - ATTACK.slow) * power;
-  const time = clearingTime(ball.pos, to, wanted, ball.gravity);
-  ball.vel = launch(ball.pos, to, time, ball.gravity);
+  const time = clearingTime(ball.pos, to, wanted * stretch(ball), ball.gravity);
+  ball.vel = launch(ball.pos, to, time, ball.gravity, ball.drift);
   hurry(ball, big ? Math.min(1, HOOKS.super / time) : quicker);
   return { power, drop, big };
 }
@@ -113,7 +113,7 @@ export function rebound(ball: Ball, p: Player, quicker: number): void {
   ball.pos.x = back * BALL.radius;
   const depth = COURT.halfWidth - TOUCH.margin;
   const to = { x: back * BLOCK.back, z: Math.max(-depth, Math.min(depth, ball.pos.z)) };
-  ball.vel = launch(ball.pos, to, BLOCK.flight, ball.gravity);
+  ball.vel = launch(ball.pos, to, BLOCK.flight * stretch(ball), ball.gravity, ball.drift);
   hurry(ball, quicker);
 }
 

@@ -16,6 +16,7 @@ import type { BufferGeometry, Material, Scene } from "three";
 import { FONT, PALETTE } from "@couch/theme";
 import { BALL, landing } from "./ball.ts";
 import type { Vec3 } from "./ball.ts";
+import { CRAB } from "./crab.ts";
 import { drawnBall, drawnPlayer } from "./drawn.ts";
 import type { VolleyMatch } from "./match.ts";
 import { PLAYER } from "./player.ts";
@@ -29,6 +30,7 @@ const FLOOR = { shadow: 0.03, ring: 0.04 };
 const TAG = { wide: 2.4, tall: 0.6, above: 0.45, pixels: 128 };
 
 const UP = new Vector3(0, 1, 0);
+const BALLS = { ball: PALETTE.cream, balloon: PALETTE.brick, coconut: PALETTE.wood };
 
 /** A name in the player's colour that always faces the camera. */
 function nameTag(name: string, color: string): Sprite {
@@ -84,9 +86,27 @@ export interface PlayersView {
   dispose(): void;
 }
 
+/** A flat shell with two claws, as wide as what trips. */
+function crabShape(keep: (mesh: Mesh<BufferGeometry, Material>) => void): Group {
+  const crab = new Group();
+  const part = (size: number, x: number, y: number, z: number) => {
+    const mesh = new Mesh(new SphereGeometry(size, 16, 12), toyMaterial({ color: PALETTE.brick }));
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    keep(mesh);
+    crab.add(mesh);
+    return mesh;
+  };
+  part(CRAB.radius * 0.6, 0, CRAB.radius * 0.3, 0).scale.y = 0.5;
+  for (const side of [-1, 1]) {
+    part(CRAB.radius * 0.25, side * CRAB.radius * 0.7, CRAB.radius * 0.35, CRAB.radius * 0.4);
+  }
+  return crab;
+}
+
 /**
  * The players (capsules with a floor ring and their name), the ball, the shadow straight under each
- * of them, and the ring where the ball will come down.
+ * of them, the ring where the ball will come down, and the crab.
  */
 export function createPlayers(
   scene: Scene,
@@ -124,7 +144,8 @@ export function createPlayers(
   ball.castShadow = true;
   const ballShadow = keep(decal(new CircleGeometry(BALL.radius, 24), PALETTE.wood, 0.45));
   const mark = keep(decal(new RingGeometry(MARK.inner, MARK.outer, 32), PALETTE.brick, 0.9));
-  group.add(ball, ballShadow, mark);
+  const crab = crabShape(keep);
+  group.add(ball, ballShadow, mark, crab);
 
   const at: Vec3 = { x: 0, y: 0, z: 0 };
   const way = new Vector3();
@@ -148,6 +169,8 @@ export function createPlayers(
       });
       const { x, y, z } = drawnBall(match, at);
       ball.position.set(x, y, z);
+      ball.material.color.set(BALLS[match.kind]);
+      crab.position.set(match.crab.pos.x, 0, match.crab.pos.z);
       ballShadow.position.set(x, FLOOR.shadow, z);
       mark.visible = match.phase === "rally";
       if (mark.visible) {

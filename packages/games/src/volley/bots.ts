@@ -59,10 +59,13 @@ const RISE = PLAYER.jump / BALL.gravity;
 const HIT = PLAYER.height + PLAYER.jump ** 2 / (2 * BALL.gravity) - 0.2;
 
 /** Where and in how many seconds a falling ball is `HIT` m up, if it gets that high. */
-function meeting({ pos, vel, gravity }: Ball): (Spot & { time: number }) | null {
+function meeting({ pos, vel, gravity, drift }: Ball): (Spot & { time: number }) | null {
   const square = vel.y ** 2 + 2 * gravity * (pos.y - HIT);
   const time = (vel.y + Math.sqrt(Math.max(0, square))) / gravity;
-  return square < 0 || time < 0 ? null : { x: pos.x + vel.x * time, z: pos.z + vel.z * time, time };
+  if (square < 0 || time < 0) {
+    return null;
+  }
+  return { x: pos.x + vel.x * time, z: pos.z + vel.z * time + (drift * time * time) / 2, time };
 }
 
 interface Bot {
@@ -263,7 +266,8 @@ export function createBots(
     }
     const side = me.team === "left" ? -1 : 1;
     const time = -ball.pos.x / ball.vel.x; // until it is at the net
-    const z = time > 0 ? ball.pos.z + ball.vel.z * time : ball.pos.z;
+    const z =
+      time > 0 ? ball.pos.z + ball.vel.z * time + (ball.drift * time * time) / 2 : ball.pos.z;
     go(me, { x: side * NET_GAP, z });
     const hitter = match.players.some((p) => p.team !== me.team && p.mode === "air");
     // A ball lobbed high over its head is not worth a jump.

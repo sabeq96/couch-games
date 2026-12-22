@@ -1,10 +1,12 @@
 import type { GameResult } from "../types.ts";
 import { aimOf, blocker, diver, rebound, spike, spiker, ATTACK } from "./attack.ts";
-import { BALL, clearingTime, hurry, launch, stepBall } from "./ball.ts";
+import { BALL, clearingTime, hurry, launch, stepBall, stretch } from "./ball.ts";
 import type { Ball, Vec3 } from "./ball.ts";
 import { isIn, serveSpot, sideOf, startSpot } from "./court.ts";
 import type { Team } from "./court.ts";
-import { HOOKS, flightFactor, worthOf } from "./hooks.ts";
+import { Crab } from "./crab.ts";
+import { HOOKS, ODD, flightFactor, worthOf } from "./hooks.ts";
+import type { Kind } from "./hooks.ts";
 import { DIVE, STILL_STICK, dive, jump, knockDown, newPlayer, stepPlayer } from "./player.ts";
 import type { Player } from "./player.ts";
 import { bump, bumper, crossed, noTouches, passTarget, touch } from "./touch.ts";
@@ -19,6 +21,8 @@ export type VolleyEvent =
   | { type: "super"; id: string }
   | { type: "hot" }
   | { type: "rush" }
+  | { type: "odd"; kind: Exclude<Kind, "ball"> }
+  | { type: "trip"; id: string }
   | { type: "dive"; id: string }
   | { type: "net" }
   | { type: "sand"; x: number; z: number; in: boolean }
@@ -67,6 +71,9 @@ export class VolleyMatch {
   crossings = 0;
   /** The ball in flight is a super spike nobody has played yet. */
   superBall = false;
+  /** What is being played with in this rally. */
+  kind: Kind = "ball";
+  readonly crab = new Crab();
   /** Seconds of the match. */
   time = 0;
 
@@ -101,9 +108,15 @@ export class VolleyMatch {
   private rushed = false;
   /** Serves each team has had; its players take turns. */
   private serves: Record<Team, number> = { left: 0, right: 0 };
+  /** Points to be played before the next odd ball. */
+  private untilOdd: number;
+  /** Which side a drifting ball is pulled to. */
+  private driftWay = 1;
+  private readonly random: () => number;
 
-  // Nothing is left to chance yet: `random` is for the hooks to come.
-  constructor(ids: Array<string>, _random: () => number = Math.random) {
+  constructor(ids: Array<string>, random: () => number = Math.random) {
+    this.random = random;
+    this.untilOdd = this.oddAfter();
     this.players = ids.map((id, i) => newPlayer(id, i % 2 === 0 ? "left" : "right"));
     this.toServe("left");
   }
@@ -179,6 +192,10 @@ export class VolleyMatch {
       if (this.phase !== "serve" || p.id !== this.server) {
         stepPlayer(p, dt);
       }
+    }
+    // It only trips anyone while the ball is in play.
+    for (const id of this.crab.step(dt, this.phase === "rally" ? this.players : [])) {
+      this.events.push({ type: "trip", id });
     }
     this.answer();
     if (this.phase === "rally") {
@@ -290,8 +307,8 @@ export class VolleyMatch {
     this.steady();
     let clean = false;
     if (saver) {
-      const time = clearingTime(ball.pos, to, DIVE.lob, ball.gravity);
-      ball.vel = launch(ball.pos, to, time, ball.gravity);
+      const time = clearingTime(ball.pos, to, DIVE.lob * stretch(ball), ball.gravity);
+      ball.vel = launch(ball.pos, to, time, ball.gravity, ball.drift);
       p.downFor = DIVE.saved;
     } else {
       clean = bump(ball, p, to) && !floored;
@@ -353,6 +370,7 @@ export class VolleyMatch {
     const how = this.attacks[team] ?? otherwise;
     const worth = worthOf(this.crossings, MATCH.length - this.time);
     this.score[team] += worth;
+    this.untilOdd--;
     this.loser = other(team);
     this.phase = "point";
     this.phaseTime = 0;
@@ -381,6 +399,7 @@ export class VolleyMatch {
     this.phase = "serve";
     this.phaseTime = 0;
     this.touches = noTouches();
+    this.pickBall();
     this.newBall();
     for (const side of ["left", "right"] as const) {
       this.players
@@ -407,8 +426,8 @@ export class VolleyMatch {
     const p = this.players.find((x) => x.id === this.server)!;
     const { ball } = this;
     const to = aimOf(p.team, p.stick);
-    const time = clearingTime(ball.pos, to, SERVE.flight, ball.gravity);
-    ball.vel = launch(ball.pos, to, time, ball.gravity);
+    const time = clearingTime(ball.pos, to, SERVE.flight * stretch(ball), ball.gravity);
+    ball.vel = launch(ball.pos, to, time, ball.gravity, ball.drift);
     this.touches = { team: p.team, count: 0, last: p.id };
     this.unreturned = true;
     this.attacks = {};
@@ -418,10 +437,28 @@ export class VolleyMatch {
     this.events.push({ type: "serve", id: p.id });
   }
 
-  /** Takes the hurry off the ball, before it is launched again. */
+  /** An odd ball when it is due, announced; otherwise the usual one. */
+  private pickBall(): void {
+    this.kind = "ball";
+    if (this.untilOdd > 0) {
+      return;
+    }
+    this.untilOdd = this.oddAfter();
+    this.kind = this.random() < 0.5 ? "balloon" : "coconut";
+    this.driftWay = this.random() < 0.5 ? -1 : 1;
+    this.events.push({ type: "odd", kind: this.kind });
+  }
+
+  private oddAfter(): number {
+    const [from, to] = ODD.every;
+    return from + Math.floor(this.random() * (to - from + 1));
+  }
+
+  /** Takes the hurry off the ball, before it is launched again; an odd one stays odd. */
   private steady(): void {
-    this.ball.gravity = BALL.gravity;
-    this.ball.drift = 0;
+    const odd = this.kind === "ball" ? null : ODD[this.kind];
+    this.ball.gravity = BALL.gravity * (odd?.gravity ?? 1);
+    this.ball.drift = odd ? odd.drift * this.driftWay : 0;
   }
 
   /** Forgets what the last ball had been through. */

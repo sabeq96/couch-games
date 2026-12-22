@@ -67,17 +67,27 @@ export function stepBall(ball: Ball, dt: number): "net" | "sand" | null {
   return sand <= dt ? "sand" : null;
 }
 
-/** The velocity that takes a ball from `from` onto the sand at `to` in `time` s, without drift. */
+/**
+ * What to multiply a flight time by so that a ball lighter or heavier than usual keeps the arc; ask
+ * before it is hurried.
+ */
+export const stretch = ({ gravity }: Ball): number => Math.sqrt(BALL.gravity / gravity);
+
+/**
+ * The velocity that takes a ball from `from` onto the sand at `to` in `time` s, making up for its
+ * `drift` on the way.
+ */
 export function launch(
   from: Vec3,
   to: { x: number; z: number },
   time: number,
   gravity: number,
+  drift = 0,
 ): Vec3 {
   return {
     x: (to.x - from.x) / time,
     y: (BALL.radius - from.y) / time + (gravity * time) / 2,
-    z: (to.z - from.z) / time,
+    z: (to.z - from.z) / time - (drift * time) / 2,
   };
 }
 

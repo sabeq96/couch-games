@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ATTACK } from "./attack.ts";
+import { ATTACK, aimOf } from "./attack.ts";
 import { BALL, landing } from "./ball.ts";
-import { HOOKS, flightFactor, worthOf } from "./hooks.ts";
+import { HOOKS, ODD, flightFactor, worthOf } from "./hooks.ts";
 import { MATCH, VolleyMatch } from "./match.ts";
 import type { VolleyEvent } from "./match.ts";
 import { PLAYER } from "./player.ts";
@@ -281,5 +281,101 @@ describe("super spike", () => {
     const m = twoClean();
     attack(m);
     expect(steps(m, 1)).toContainEqual(expect.objectContaining({ type: "point", how: "super" }));
+  });
+});
+
+/** Serves and drops the ball into the sand, then waits for the next serve; the events on the way. */
+function point(m: VolleyMatch): Array<VolleyEvent> {
+  m.input(m.server, PRESS);
+  ballAt(m, 6.5, BALL.radius + 0.01, 0, 0, -1);
+  return steps(m, MATCH.pointPause + 2 * MATCH.step);
+}
+
+/** A match waiting for its first odd serve. */
+function odd(random: number): VolleyMatch {
+  const m = new VolleyMatch(["a", "b", "c", "d"], () => random);
+  for (let i = 0; i < ODD.every[1] && m.kind === "ball"; i++) {
+    point(m);
+  }
+  return m;
+}
+
+/** Where a serve with the stick at rest comes down, and after how long. */
+function served(m: VolleyMatch) {
+  const { team } = get(m, m.server);
+  m.input(m.server, PRESS);
+  return { to: aimOf(team, { x: 0, z: 0 }), at: landing(m.ball) };
+}
+
+/** `feed`, keeping the ball in flight. */
+function feedOdd(m: VolleyMatch, id: string): void {
+  const p = get(m, id);
+  ballAt(m, p.pos.x, PLAYER.bumpHeight - 0.1, p.pos.z, 0, -1);
+  expect(types(steps(m, MATCH.step))).toContain("bump");
+}
+
+describe("odd balls", () => {
+  it.each([
+    [0, 4, "balloon"],
+    [0.5, 5, "coconut"],
+    [0.999, 6, "coconut"],
+  ])("come with random %s after %s points, for one rally each", (random, every, kind) => {
+    const m = new VolleyMatch(["a", "b", "c", "d"], () => random);
+    for (let round = 0; round < 2; round++) {
+      for (let i = 1; i < every; i++) {
+        expect(types(point(m))).not.toContain("odd");
+        expect(m.kind).toBe("ball");
+        expect(m.ball).toMatchObject({ gravity: BALL.gravity, drift: 0 });
+      }
+      expect(point(m)).toContainEqual({ type: "odd", kind });
+      expect(m.phase).toBe("serve");
+      expect(m.kind).toBe(kind);
+    }
+  });
+
+  it("have their own weight and drift", () => {
+    for (const [random, kind] of [
+      [0, "balloon"],
+      [0.5, "coconut"],
+    ] as const) {
+      const { ball } = odd(random);
+      expect(ball.gravity).toBeCloseTo(BALL.gravity * ODD[kind].gravity);
+      expect(Math.abs(ball.drift)).toBe(ODD[kind].drift);
+    }
+  });
+
+  it.each([0, 0.5])("are served onto the target (random %s)", (random) => {
+    const { to, at } = served(odd(random));
+    expect(at.x).toBeCloseTo(to.x);
+    expect(at.z).toBeCloseTo(to.z);
+  });
+
+  it("float when a balloon and drop fast when a coconut", () => {
+    const plain = served(new VolleyMatch(["a", "b"], () => 0.5)).at.time;
+    expect(served(odd(0)).at.time).toBeGreaterThan(plain * 1.2);
+    expect(served(odd(0.5)).at.time).toBeLessThan(plain * 0.85);
+  });
+
+  it.each([0, 0.5])("are bumped and spiked onto the target (random %s)", (random) => {
+    const m = odd(random);
+    m.input(m.server, PRESS);
+    m.takeEvents();
+    const { gravity, drift } = m.ball;
+    put(m, "a", -4, -2);
+    put(m, "c", -4, 2);
+    m.touches = { team: "left", count: 0, last: null };
+    feedOdd(m, "c");
+    let at = landing(m.ball);
+    expect(at.x).toBeCloseTo(-4);
+    expect(at.z).toBeCloseTo(-2);
+
+    park(m);
+    expect(types(attack(m, RISE, -4))).toContain("spike");
+    at = landing(m.ball);
+    expect(at.x).toBeCloseTo(aimOf("left", { x: 0, z: 0 }).x);
+    expect(at.z).toBeCloseTo(0);
+    // Hurried on top of its own weight.
+    expect(m.ball.gravity).toBeGreaterThanOrEqual(gravity);
+    expect(Math.abs(m.ball.drift)).toBeGreaterThanOrEqual(Math.abs(drift));
   });
 });

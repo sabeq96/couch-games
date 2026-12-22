@@ -136,6 +136,9 @@ export function createHud(
       shout("SUPER!", "");
     } else if (e.type === "hot") {
       shout("HOT BALL", "x2");
+    } else if (e.type === "odd") {
+      const balloon = e.kind === "balloon";
+      shout(balloon ? "BALLOON!" : "COCONUT!", balloon ? "It floats and drifts" : "It drops fast");
     } else if (e.type === "rush") {
       shout("x2", "Every point counts double");
     } else if (e.type === "sand") {

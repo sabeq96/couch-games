@@ -1,4 +1,4 @@
-import { clearingTime, launch } from "./ball.ts";
+import { clearingTime, launch, stretch } from "./ball.ts";
 import type { Ball } from "./ball.ts";
 import { COURT, sideOf } from "./court.ts";
 import type { Spot, Team } from "./court.ts";
@@ -71,8 +71,8 @@ export function passTarget(p: Player, mate: Player): Spot {
 
 /** Plays the ball up and onto `to`; says whether it was clean. */
 export function bump(ball: Ball, p: Player, to: Spot): boolean {
-  const time = clearingTime(ball.pos, to, TOUCH.flight, ball.gravity);
-  ball.vel = launch(ball.pos, to, time, ball.gravity);
+  const time = clearingTime(ball.pos, to, TOUCH.flight * stretch(ball), ball.gravity);
+  ball.vel = launch(ball.pos, to, time, ball.gravity, ball.drift);
   return p.stillFor >= TOUCH.still;
 }
 

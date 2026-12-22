@@ -272,7 +272,16 @@ it("hides a wrestler once he is gone and brings him back clean for the next roun
 it("disposes of everything it made", () => {
   const { scene, wrestlers } = setup();
   const used = new Set(meshes(scene).flatMap((m) => [m.geometry, m.material]));
-  let left = used.size;
+  const buffers = new Set(meshes(scene).filter(isInstanced));
+  const skins = new Set(bodies(scene).map((b) => b.skeleton));
+  let left = used.size + buffers.size + skins.size;
+  for (const mesh of buffers) {
+    mesh.addEventListener("dispose", () => left--);
+  }
+  for (const skeleton of skins) {
+    skeleton.computeBoneTexture(); // as the renderer does
+    skeleton.boneTexture!.addEventListener("dispose", () => left--);
+  }
   for (const x of used) {
     // One listener type fits both only on their own.
     if ("isMaterial" in x) {
@@ -281,7 +290,8 @@ it("disposes of everything it made", () => {
       x.addEventListener("dispose", () => left--);
     }
   }
-  expect(left).toBeGreaterThan(5);
+  expect(buffers.size).toBeGreaterThan(0);
+  expect(skins.size).toBe(2);
   wrestlers.dispose();
   expect(left).toBe(0);
   expect(scene.children).toEqual([]);

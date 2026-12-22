@@ -10,5 +10,6 @@ export default defineConfig(({ command }) => ({
   base: "/couch-games/gamepad/",
   define: { __APP_VERSION__: JSON.stringify(command === "serve" ? `${version}-dev` : version) },
   plugins: lazyPlugins(() => [vue(), tailwindcss()]),
+  test: { environment: "./src/browserBuild.ts" },
   server: { port: 5174, strictPort: true },
 }));

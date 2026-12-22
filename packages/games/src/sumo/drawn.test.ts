@@ -49,20 +49,29 @@ describe("drawn motion", () => {
     [120, PACE.slow],
   ])("is even at %s Hz and pace %s with uneven frame times", (hz, pace) => {
     const { scene, match, wrestlers } = rolling();
-    let x = ring(scene).x;
-    let speed: number | null = null;
+    // Until he is a ball his head still moves about on him.
+    for (let i = 0; i < 24; i++) {
+      match.update(1 / 60);
+      wrestlers.update(match.takeEvents(), 1 / 60);
+    }
+    const drawn = () => [ring(scene).x, wrestlers.head("a").x];
+    let xs = drawn();
+    let speeds: Array<number> = [];
     for (let i = 0; i < hz / 2; i++) {
       const dt = pace * (1 / hz + 0.0001 * Math.sin(i * 2.4));
       match.update(dt);
       wrestlers.update(match.takeEvents(), dt);
-      const now = (ring(scene).x - x) / dt;
-      x += now * dt;
+      const next = drawn();
+      const now = next.map((x, k) => (x - xs[k]) / dt);
+      xs = next;
       // The first frames may still catch up with how the roll was set up.
-      if (speed !== null && i > 4) {
+      if (i > 4) {
         // Only the drag of the roll may change it, and that a step late.
-        expect(Math.abs(now - speed)).toBeLessThan(SUMO.roll.drag * (dt + 2 * SUMO.step));
+        now.forEach((v, k) => {
+          expect(Math.abs(v - speeds[k])).toBeLessThan(SUMO.roll.drag * (dt + 2 * SUMO.step));
+        });
       }
-      speed = now;
+      speeds = now;
     }
   });
 

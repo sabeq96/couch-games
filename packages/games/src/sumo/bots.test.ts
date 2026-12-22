@@ -172,7 +172,7 @@ describe("bots", () => {
   it("leave a cracking ring", () => {
     let warned = 0;
     let left = 0;
-    for (let seed = 1; seed <= 60; seed++) {
+    for (let seed = 1; seed <= 300; seed++) {
       const { match, play } = field(seed);
       let onRing: Array<string> = [];
       play((events) => {
@@ -194,9 +194,9 @@ describe("bots", () => {
         }
       });
     }
-    expect(warned).toBeGreaterThan(20);
-    expect(left / warned).toBeGreaterThanOrEqual(0.9);
-  });
+    expect(warned).toBeGreaterThan(150);
+    expect(left / warned).toBeGreaterThanOrEqual(0.93);
+  }, 30_000);
 
   it("play the same match from the same seed", () => {
     expect(log(5)).toBe(log(5));
@@ -268,7 +268,7 @@ describe("bots", () => {
   it("as a trickster, aim elsewhere and swing onto the target just before letting go", () => {
     let launches = 0;
     let swung = 0;
-    for (const seed of SEEDS) {
+    for (let seed = 1; seed <= 200; seed++) {
       const { match, me, bot, frame } = duel(seed, "trickster");
       const offs: Array<number> = [];
       let launched = false;
@@ -290,14 +290,14 @@ describe("bots", () => {
         swung += Math.max(0, ...early) > 0.6 && offs.at(-1)! < 0.35 ? 1 : 0;
       }
     }
-    expect(launches).toBeGreaterThan(0.8 * SEEDS.length);
+    expect(launches).toBeGreaterThan(0.8 * 200);
     expect(swung / launches).toBeGreaterThan(0.7);
   });
 
   it("attack soon after getting their feet back, rather than resting again", () => {
     for (const seed of SEEDS) {
       const { me, bot, frame } = duel(seed, "turtle");
-      const helpless = 2.5; // s, longer than any rest
+      const helpless = 4.5; // s, longer than any rest, also at the start of a round
       let waited = 0;
       for (let t = 0; t < helpless + 3 && bot.mode !== "charge"; t += FRAME) {
         pin(me, -2, { mode: "walk", heading: Math.PI });
@@ -356,6 +356,34 @@ describe("bots", () => {
       }
     }
     expect(away / frames).toBeGreaterThan(0.9);
+  });
+
+  it("see to a roll at them before moving away from spikes", () => {
+    const dugIn = SEEDS.filter((seed) => {
+      const { match, drive } = field(seed, 1, ["spiky", "roller"], ["turtle"]);
+      match.layout = "gate";
+      while (match.phase === "countdown") {
+        drive(FRAME);
+        match.update(FRAME);
+      }
+      const [spiky, roller, bot] = match.wrestlers;
+      let facing = Infinity;
+      for (let t = 0; t < 2 && facing > 0.3; t += FRAME) {
+        if (bot.mode !== "charge") {
+          pin(bot, 3);
+        }
+        // Beside the bot, looking elsewhere.
+        pin(spiky, 3, { pos: { x: 3, y: 3.2 }, heading: Math.PI / 2, spikes: 1 });
+        pin(roller, bot.pos.x - 6.5, { mode: "roll", vel: { x: 8, y: 0 } });
+        drive(FRAME);
+        match.update(FRAME);
+        if (bot.mode === "charge") {
+          facing = Math.min(facing, facingOff(bot, roller));
+        }
+      }
+      return facing <= 0.3;
+    });
+    expect(dugIn.length).toBeGreaterThan(0.5 * SEEDS.length);
   });
 
   it("have temper: turtles keep to the centre, tricksters use the drums", () => {

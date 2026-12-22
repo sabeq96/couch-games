@@ -35,6 +35,10 @@ const BOT = {
   lead: 0.7,
   /** m it keeps from the edge of the floor that will stay. */
   margin: 1.3,
+  /** The same while a ring is cracking, so that a push does not put it back there. */
+  clear: 2.6,
+  /** s before a ring falls in which it starts no attack: it is busy getting to safety. */
+  hush: 2,
   /** Share of the room to the edge it lets a roll use; above 1 a miss rolls off. */
   care: [0.75, 1.12] as Range,
   /** Chance to get carried away and hold Dash too long, and how long it then holds, s. */
@@ -53,6 +57,8 @@ const BOT = {
   dodge: 0.5,
   /** m it keeps between itself and someone with spikes, whatever he does. */
   berth: 4,
+  /** m from touching a drum in its way at which it starts to walk round it. */
+  bypass: 1.8,
   /** m it plans ahead when it keeps away from spikes. */
   steps: 3,
   /** rad it then turns off straight away from them, at the rim. */
@@ -223,6 +229,13 @@ export function createBots(
   /** Radius of the floor that will still be there in a moment. */
   const floor = () => (match.cracking === null ? match.radius : RINGS[match.cracking + 1]);
 
+  /** How far from the centre it goes by itself. */
+  const safe = () => floor() - (match.cracking === null ? BOT.margin : BOT.clear);
+
+  /** Seconds until the cracking ring falls. */
+  const dropsIn = () =>
+    match.cracking === null ? Infinity : SUMO.platform.drops[match.cracking] - match.time;
+
   /** Prowls to a new spot for a while. */
   const relax = (b: Bot): void => {
     const style = STYLES[b.temper];
@@ -230,7 +243,7 @@ export function createBots(
     b.target = null;
     b.judged = null;
     const angle = random() * 2 * Math.PI;
-    const distance = Math.sqrt(random()) * Math.min(style.roam, floor() - BOT.margin);
+    const distance = Math.sqrt(random()) * Math.min(style.roam, safe());
     b.goal = { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance };
   };
 
@@ -341,7 +354,7 @@ export function createBots(
       return;
     }
 
-    if (Math.hypot(me.pos.x, me.pos.y) > floor() - BOT.margin) {
+    if (Math.hypot(me.pos.x, me.pos.y) > safe()) {
       b.goal = CENTRE;
       b.target = null;
       return;
@@ -356,7 +369,8 @@ export function createBots(
     const spiked = b.seen.find(
       (s) => s.spikes > 0 && s.mode !== "out" && gap(me.pos, s.pos) < BOT.berth,
     );
-    if (spiked || (threat && threat.spikes > 0)) {
+    const rolling = threat?.mode === "roll" && threat.spikes === 0;
+    if (!rolling && (spiked || (threat && threat.spikes > 0))) {
       evade(b, spiked ?? threat!);
       return;
     }
@@ -386,9 +400,13 @@ export function createBots(
     if (b.dodging > 0) {
       return;
     }
+    if (spiked) {
+      evade(b, spiked);
+      return;
+    }
 
     const treat = match.pickups
-      .filter((p) => Math.hypot(p.pos.x, p.pos.y) < floor() - BOT.margin)
+      .filter((p) => Math.hypot(p.pos.x, p.pos.y) < safe())
       .map((p) => ({ pos: p.pos, distance: gap(me.pos, p.pos) }))
       .filter((p) => p.distance < BOT.pickupSight)
       .sort((p, q) => p.distance - q.distance)[0];
@@ -409,7 +427,7 @@ export function createBots(
       return;
     }
     b.goal = target.pos;
-    if (canCharge(me) && gap(me.pos, target.pos) < style.range) {
+    if (dropsIn() > BOT.hush && canCharge(me) && gap(me.pos, target.pos) < style.range) {
       const aim = aimAt(b, target);
       if (aim && safeHold(aim.room) > BOT.minHold) {
         startCharge(b, aim, false);
@@ -440,7 +458,7 @@ export function createBots(
     }
     match.input(me.id, { button: "dash", down: false });
     const helpless = me.mode !== "walk" || me.knocked > 0;
-    const goal = helpless ? CENTRE : b.goal;
+    const goal = helpless ? CENTRE : within(b.goal, safe());
     const near = gap(me.pos, goal) < 0.3;
     const heading = helpless
       ? angleTo(me.pos, goal)
@@ -528,6 +546,12 @@ const ahead = (from: Vec2, heading: number, distance: number): Vec2 => ({
   y: from.y + Math.sin(heading) * distance,
 });
 
+/** `p`, or the nearest point to it at most `limit` m from the centre. */
+function within(p: Vec2, limit: number): Vec2 {
+  const share = Math.min(1, Math.max(0, limit) / Math.max(1e-9, Math.hypot(p.x, p.y)));
+  return { x: p.x * share, y: p.y * share };
+}
+
 const gap = (a: Vec2, b: Vec2): number => Math.hypot(b.x - a.x, b.y - a.y);
 
 const angleTo = (from: Vec2, to: Vec2): number => Math.atan2(to.y - from.y, to.x - from.x);
@@ -611,8 +635,9 @@ function wayRound(
   for (const d of drums) {
     const to = gap(pos, d.pos);
     const off = turnTo(heading, angleTo(pos, d.pos));
-    const wide = Math.asin(Math.min(1, (d.radius + SUMO.radius + 0.1) / to));
-    if (to < 3.5 && to < distance + d.radius && Math.abs(off) < wide) {
+    const touch = d.radius + SUMO.radius;
+    const wide = Math.asin(Math.min(1, (touch + 0.1) / to));
+    if (to < touch + BOT.bypass && to < distance + d.radius && Math.abs(off) < wide) {
       return heading + off + (off > 0 ? -wide : wide);
     }
   }

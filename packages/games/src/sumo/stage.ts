@@ -581,8 +581,8 @@ function createDrums(group: Group, match: SumoMatch, look: Look, shared: Shared)
           nearest.hit = 0;
         }
       }
-      // Slots keep the order of the layout.
-      const drawn = drumsAt(match.layout, match.drawnTime);
+      // Slots keep the order of the layout. Only the carousel moves.
+      const drawn = match.layout === "carousel" ? drumsAt("carousel", match.drawnTime) : null;
       for (let i = 0; i < slots.length; i++) {
         const slot = slots[i];
         if (!slot.used || slot.fall > FALL_SHOWN) {
@@ -594,8 +594,10 @@ function createDrums(group: Group, match: SumoMatch, look: Look, shared: Shared)
           let stands = false;
           for (const { pos } of match.drums) {
             if (Math.hypot(pos.x - slot.x, pos.y - slot.z) < 0.8) {
-              slot.x = drawn[i].pos.x;
-              slot.z = drawn[i].pos.y;
+              if (drawn) {
+                slot.x = drawn[i].pos.x;
+                slot.z = drawn[i].pos.y;
+              }
               stands = true;
               break;
             }
@@ -694,7 +696,15 @@ function createPickups(group: Group, match: SumoMatch, look: Look, shared: Share
   };
 
   return {
-    update(_events, dt) {
+    update(events, dt) {
+      for (const e of events) {
+        if (e.type === "round") {
+          for (const slot of slots) {
+            slot.shown = 0;
+            slot.id = -1;
+          }
+        }
+      }
       for (const p of match.pickups) {
         show(p);
       }

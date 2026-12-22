@@ -120,7 +120,7 @@ function endDash(event: PointerEvent) {
 </script>
 
 <template>
-  <div class="stick-layout flex flex-1 select-none" @contextmenu.prevent>
+  <div class="stick-layout flex flex-1 touch-none select-none" @contextmenu.prevent>
     <div
       class="relative basis-1/2 touch-none overflow-hidden"
       data-pad="stick"

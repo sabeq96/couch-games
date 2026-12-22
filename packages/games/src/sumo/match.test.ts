@@ -206,6 +206,7 @@ describe("walking", () => {
 
   it.each(LAYOUTS)("%s: drums never carry a walker over the rim, on any ring", (layout) => {
     for (let dropped = 0; dropped < RINGS.length; dropped++) {
+      let walked = 0;
       const probe = stage(["a"], layout, dropped);
       const edge = probe.radius - SUMO.rim;
       const starts = [
@@ -228,10 +229,14 @@ describe("walking", () => {
           }
           const { past, deepest } = walkAlong(m, angle, 2);
           const where = `ring ${dropped}, from ${start.x} ${start.y}, stick ${angle}`;
+          walked++;
+          // Only the crumbling core may take the floor from under him.
+          expect(a.mode === "walk" || m.radius < edge + 0.01, where).toBe(true);
           expect(past, where).toBeLessThan(1e-6);
           expect(deepest, where).toBeLessThan(0.02);
         }
       }
+      expect(walked, `ring ${dropped}`).toBeGreaterThanOrEqual(90);
     }
   });
 

@@ -1,18 +1,50 @@
-import { Quaternion, Vector3 } from "three";
+import { Quaternion, Scene, Vector3 } from "three";
+import type { Object3D, SkinnedMesh } from "three";
 import { describe, expect, it } from "vite-plus/test";
 import { RINGS } from "./arena.ts";
 import { ArenaCamera, FRAME } from "./camera.ts";
 import { SumoMatch } from "./match.ts";
 import { paceOf } from "./pace.ts";
 import { SUMO } from "./sumo.ts";
+import { createWrestlers } from "./wrestlers.ts";
 
 const SCREENS = [
   ["16:9", 1920, 1080],
   ["4:3", 1024, 768],
   ["21:9", 2520, 1080],
 ] as const;
-/** A giant, topknot included. */
-const TALL = 2.34 * SUMO.radius * SUMO.giant.scale;
+/** The highest point of a walking giant as he is drawn, topknot included. */
+function giantTop(): number {
+  const scene = new Scene();
+  const match = new SumoMatch(["a"], () => 0.5);
+  const wrestlers = createWrestlers(scene, match, {});
+  const [w] = match.wrestlers;
+  w.giant = SUMO.giant.time;
+  const bodies: Array<SkinnedMesh> = [];
+  scene.traverse((o) => {
+    if (isBody(o)) {
+      bodies.push(o);
+    }
+  });
+  const at = new Vector3();
+  let top = 0;
+  for (let frame = 0; frame < 150; frame++) {
+    w.vel.x = SUMO.walk.speed;
+    w.pos.x += w.vel.x / 60;
+    wrestlers.update([], 1 / 60);
+    // Fully grown by now.
+    if (frame > 90 && frame % 5 === 0) {
+      const [body] = bodies;
+      for (let i = 0; i < body.geometry.getAttribute("position").count; i++) {
+        top = Math.max(top, body.getVertexPosition(i, at).y);
+      }
+    }
+  }
+  wrestlers.dispose();
+  return top;
+}
+const isBody = (o: Object3D): o is SkinnedMesh => "isSkinnedMesh" in o;
+const TALL = giantTop();
 
 /** In a fight: only then does the camera go closer. */
 const newMatch = () =>

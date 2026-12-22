@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { Quaternion, Scene, Vector3 } from "three";
 import type { Object3D, SkinnedMesh } from "three";
 import { describe, expect, it } from "vite-plus/test";
-import { RINGS } from "./arena.ts";
+import { RADIUS } from "./floor.ts";
 import { ArenaCamera, CAMERA_ROLL, FRAME } from "./camera.ts";
 import { SumoMatch } from "./match.ts";
 import { SUMO } from "./sumo.ts";
@@ -76,13 +76,13 @@ describe("ArenaCamera", () => {
     [0, false, 0],
   ])("rolls the picture toward the low side %s of a tipped platform", (dir, sway, side) => {
     const match = newMatch();
-    match.gong.tilt = { dir, warn: 0, left: 3, by: "a" };
+    match.lid.tilt = { dir, warn: 0, left: 3, by: "a" };
     const view = new ArenaCamera();
     for (let i = 0; i < 120; i++) {
       view.update(match, 1 / 60, sway);
     }
     expect(view.camera.rotation.z).toBeCloseTo(side * CAMERA_ROLL, 3);
-    match.gong.tilt = null;
+    match.lid.tilt = null;
     for (let i = 0; i < 300; i++) {
       view.update(match, 1 / 60, sway);
     }
@@ -90,9 +90,9 @@ describe("ArenaCamera", () => {
   });
 
   describe.each(SCREENS)("at %s", (_name, width, height) => {
-    it.each([...RINGS, 2])("shows all of a platform of %s m below the HUD", (radius) => {
+    it("shows all of the pizza below the HUD", () => {
       const match = newMatch();
-      match.radius = radius;
+      const radius = RADIUS;
       // Everyone at one side pulls the camera as far over as it goes.
       for (const side of [0, 1, 2, 3]) {
         const a = (side * Math.PI) / 2;
@@ -120,31 +120,14 @@ describe("ArenaCamera", () => {
     expect(down.x).toBeCloseTo(0);
     expect((Math.asin(-down.y) * 180) / Math.PI).toBeCloseTo(50, 0);
     const turned = new Quaternion();
-    for (const radius of [15, 11, 6]) {
-      match.radius = radius;
-      crowd(match, radius, -radius);
+    for (const at of [15, 6, -10]) {
+      crowd(match, at, -at);
       for (let i = 0; i < 60; i++) {
         view.update(match, 1 / 60);
         turned.copy(view.camera.quaternion);
         expect(turned.angleTo(start)).toBeLessThan(1e-6);
       }
     }
-  });
-
-  it("eases closer as the platform shrinks, without a jump", () => {
-    const match = newMatch();
-    const view = settled(match, 1280, 720);
-    const far = view.camera.position.y;
-    match.radius = RINGS[1];
-    let last = far;
-    for (let i = 0; i < 600; i++) {
-      view.update(match, 1 / 60);
-      const { y } = view.camera.position;
-      expect(y).toBeLessThanOrEqual(last + 1e-9);
-      expect(last - y).toBeLessThan(0.2);
-      last = y;
-    }
-    expect(last).toBeLessThan(far * 0.85);
   });
 
   it("leans toward the fight, only a little", () => {

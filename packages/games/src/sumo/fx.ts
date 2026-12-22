@@ -13,12 +13,11 @@ import {
 } from "three";
 import type { Blending, IUniform, Scene } from "three";
 import { PALETTE } from "@couch/theme";
-import { RINGS } from "./arena.ts";
-import type { Setting } from "./conditions.ts";
 import { drawnAt, newDrawn } from "./drawn.ts";
+import { RADIUS, SLICE } from "./floor.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
-import { CLOUD_LEVEL, LOOKS } from "./settings.ts";
 import { radiusOf } from "./sumo.ts";
+import { landing } from "./table.ts";
 import type { Moment, Wrestler } from "./sumo.ts";
 import { BODY } from "./wrestlerModel.ts";
 
@@ -27,8 +26,8 @@ export interface Fx {
   dispose(): void;
 }
 
-/** Dust is not lit, so each setting gives it a colour that shows on its clay. */
-const DUST: Record<Setting, string> = { sunset: "#dcae74", lanterns: "#dcae74", snow: "#fdfaf2" };
+/** Flour off the pizza; dust is not lit, so this is its colour. */
+const DUST = "#fffaee";
 const HOT = PALETTE.gold; // heart of a clean hit
 const STEEL = PALETTE.blue; // a blocked one
 // All sizes and heights below are for a wrestler of the model's own size; BODY makes them his.
@@ -415,12 +414,7 @@ class Trails {
 const spread = (size: number) => (Math.random() - 0.5) * 2 * size;
 
 /** Dust, sparks, trails and rings; `colors` maps wrestlers to their colours. */
-export function createFx(
-  scene: Scene,
-  match: SumoMatch,
-  colors: Record<string, string>,
-  setting: Setting,
-): Fx {
+export function createFx(scene: Scene, match: SumoMatch, colors: Record<string, string>): Fx {
   const time = { value: 0 };
   const dust = new Pool(420, time, 3, DUST_VERTEX, DUST_FRAGMENT);
   const sparks = new Pool(360, time, 2.6, SPARK_VERTEX, SPARK_FRAGMENT);
@@ -433,13 +427,12 @@ export function createFx(
     scene.add(mesh);
   });
 
-  const clay = new Color(DUST[setting]);
-  const cloud = new Color(LOOKS[setting].cloud.lit).lerp(new Color("#ffffff"), 0.25);
+  const flour = new Color(DUST);
   const hot = new Color(HOT);
   const steel = new Color(STEEL);
   const bright = new Color("#fff3d0");
   const mixed = new Color();
-  /** m each wrestler has gone since his last puff, where he was, and whether he fell into the clouds. */
+  /** m each wrestler has gone since his last puff, where he was, and whether he has landed below. */
   const paths = match.wrestlers.map((w) => ({
     far: 0,
     x: w.pos.x,
@@ -565,7 +558,7 @@ export function createFx(
     const long = Math.hypot(to.pos.x - by.pos.x, to.pos.y - by.pos.y) || 1;
     const dx = (to.pos.x - by.pos.x) / long;
     const dz = (to.pos.y - by.pos.y) / long;
-    puffs(clay, x, z, Math.round(3 + 9 * force), 1.5 + 5 * force, 0.4 + 0.35 * force);
+    puffs(flour, x, z, Math.round(3 + 9 * force), 1.5 + 5 * force, 0.4 + 0.35 * force);
     if (e.blocked) {
       // Thrown back at the attacker: cold, short and hard.
       const turn = Math.atan2(dz * 0.77, -dx);
@@ -608,7 +601,7 @@ export function createFx(
   const onOut = (e: Extract<SumoEvent, { type: "out" }>) => {
     const { x, y: z } = e.pos;
     const color = own.get(e.id)!;
-    puffs(clay, x, z, 9, 4, 0.6);
+    puffs(flour, x, z, 9, 4, 0.6);
     spray(color, 2.2, x, 0.8, z, 24, 9);
     mark(RIPPLE, color, 1.3, x, 0.07, z, 2.6, 0.45);
   };
@@ -618,13 +611,13 @@ export function createFx(
       onHit(e);
     } else if (e.type === "out") {
       onOut(e);
-    } else if (e.type === "gongUp") {
-      puffs(clay, e.pos.x, e.pos.y, 12, 4, 0.7);
-    } else if (e.type === "gong") {
+    } else if (e.type === "lidUp") {
+      puffs(flour, e.pos.x, e.pos.y, 12, 4, 0.7);
+    } else if (e.type === "lid") {
       const { x, y: z } = e.pos;
       mark(RIPPLE, hot, 1.3, x, 0.07, z, 5, 0.8);
       spray(hot, 2.2, x, 1.4, z, 18, 8);
-    } else if (e.type === "barrel") {
+    } else if (e.type === "tin") {
       const { x, y: z } = e.pos;
       puffs(new Color(PALETTE.wood), x, z, 18, 6, 0.6, 0.7);
       mark(RIPPLE, hot, 1.3, x, 0.07, z, 2.6, 0.4);
@@ -634,12 +627,12 @@ export function createFx(
       mark(BURST, hot, 1.2, x, 1.4, z, 2.6, 0.3);
     } else if (e.type === "throw") {
       const w = find(e.by);
-      puffs(clay, w.pos.x, w.pos.y, 10, 4, 0.55);
+      puffs(flour, w.pos.x, w.pos.y, 10, 4, 0.55);
     } else if (e.type === "slap") {
       const w = find(e.id);
       const reach = radiusOf(w) + 0.5;
       puffs(
-        clay,
+        flour,
         w.pos.x + Math.cos(w.heading) * reach,
         w.pos.y + Math.sin(w.heading) * reach,
         5,
@@ -651,24 +644,25 @@ export function createFx(
       trails.start(match.wrestlers.indexOf(w));
       const back = radiusOf(w);
       puffs(
-        clay,
+        flour,
         w.pos.x - Math.cos(w.heading) * back,
         w.pos.y - Math.sin(w.heading) * back,
         Math.round(4 + 8 * e.power),
         2 + 3 * e.power,
         0.5,
       );
-    } else if (e.type === "drum") {
+    } else if (e.type === "mushroom") {
       const { x, y: z } = e.pos;
       const color = own.get(e.id)!;
       mark(RIPPLE, hot, 1.3, x, 0.07, z, 2.6, 0.5);
       mark(RIPPLE, color, 1.1, x, 0.08, z, 1.7, 0.5);
       spray(hot, 2.2, x, 1, z, 10, 6);
     } else if (e.type === "drop") {
-      const radius = RINGS[e.ring + 1];
-      for (let i = 0; i < 34; i++) {
-        const a = ((i + Math.random()) / 34) * 2 * Math.PI;
-        puffs(clay, Math.cos(a) * (radius + 0.4), Math.sin(a) * (radius + 0.4), 1, 2.5, 0.65);
+      // Flour along the two cuts as they part.
+      for (let i = 0; i < 24; i++) {
+        const a = i % 2 === 0 ? SLICE : -SLICE;
+        const r = ((i + Math.random()) / 24) * RADIUS;
+        puffs(flour, Math.cos(a) * r, Math.sin(a) * r, 1, 2.5, 0.65);
       }
     } else if (e.type === "win" && e.id !== null) {
       const { pos } = find(e.id);
@@ -684,20 +678,21 @@ export function createFx(
 
   const drawn = newDrawn();
 
-  /** Dust from feet, slides and rolls, and the hole in the clouds where someone went through. */
+  /** Dust from feet, slides and rolls, and the puff where someone who fell off lands. */
   const follow = (w: Wrestler, pos: Moment, i: number) => {
     const path = paths[i];
     // Sparks of the thrower's colour behind him, and a cloud where he comes down.
     if (w.mode === "thrown") {
       spray(own.get(w.partner!)!, 2.2, pos.x, pos.height + 1.6, pos.y, 2, 2);
     } else if (path.flying) {
-      puffs(clay, pos.x, pos.y, 16, 5, 0.8);
+      puffs(flour, pos.x, pos.y, 16, 5, 0.8);
     }
     path.flying = w.mode === "thrown";
     if (w.mode === "out") {
-      if (!path.sunk && pos.height < CLOUD_LEVEL + 1) {
+      const floor = landing(pos.x, pos.y);
+      if (!path.sunk && pos.height <= floor) {
         path.sunk = true;
-        puffs(cloud, pos.x, pos.y, 14, 5, 1.5, CLOUD_LEVEL + 1.6);
+        puffs(flour, pos.x, pos.y, 14, 5, 1, floor + 0.3);
       }
       return;
     }
@@ -710,7 +705,7 @@ export function createFx(
       path.far = 0;
       const back = (w.mode === "roll" ? 0.7 : 0.3) * BODY;
       puffs(
-        clay,
+        flour,
         pos.x - Math.cos(pos.heading) * back,
         pos.y - Math.sin(pos.heading) * back,
         w.mode === "roll" || sliding ? 2 : 1,

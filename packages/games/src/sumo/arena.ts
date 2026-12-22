@@ -1,14 +1,9 @@
 import { SUMO } from "./sumo.ts";
 import type { Vec2 } from "./sumo.ts";
 
-/** The platform's radius: whole, then once its outer section has fallen. */
-export const RINGS = [15, 11] as const;
-
-export interface Drum {
+export interface Mushroom {
   pos: Vec2;
   radius: number;
-  /** 0 = it goes with the outer section, 1 = it stands on what stays. */
-  ring: number;
 }
 
 export type LayoutId = "cross" | "gate" | "triangle" | "scatter" | "carousel";
@@ -31,7 +26,7 @@ function circle(count: number, distance: number, angle: number): Array<Vec2> {
   });
 }
 
-// Drums keep off the circle the wrestlers start on.
+// Mushrooms keep off the circle the wrestlers start on.
 const POSITIONS: Record<LayoutId, (time: number) => Array<Vec2>> = {
   cross: () => [{ x: 0, y: 0 }, ...circle(4, 9.75, 45 * DEGREE)],
   // Two gates, left and right, with an empty middle.
@@ -50,17 +45,13 @@ const POSITIONS: Record<LayoutId, (time: number) => Array<Vec2>> = {
     { x: -5.4, y: 10.2 },
     { x: -10.5, y: -5.1 },
   ],
-  carousel: (time) => circle(4, 4.35, time * SUMO.drum.turn),
+  carousel: (time) => circle(4, 4.35, time * SUMO.mushroom.turn),
 };
 
-/** The drums of a layout after `time` s of fight; only the carousel moves. */
-export function drumsAt(layout: LayoutId, time: number): Array<Drum> {
-  const { radius } = SUMO.drum;
-  return POSITIONS[layout](time).map((pos) => {
-    const reach = Math.hypot(pos.x, pos.y) + radius;
-    // The ring under its outer side: no drum ever hangs over the edge.
-    return { pos, radius, ring: RINGS.filter((r) => r > reach).length - 1 };
-  });
+/** The mushrooms of a layout after `time` s of fight; only the carousel moves. */
+export function mushroomsAt(layout: LayoutId, time: number): Array<Mushroom> {
+  const { radius } = SUMO.mushroom;
+  return POSITIONS[layout](time).map((pos) => ({ pos, radius }));
 }
 
 /** A random layout, never the last one again. */
@@ -71,17 +62,21 @@ export function pickLayout(random: () => number, last: LayoutId | null): LayoutI
 
 const TRIES = 20;
 
-/** A random spot within `radius` of the centre, `gap` clear of each taken place; null if there seems to be none. */
+/**
+ * A random spot within `radius` of the centre, `gap` clear of each taken place and `allowed`; null
+ * if there seems to be none.
+ */
 export function findSpot(
   random: () => number,
   radius: number,
   taken: ReadonlyArray<{ pos: Vec2; gap: number }>,
+  allowed: (pos: Vec2) => boolean = () => true,
 ): Vec2 | null {
   for (let i = 0; i < TRIES && radius > 0; i++) {
     const angle = random() * 2 * Math.PI;
     const distance = Math.sqrt(random()) * radius; // sqrt: even over the area
     const pos = { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance };
-    if (taken.every((t) => Math.hypot(t.pos.x - pos.x, t.pos.y - pos.y) > t.gap)) {
+    if (allowed(pos) && taken.every((t) => Math.hypot(t.pos.x - pos.x, t.pos.y - pos.y) > t.gap)) {
       return pos;
     }
   }

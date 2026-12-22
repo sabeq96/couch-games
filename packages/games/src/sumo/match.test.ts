@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
-import { LAYOUTS, RINGS, drumsAt } from "./arena.ts";
+import { LAYOUTS, mushroomsAt } from "./arena.ts";
 import type { LayoutId } from "./arena.ts";
 import { SumoMatch } from "./match.ts";
 import type { SumoEvent } from "./match.ts";
 import { SUMO, radiusOf, setMode } from "./sumo.ts";
 import { knockback } from "./meter.ts";
 import { startPose } from "./arena.ts";
-import { GONG } from "./gong.ts";
-import { BARREL, FISH } from "./barrels.ts";
+import { LID } from "./lid.ts";
+import { TIN, ANCHOVY } from "./tins.ts";
+import { RADIUS, onFloor, sliceGap } from "./floor.ts";
 import type { Wrestler } from "./sumo.ts";
 
 const STEP = SUMO.step;
@@ -120,22 +121,22 @@ describe("countdown", () => {
   });
 });
 
-/** A fight on a platform that has lost its outer section `dropped` times. */
-function stage(ids: Array<string>, layout: LayoutId, dropped: number): SumoMatch {
+/** A fight on a platform that is whole, or has lost its slice. */
+function stage(ids: Array<string>, layout: LayoutId, sliced: boolean): SumoMatch {
   const m = fight(ids, layout);
-  if (dropped > 0) {
-    m.wrestlers.forEach((_, i) => place(m, ids[i], 2 * i, 0));
+  if (sliced) {
+    m.wrestlers.forEach((_, i) => place(m, ids[i], -2 - 3 * i, 0));
     m.time = SUMO.platform.dropAt;
     m.update(STEP);
   }
-  expect(m.radius).toBe(RINGS[dropped]);
+  expect(m.sliced).toBe(sliced);
   return m;
 }
 
-/** The deepest overlap of `w` with a drum or another wrestler, 0 if none. */
+/** The deepest overlap of `w` with a mushroom or another wrestler, 0 if none. */
 function overlap(m: SumoMatch, w: Wrestler): number {
   const others = m.wrestlers.filter((o) => o !== w && o.mode !== "out");
-  const bodies = [...others.map((o) => ({ pos: o.pos, radius: radiusOf(o) })), ...m.drums];
+  const bodies = [...others.map((o) => ({ pos: o.pos, radius: radiusOf(o) })), ...m.mushrooms];
   return Math.max(
     0,
     ...bodies.map((o) => radiusOf(w) + o.radius - Math.hypot(w.pos.x - o.pos.x, w.pos.y - o.pos.y)),
@@ -162,7 +163,7 @@ function walkAlong(m: SumoMatch, angle: number, time: number): Walked {
     if (m.phase !== "fight" || a.mode === "out") {
       break;
     }
-    past = Math.max(past, fromCentre(a) - Math.max(before, m.radius - SUMO.rim));
+    past = Math.max(past, fromCentre(a) - Math.max(before, RADIUS - SUMO.rim));
     deepest = Math.max(deepest, overlap(m, a));
   }
   return { past, deepest };
@@ -191,21 +192,21 @@ describe("walking", () => {
       stick(m, "a", Math.cos(angle), Math.sin(angle));
       m.update(10);
       expect(w.mode).toBe("walk");
-      expect(fromCentre(w)).toBeLessThan(m.radius);
+      expect(fromCentre(w)).toBeLessThan(RADIUS);
     }
   });
 
   it.each(LAYOUTS)(
-    "%s: drums never carry a walker over the rim, on any ring",
+    "%s: mushrooms never carry a walker over the rim or the cut",
     (layout) => {
-      for (let dropped = 0; dropped < RINGS.length; dropped++) {
+      for (const sliced of [false, true]) {
         let walked = 0;
-        const probe = stage(["a"], layout, dropped);
-        const edge = probe.radius - SUMO.rim;
+        const probe = stage(["a"], layout, sliced);
+        const edge = RADIUS - SUMO.rim;
         const starts = [
           ...around(8).map((p) => ({ x: Math.cos(p) * edge, y: Math.sin(p) * edge })),
-          // Touching each drum, on both sides of it as seen from the centre.
-          ...probe.drums.flatMap((d) =>
+          // Touching each mushroom, on both sides of it as seen from the centre.
+          ...probe.mushrooms.flatMap((d) =>
             [-1, 1].map((side) => {
               const p = Math.atan2(d.pos.y, d.pos.x) + (side * Math.PI) / 2;
               const reach = d.radius + SUMO.radius;
@@ -215,20 +216,21 @@ describe("walking", () => {
         ];
         for (const start of starts) {
           for (const angle of around(12)) {
-            const m = stage(["a"], layout, dropped);
+            const m = stage(["a"], layout, sliced);
             const a = place(m, "a", start.x, start.y);
-            if (fromCentre(a) > edge + 1e-9 || overlap(m, a) > 1e-9) {
+            const off = sliced && sliceGap(a.pos) < SUMO.rim;
+            if (off || fromCentre(a) > edge + 1e-9 || overlap(m, a) > 1e-9) {
               continue;
             }
             const { past, deepest } = walkAlong(m, angle, 2);
-            const where = `ring ${dropped}, from ${start.x} ${start.y}, stick ${angle}`;
+            const where = `sliced ${sliced}, from ${start.x} ${start.y}, stick ${angle}`;
             walked++;
             expect(deepest, where).toBeLessThan(0.02);
             expect(a.mode, where).toBe("walk");
             expect(past, where).toBeLessThan(1e-6);
           }
         }
-        expect(walked, `ring ${dropped}`).toBeGreaterThanOrEqual(90);
+        expect(walked, `sliced ${sliced}`).toBeGreaterThanOrEqual(60);
       }
     },
     30_000,
@@ -236,7 +238,7 @@ describe("walking", () => {
 
   it("into an idle wrestler at the rim can push him off, but never the walker", () => {
     let pushedOff = 0;
-    const edge = RINGS[0] - SUMO.rim;
+    const edge = RADIUS - SUMO.rim;
     const starts = [
       // Beside him on the rim, and inside of him.
       ...[0.17, 0.2, 0.3].map((p) => ({ x: Math.cos(p) * edge, y: Math.sin(p) * edge })),
@@ -264,12 +266,12 @@ describe("walking", () => {
 
   it("creeping while charging never does either", () => {
     const m = fight();
-    const w = place(m, "a", 0, m.radius - 0.5, Math.PI / 2);
+    const w = place(m, "a", 0, RADIUS - 0.5, Math.PI / 2);
     stick(m, "a", 0, 1);
     dash(m, "a", true);
     m.update(SUMO.charge.dizzyAfter - 0.1);
     expect(w.mode).toBe("charge");
-    expect(fromCentre(w)).toBeLessThan(m.radius);
+    expect(fromCentre(w)).toBeLessThan(RADIUS);
   });
 });
 
@@ -519,9 +521,9 @@ describe("front guard", () => {
   });
 });
 
-describe("drums", () => {
+describe("mushrooms", () => {
   it("send a roll back faster than it came, never above the cap", () => {
-    const drum = drumsAt("cross", 0).find((d) => d.pos.x === 0 && d.pos.y === 0)!;
+    const mushroom = mushroomsAt("cross", 0).find((d) => d.pos.x === 0 && d.pos.y === 0)!;
     for (const start of [10, SUMO.maxSpeed]) {
       const m = fight(["a", "b"], "cross");
       place(m, "b", 0, 9);
@@ -533,29 +535,31 @@ describe("drums", () => {
         before = a.vel.x;
         events.push(...run(m, STEP));
       }
-      const back = Math.min(SUMO.maxSpeed, before * SUMO.drum.bounce);
-      expect(Math.abs(-a.vel.x - back)).toBeLessThan(2 * SUMO.roll.drag * STEP * SUMO.drum.bounce);
+      const back = Math.min(SUMO.maxSpeed, before * SUMO.mushroom.bounce);
+      expect(Math.abs(-a.vel.x - back)).toBeLessThan(
+        2 * SUMO.roll.drag * STEP * SUMO.mushroom.bounce,
+      );
       expect(-a.vel.x).toBeLessThanOrEqual(SUMO.maxSpeed);
-      expect(ofType(events, "drum")).toHaveLength(1);
-      expect(m.drums[ofType(events, "drum")[0].drum]).toEqual(drum);
+      expect(ofType(events, "mushroom")).toHaveLength(1);
+      expect(m.mushrooms[ofType(events, "mushroom")[0].mushroom]).toEqual(mushroom);
     }
   });
 
   it("throw a walker back, out of their control for a moment, filling no meter", () => {
     const m = fight(["a", "b"], "cross");
-    const a = place(m, "a", -SUMO.radius - SUMO.drum.radius - 0.05, 0);
+    const a = place(m, "a", -SUMO.radius - SUMO.mushroom.radius - 0.05, 0);
     place(m, "b", 0, 9);
     stick(m, "a", 1, 0);
     run(m, 1, () => a.vel.x < 0);
-    expect(a.vel.x).toBeCloseTo(-SUMO.drum.kick, 0);
+    expect(a.vel.x).toBeCloseTo(-SUMO.mushroom.kick, 0);
     expect(a.knocked).toBeGreaterThan(0);
     expect(a.meter).toBe(0);
-    expect(ofType(m.takeEvents(), "drum").length).toBeLessThanOrEqual(1);
+    expect(ofType(m.takeEvents(), "mushroom").length).toBeLessThanOrEqual(1);
   });
 
   it("leave one who lets go standing still", () => {
     const m = fight(["a", "b"], "cross");
-    const a = place(m, "a", -SUMO.radius - SUMO.drum.radius + 0.1, 0);
+    const a = place(m, "a", -SUMO.radius - SUMO.mushroom.radius + 0.1, 0);
     place(m, "b", 0, 9);
     run(m, 2);
     expect(speed(a)).toBeCloseTo(0);
@@ -590,7 +594,7 @@ const play = (slices: number) => {
 };
 
 describe("random play", () => {
-  it.each(LAYOUTS)("%s: no bodies or drums overlap, no speed above the cap", (layout) => {
+  it.each(LAYOUTS)("%s: no bodies or mushrooms overlap, no speed above the cap", (layout) => {
     for (let seed = 1; seed <= 5; seed++) {
       const random = seeded(seed);
       const m = new SumoMatch(["a", "b", "c", "d", "e", "f"], seeded(seed));
@@ -606,7 +610,7 @@ describe("random play", () => {
           expect(speed(w)).toBeLessThanOrEqual(SUMO.maxSpeed + 1e-9);
           const others = [
             ...alive.slice(i + 1).map((o) => ({ pos: o.pos, radius: radiusOf(o) })),
-            ...m.drums,
+            ...m.mushrooms,
           ];
           for (const o of others) {
             const gap = Math.hypot(w.pos.x - o.pos.x, w.pos.y - o.pos.y) - radiusOf(w) - o.radius;
@@ -683,7 +687,7 @@ describe("the match", () => {
     expect(b.mode).toBe("out");
     expect(ofType(run(m, 0.2), "back")).toEqual([{ type: "back", id: "b" }]);
     expect(b.mode).toBe("walk");
-    expect(fromCentre(b)).toBeLessThan(m.radius - SUMO.rim);
+    expect(fromCentre(b)).toBeLessThan(RADIUS - SUMO.rim);
     expect(b.height).toBe(0);
     expect(b.touchedBy).toBeNull();
   });
@@ -695,29 +699,77 @@ describe("the match", () => {
     expect(m.phase).toBe("fight");
   });
 
-  it("drops the outer section once, in the last minute", () => {
+  it("takes the slice once, in the last minute, after a warning", () => {
     const { dropAt, warning } = SUMO.platform;
     const m = fight(["a", "b"], "triangle");
     skipTo(m, dropAt - warning - 0.5);
-    expect([m.radius, m.cracking]).toEqual([RINGS[0], null]);
+    expect([m.sliced, m.cracking]).toEqual([false, false]);
     skipTo(m, dropAt - warning + 0.2);
-    expect(m.cracking).toBe(0);
+    expect([m.sliced, m.cracking]).toEqual([false, true]);
     skipTo(m, dropAt + 0.2);
-    expect([m.radius, m.cracking]).toEqual([RINGS[1], null]);
+    expect([m.sliced, m.cracking]).toEqual([true, false]);
     skipTo(m, END - 1);
-    expect(m.radius).toBe(RINGS[1]);
+    expect(m.sliced).toBe(true);
   });
 
-  it("takes drums and idle wrestlers down with the section", () => {
+  it("takes the mushrooms and idle wrestlers on the slice down with it, and no others", () => {
     const m = fight(["a", "b", "c"], "scatter");
-    const outer = drumsAt("scatter", 0).filter((d) => d.ring === 0).length;
-    const all = drumsAt("scatter", 0).length;
-    expect(outer).toBeGreaterThan(0);
+    const stay = mushroomsAt("scatter", 0).filter((d) => onFloor(d.pos, true, d.radius));
+    expect(stay.length).toBeLessThan(mushroomsAt("scatter", 0).length);
     skipTo(m, SUMO.platform.dropAt - 1);
-    const c = place(m, "c", 0, 13);
+    const b = place(m, "b", -12, 0);
+    const c = place(m, "c", 13, 0);
     run(m, 1.2);
-    expect(m.drums).toHaveLength(all - outer);
-    expect(c.mode).toBe("out");
+    expect(m.mushrooms).toEqual(stay);
+    expect([b.mode, c.mode]).toEqual(["walk", "out"]);
+  });
+
+  it("never takes a walker over the cut", () => {
+    for (const angle of around(16)) {
+      const m = stage(["a", "b"], "gate", true);
+      const a = place(m, "a", 1, 4);
+      place(m, "b", -10, 0);
+      stick(m, "a", Math.cos(angle), Math.sin(angle));
+      m.update(8);
+      expect(a.mode, `stick ${angle}`).toBe("walk");
+      expect(sliceGap(a.pos), `stick ${angle}`).toBeGreaterThan(SUMO.rim - 0.05);
+    }
+  });
+
+  it("drops whoever rolls over the gap", () => {
+    const m = stage(["a", "b"], "gate", true);
+    place(m, "b", 0, -10);
+    const a = roll(m, "a", -6, 0, 0);
+    run(m, 1);
+    expect(a.mode).toBe("out");
+  });
+
+  it("brings the fallen back clear of the gap", () => {
+    const m = stage(["a", "b", "c"], "gate", true);
+    for (let i = 0; i < 4; i++) {
+      fell(m, "b", null);
+      run(m, SUMO.match.respawn + 0.1);
+      expect(sliceGap(get(m, "b").pos)).toBeGreaterThan(SUMO.radius - 0.1);
+    }
+  });
+
+  it("stops the carousel when the slice goes", () => {
+    const m = stage(["a"], "carousel", true);
+    const before = m.mushrooms.map((d) => ({ ...d.pos }));
+    expect(before.length).toBeGreaterThan(0);
+    run(m, 2);
+    expect(m.mushrooms.map((d) => d.pos)).toEqual(before);
+  });
+
+  it("takes the lid and tins on the slice too", () => {
+    const m = fight(["a", "b"], "gate");
+    skipTo(m, SUMO.platform.dropAt - 1);
+    m.lid.tilt = null;
+    m.lid.pos = { x: RADIUS - LID.inset, y: 0 };
+    m.tins.tins = [{ id: 1, pos: { x: 8, y: 0 } }];
+    run(m, 1.2);
+    expect(m.lid.pos).toBeNull();
+    expect(m.tins.tins.every((b) => onFloor(b.pos, true))).toBe(true);
   });
 
   it("ends at four minutes, the most points winning", () => {
@@ -1005,61 +1057,61 @@ describe("grab and throw", () => {
   });
 });
 
-/** A fight with the gong up, to the right of the centre. */
-function gonged() {
+/** A fight with the lid up, to the right of the centre. */
+function lided() {
   const m = fight(["a", "b", "c"]);
-  const x = RINGS[0] - GONG.inset;
-  m.gong.pos = { x, y: 0 };
+  const x = RADIUS - LID.inset;
+  m.lid.pos = { x, y: 0 };
   // Clear of the striker's way back.
   place(m, "b", 0, 5);
   place(m, "c", 0, -8);
   return { m, x };
 }
 
-/** "a" rolls into the gong; returns the events of that. */
+/** "a" rolls into the lid; returns the events of that. */
 function strike() {
-  const { m, x } = gonged();
-  const a = roll(m, "a", x - SUMO.radius - GONG.radius - 0.2, 0, 0);
+  const { m, x } = lided();
+  const a = roll(m, "a", x - SUMO.radius - LID.radius - 0.2, 0, 0);
   const events = run(m, 0.3);
   return { m, a, events };
 }
 
-describe("the gong in the fight", () => {
+describe("the lid in the fight", () => {
   it("tips away from itself after a roll strikes it, once the warning is over", () => {
     const { m, events } = strike();
-    expect(ofType(events, "gong")).toMatchObject([{ by: "a" }]);
-    expect(m.gong.pos).toBeNull();
+    expect(ofType(events, "lid")).toMatchObject([{ by: "a" }]);
+    expect(m.lid.pos).toBeNull();
     const b = get(m, "b");
     run(m, 1);
     expect(b.pos.x).toBeCloseTo(0);
-    expect(ofType(run(m, GONG.warn), "tip")).toHaveLength(1);
+    expect(ofType(run(m, LID.warn), "tip")).toHaveLength(1);
     expect(b.pos.x).toBeLessThan(-1);
   });
 
   it("ignores walkers and slaps", () => {
-    const { m, x } = gonged();
-    const at = x - SUMO.radius - GONG.radius;
+    const { m, x } = lided();
+    const at = x - SUMO.radius - LID.radius;
     place(m, "a", at, 0, 0);
     dash(m, "a", true);
     dash(m, "a", false);
     stick(m, "a", 1, 0);
     run(m, 1);
-    expect(m.gong.tilt).toBeNull();
-    expect(m.gong.pos).not.toBeNull();
+    expect(m.lid.tilt).toBeNull();
+    expect(m.lid.pos).not.toBeNull();
   });
 
   it("slides an idle wrestler off the edge, scoring for the striker", () => {
     const { m } = strike();
-    place(m, "b", 1 - RINGS[0], 0);
-    run(m, GONG.warn + GONG.tip);
+    place(m, "b", 1 - RADIUS, 0);
+    run(m, LID.warn + LID.tip);
     expect(m.points.get("a")).toBe(1);
   });
 
   it("lets a walker hold their ground uphill", () => {
     const { m } = strike();
-    const b = place(m, "b", 1 - RINGS[0], 0);
+    const b = place(m, "b", 1 - RADIUS, 0);
     stick(m, "b", 1, 0);
-    run(m, GONG.warn + GONG.tip);
+    run(m, LID.warn + LID.tip);
     expect(b.mode).toBe("walk");
   });
 
@@ -1068,28 +1120,28 @@ describe("the gong in the fight", () => {
     m.points.set("c", 3);
     m.time = SUMO.match.time - 0.01;
     run(m, 0.1);
-    expect(m.gong.tilt).toBeNull();
-    expect(m.gong.pos).toBeNull();
+    expect(m.lid.tilt).toBeNull();
+    expect(m.lid.pos).toBeNull();
   });
 });
 
-/** "a" rolls into a barrel, with "b" standing 8 m beyond the centre line. */
+/** "a" rolls into a tin, with "b" standing 8 m beyond the centre line. */
 function opened(ready: (b: Wrestler) => void = () => {}) {
   const m = fight();
-  m.barrels.barrels = [{ id: 1, pos: { x: 0, y: 0 } }];
+  m.tins.tins = [{ id: 1, pos: { x: 0, y: 0 } }];
   const b = place(m, "b", 0, 8);
   ready(b);
-  const a = roll(m, "a", -SUMO.radius - BARREL.radius - 0.2, 0, 0);
+  const a = roll(m, "a", -SUMO.radius - TIN.radius - 0.2, 0, 0);
   return { m, a, b, events: run(m, 0.1) };
 }
 
-describe("fish in the fight", () => {
-  it("opens a barrel a roll runs into, and rolls on", () => {
+describe("anchovy in the fight", () => {
+  it("opens a tin a roll runs into, and rolls on", () => {
     const { m, a, events } = opened();
-    expect(ofType(events, "barrel")).toHaveLength(1);
-    expect(ofType(events, "fish")).toEqual([{ type: "fish", by: "a", target: "b" }]);
+    expect(ofType(events, "tin")).toHaveLength(1);
+    expect(ofType(events, "anchovy")).toEqual([{ type: "anchovy", by: "a", target: "b" }]);
     expect(a.mode).toBe("roll");
-    expect(m.barrels.barrels).toEqual([]);
+    expect(m.tins.tins).toEqual([]);
   });
 
   it("stuns through a guard, fills the meter and scores for the roller", () => {
@@ -1100,28 +1152,28 @@ describe("fish in the fight", () => {
     const events = run(m, 0.7);
     expect(ofType(events, "splat")).toMatchObject([{ id: "b" }]);
     expect(b.mode).toBe("stunned");
-    expect(b.meter).toBeCloseTo(FISH.meter);
+    expect(b.meter).toBeCloseTo(ANCHOVY.meter);
     expect(b.touchedBy).toBe("a");
   });
 
-  it("stops a walker like a drum", () => {
+  it("stops a walker like a mushroom", () => {
     const m = fight();
-    m.barrels.barrels = [{ id: 1, pos: { x: 0, y: 0 } }];
+    m.tins.tins = [{ id: 1, pos: { x: 0, y: 0 } }];
     const a = place(m, "a", -4, 0, 0);
     place(m, "b", 0, 9);
     stick(m, "a", 1, 0);
     run(m, 2);
-    expect(a.pos.x).toBeLessThanOrEqual(-SUMO.radius - BARREL.radius + 0.01);
-    expect(m.barrels.barrels).toHaveLength(1);
+    expect(a.pos.x).toBeLessThanOrEqual(-SUMO.radius - TIN.radius + 0.01);
+    expect(m.tins.tins).toHaveLength(1);
   });
 });
 
 describe("respawn", () => {
   it("still brings one back when something stands on every spot", () => {
     const m = fight(["a", "b", "c"]);
-    m.barrels.barrels = Array.from({ length: 8 }, (_, i) => ({
+    m.tins.tins = Array.from({ length: 8 }, (_, i) => ({
       id: i + 1,
-      pos: startPose(i, 8, RINGS[0] / 2).pos,
+      pos: startPose(i, 8, RADIUS / 2).pos,
     }));
     place(m, "a", 0, 0);
     fell(m, "b", null);
@@ -1141,25 +1193,6 @@ describe("after the review", () => {
     run(m, 0.1);
     expect(m.points.get("c")).toBe(4);
     expect(m.phase).toBe("fight");
-  });
-
-  it("never lets a drum put a walker over the edge by their own steps", () => {
-    const m = fight(["a", "b"], "cross");
-    const drum = m.drums.find((d) => Math.hypot(d.pos.x, d.pos.y) > 1)!;
-    // The edge is just behind a walker coming at the drum from outside.
-    const out = Math.atan2(drum.pos.y, drum.pos.x);
-    const from = Math.hypot(drum.pos.x, drum.pos.y) + drum.radius + SUMO.radius - 0.05;
-    m.radius = from + 0.55;
-    const a = place(m, "a", Math.cos(out) * from, Math.sin(out) * from, out + Math.PI);
-    place(m, "b", 0, 0.5);
-    stick(m, "a", -Math.cos(out), -Math.sin(out));
-    let furthest = 0;
-    for (let t = 0; t < 3; t += STEP) {
-      m.update(STEP);
-      furthest = Math.max(furthest, Math.hypot(a.pos.x, a.pos.y));
-    }
-    expect(a.mode).toBe("walk");
-    expect(furthest).toBeLessThanOrEqual(m.radius);
   });
 });
 

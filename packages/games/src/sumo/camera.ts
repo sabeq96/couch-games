@@ -1,8 +1,7 @@
 import { PerspectiveCamera } from "three";
-import { RINGS } from "./arena.ts";
 import { drawnAt, newDrawn } from "./drawn.ts";
+import { RADIUS } from "./floor.ts";
 import type { SumoMatch } from "./match.ts";
-import { PACE } from "./pace.ts";
 import { SUMO } from "./sumo.ts";
 
 /** Share of the screen's height the players' cards take at the top. */
@@ -21,14 +20,10 @@ const VIEW = {
   far: 260,
   /** m a wrestler reaches up, topknot included. */
   tall: 2.34 * SUMO.radius,
-  /** Radius of the smallest platform it goes closer for: there has to be room to fall into. */
-  smallest: 11.5,
   /** m it moves at most toward the fight, and which share of the way there it goes. */
   lean: 0.7,
   share: 0.14,
-  /** s it takes to go closer, back out for a new round, and to lean. */
-  closer: 1.1,
-  back: 0.28,
+  /** s it takes to lean. */
   sway: 1.2,
 };
 
@@ -44,7 +39,6 @@ const LOST = -8;
  */
 export class ArenaCamera {
   readonly camera = new PerspectiveCamera(VIEW.fov, 1, VIEW.near, VIEW.far);
-  private radius: number = RINGS[0];
   private readonly at = newDrawn();
   private leanX = 0;
   private leanZ = 0;
@@ -66,17 +60,10 @@ export class ArenaCamera {
    * with a tipped platform.
    */
   update(match: SumoMatch, dt: number, sway = true): void {
-    const tilt = match.gong.tilt;
+    const tilt = match.lid.tilt;
     const low = sway && tilt && tilt.warn <= 0 ? Math.cos(tilt.dir) : 0;
     this.roll += (low * CAMERA_ROLL - this.roll) * (1 - Math.exp(-dt / 0.2));
     this.camera.rotation.z = this.roll;
-
-    // Once the end has been seen it backs out to the whole platform.
-    const slow = PACE.slow * PACE.slowFor;
-    const closeUp = match.phase === "fight" || (match.phase === "final" && match.phaseTime < slow);
-    const want = closeUp ? Math.max(VIEW.smallest, match.radius) : RINGS[0];
-    const tau = want < this.radius ? VIEW.closer : VIEW.back;
-    this.radius += (want - this.radius) * (1 - Math.exp(-dt / tau));
 
     let x = 0;
     let z = 0;
@@ -99,7 +86,7 @@ export class ArenaCamera {
 
   /** As near as possible with everything in the frame, wherever it leans. */
   private place(): void {
-    const radius = this.radius + VIEW.lean;
+    const radius = RADIUS + VIEW.lean;
     const top = FRAME.top * SPREAD;
     const bottom = FRAME.bottom * SPREAD;
     const side = FRAME.side * SPREAD * this.camera.aspect;

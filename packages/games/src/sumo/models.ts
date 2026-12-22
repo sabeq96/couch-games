@@ -1,32 +1,26 @@
 import { modelSet } from "../stl.ts";
-import drum from "../assets/drum/colors.json";
-import fish from "../assets/fish/colors.json";
-import fishBarrel from "../assets/fish_barrel/colors.json";
-import gong from "../assets/gong/colors.json";
-import islet from "../assets/islet/colors.json";
-import maple from "../assets/maple/colors.json";
-import pagoda from "../assets/pagoda/colors.json";
-import paperLantern from "../assets/paper_lantern/colors.json";
-import peak from "../assets/peak/colors.json";
-import frostedPine from "../assets/frosted_pine/colors.json";
-import stoneLantern from "../assets/stone_lantern/colors.json";
-import torii from "../assets/torii/colors.json";
-import wrestler from "../assets/wrestler/colors.json";
+import anchovy from "../assets/anchovy/colors.json";
+import anchovyTin from "../assets/anchovy_tin/colors.json";
+import cat from "../assets/cat/colors.json";
+import herbPot from "../assets/herb_pot/colors.json";
+import lemonade from "../assets/lemonade/colors.json";
+import mushroom from "../assets/mushroom/colors.json";
+import pineapple from "../assets/pineapple/colors.json";
+import potLid from "../assets/pot_lid/colors.json";
+import sauceBottle from "../assets/sauce_bottle/colors.json";
+import { YARD_MODELS } from "../yard/models.ts";
 
 const colors = {
-  drum,
-  fish,
-  fish_barrel: fishBarrel,
-  gong,
-  islet,
-  maple,
-  pagoda,
-  paper_lantern: paperLantern,
-  peak,
-  frosted_pine: frostedPine,
-  stone_lantern: stoneLantern,
-  torii,
-  wrestler,
+  ...YARD_MODELS,
+  anchovy,
+  anchovy_tin: anchovyTin,
+  cat,
+  herb_pot: herbPot,
+  lemonade,
+  mushroom,
+  pineapple,
+  pot_lid: potLid,
+  sauce_bottle: sauceBottle,
 };
 
 /** The models of sumo, from the STL files in `../assets/`. */

@@ -1,3 +1,5 @@
+import { keepOff, sliceGap } from "./floor.ts";
+
 export interface Vec2 {
   x: number;
   y: number;
@@ -100,8 +102,8 @@ export const SUMO = {
   rim: 0.3,
   fall: { gravity: 25, gone: -30 },
   credit: 4,
-  /** A roll leaves a drum `bounce` times as fast; anyone else who walks into one, at `kick` m/s. */
-  drum: { radius: 1.05, bounce: 1.35, kick: 6, turn: 0.35 },
+  /** A roll leaves a mushroom `bounce` times as fast; anyone else who walks into one, at `kick` m/s. */
+  mushroom: { radius: 1.05, bounce: 1.35, kick: 6, turn: 0.35 },
   /** When the outer section falls, and how long before that it warns. */
   platform: { dropAt: 180, warning: 3 },
 };
@@ -194,14 +196,22 @@ export function capSpeed(w: Wrestler): void {
   }
 }
 
+/** How far a wrestler's own power may take him. */
+export interface Limit {
+  /** m from the centre. */
+  reach: number;
+  /** m he keeps from the slice; -Infinity while it is there. */
+  gap: number;
+}
+
 /**
  * Moves a wrestler on the platform for `dt`. `steered` = he obeys the stick (only during a fight),
- * `limit` = how far from the centre his own power may take him, `held` = also in a roll.
+ * `limit` = where his own power may take him, `held` = also in a roll.
  */
 export function drive(
   w: Wrestler,
   dt: number,
-  limit: number,
+  limit: Limit,
   steered: boolean,
   held: boolean,
 ): void {
@@ -222,7 +232,7 @@ export function drive(
 
   w.pos.x += w.vel.x * dt;
   w.pos.y += w.vel.y * dt;
-  // Sliding with nobody to thank for it is their own walk into a drum: the edge still holds them.
+  // Sliding with nobody to thank for it is their own walk into a mushroom: the edge still holds them.
   if (held || (w.mode !== "roll" && (w.knocked === 0 || w.touchedBy === null))) {
     holdInside(w, limit);
   }
@@ -249,18 +259,30 @@ function walk(w: Wrestler, dt: number, steered: boolean): void {
   w.knocked = Math.max(0, w.knocked - dt);
 }
 
-/** Puts a wrestler further out than `limit` back on it and takes away his outward speed. */
-export function holdInside(w: Wrestler, limit: number): void {
+/** Puts a wrestler who is past `limit` back within it and takes away his speed that way. */
+export function holdInside(w: Wrestler, { reach, gap }: Limit): void {
   const d = Math.hypot(w.pos.x, w.pos.y);
-  if (d <= limit) {
-    return;
+  if (d > reach) {
+    const nx = w.pos.x / d;
+    const ny = w.pos.y / d;
+    w.pos = { x: nx * reach, y: ny * reach };
+    stopToward(w, nx, ny);
   }
-  const nx = w.pos.x / d;
-  const ny = w.pos.y / d;
-  w.pos = { x: nx * limit, y: ny * limit };
-  const outward = Math.max(0, w.vel.x * nx + w.vel.y * ny);
-  w.vel.x -= outward * nx;
-  w.vel.y -= outward * ny;
+  if (sliceGap(w.pos) < gap) {
+    const held = keepOff(w.pos, gap);
+    const dx = w.pos.x - held.x;
+    const dy = w.pos.y - held.y;
+    const back = Math.hypot(dx, dy) || 1;
+    w.pos = held;
+    stopToward(w, dx / back, dy / back);
+  }
+}
+
+/** Takes away what of his speed goes along the unit vector (nx, ny). */
+function stopToward(w: Wrestler, nx: number, ny: number): void {
+  const along = Math.max(0, w.vel.x * nx + w.vel.y * ny);
+  w.vel.x -= along * nx;
+  w.vel.y -= along * ny;
 }
 
 /** Drops a wrestler who is out; once clearly gone he stays put. */

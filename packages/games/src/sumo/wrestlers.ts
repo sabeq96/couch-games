@@ -28,6 +28,7 @@ import type { SumoEvent, SumoMatch } from "./match.ts";
 import { addRimLight } from "./rimLight.ts";
 import { SUMO } from "./sumo.ts";
 import type { Vec2, Wrestler } from "./sumo.ts";
+import { landing } from "./table.ts";
 import { BODY, BONES, RIG, boneInverses, buildWrestlerBody, extremes } from "./wrestlerModel.ts";
 import type { BoneName, Extreme } from "./wrestlerModel.ts";
 import {
@@ -53,7 +54,8 @@ export interface Wrestlers {
 }
 
 const PALE = new Color("#fffbe8");
-const SKIN = ["#eab08c", "#c98760", "#f3c6a5", "#aa7150", "#dc9c74", "#8e5a40"];
+/** Deeper gold than the cheese, each chunk a little its own. */
+const SKIN = ["#e9a610", "#f0b414", "#df9a0c", "#eaae1e", "#e39f08", "#f2bb22"];
 
 /** Seconds to change into each pose. */
 const BLEND: Record<PoseKind, number> = {
@@ -76,13 +78,13 @@ const UNTUCK = 0.35;
 const BELLY = { rate: 17, damping: 0.16, lag: 0.3, max: 0.13 };
 const STRANDS = { rate: 11, damping: 0.18, lag: 1.1, max: 1 };
 /** Squash of the whole body; `hit` = speed (1/s) at full force. */
-const SQUASH = { rate: 21, damping: 0.3, hit: 9, drum: 7.7, launch: 4.5, land: 3, max: 0.38 };
+const SQUASH = { rate: 21, damping: 0.3, hit: 9, mushroom: 7.7, launch: 4.5, land: 3, max: 0.38 };
 const GROW = { rate: 13, damping: 0.42 };
 /** m that someone held or thrown is off the ground; only drawn. */
 const CARRY = 1;
 /** Where the soles are when he stands (m). */
 const SOLE = -0.01;
-const RING = { y: 0.03, inner: 0.98, outer: 1.12, tail: 0.65, reach: 1.5 };
+const RING = { y: 0.03, inner: 0.95, outer: 1.2, tail: 0.65, reach: 1.5 };
 const STARS = { count: 4, orbit: 0.45, rate: 4.5 };
 /** Shows flushed skin and glowing edges at full charge; flickers this fast (rad/s) before dizziness. */
 const GLOW = { color: "#ffb347", warn: 34 };
@@ -563,9 +565,9 @@ export function createWrestlers(
       const w = match.wrestlers.find((x) => x.id === e.id)!;
       const speed = -SQUASH.launch * (0.4 + 0.6 * e.power);
       hit(figures.get(e.id)!, Math.cos(w.heading), Math.sin(w.heading), speed);
-    } else if (e.type === "drum") {
+    } else if (e.type === "mushroom") {
       const w = match.wrestlers.find((x) => x.id === e.id)!;
-      hit(figures.get(e.id)!, w.pos.x - e.pos.x, w.pos.y - e.pos.y, SQUASH.drum);
+      hit(figures.get(e.id)!, w.pos.x - e.pos.x, w.pos.y - e.pos.y, SQUASH.mushroom);
     }
   };
 
@@ -660,7 +662,9 @@ export function createWrestlers(
     f.root.visible = f.mesh.visible = visible;
     const up = w.mode === "held" || w.mode === "thrown" ? CARRY : 0;
     f.carried += (up - f.carried) * ease(dt, 0.08);
-    f.root.position.set(at.x, at.height + f.carried, at.y);
+    // Whoever fell off comes to rest on the stone or the cloth.
+    const floor = w.mode === "out" ? landing(at.x, at.y) : -Infinity;
+    f.root.position.set(at.x, Math.max(at.height, floor) + f.carried, at.y);
     const wide = BODY * f.size.x;
     f.root.scale.setScalar(wide);
     const s = clamp(f.squash.x, SQUASH.max);
@@ -682,8 +686,10 @@ export function createWrestlers(
 
     f.root.updateMatrixWorld(true);
     // Head over heels he rests on whatever is lowest; once he falls there is no floor to rest on.
-    if (w.mode === "out") {
+    if (w.mode === "out" && at.height > floor) {
       f.lift *= 1 - ease(dt, 0.1);
+    } else if (w.mode === "out") {
+      f.lift = floor + SOLE - lowestPoint(f, outline);
     } else {
       f.lift = f.tuck > 0 || f.undone < 1 ? SOLE - lowestPoint(f, outline) : 0;
     }

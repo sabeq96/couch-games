@@ -1,8 +1,9 @@
 import type { GameResult } from "../types.ts";
-import { RINGS, drumsAt, pickLayout, startPose } from "./arena.ts";
-import type { Drum, LayoutId } from "./arena.ts";
-import { BARREL, Barrels, FISH } from "./barrels.ts";
-import { GONG, Gong } from "./gong.ts";
+import { mushroomsAt, pickLayout, startPose } from "./arena.ts";
+import type { Mushroom, LayoutId } from "./arena.ts";
+import { TIN, Tins, ANCHOVY } from "./tins.ts";
+import { RADIUS, inSlice, onFloor, sliceGap } from "./floor.ts";
+import { LID, Lid } from "./lid.ts";
 import { breakGrab, startGrab, stepGrab, throwOff } from "./grab.ts";
 import { addMeter, knockback, stun } from "./meter.ts";
 import { slapTargets } from "./slap.ts";
@@ -22,9 +23,9 @@ import {
   setMode,
   shove,
 } from "./sumo.ts";
-import type { Vec2, Wrestler } from "./sumo.ts";
+import type { Limit, Vec2, Wrestler } from "./sumo.ts";
 
-export type StunCause = "meter" | "charge" | "guard" | "slap" | "fish";
+export type StunCause = "meter" | "charge" | "guard" | "slap" | "anchovy";
 
 export type SumoEvent =
   | { type: "fight" }
@@ -32,22 +33,23 @@ export type SumoEvent =
   | { type: "slap"; id: string }
   /** `force` 0…1. */
   | { type: "hit"; by: string; to: string; pos: Vec2; force: number; blocked: boolean }
-  /** `drum` = its index in `drums` at that moment. */
-  | { type: "drum"; id: string; drum: number; pos: Vec2 }
+  /** `mushroom` = its index in `mushrooms` at that moment. */
+  | { type: "mushroom"; id: string; mushroom: number; pos: Vec2 }
   | { type: "stun"; id: string; cause: StunCause }
   /** `by` takes hold of `to`, lets fly, or loses them again. */
   | { type: "grab" | "throw" | "break"; by: string; to: string }
-  | { type: "gongUp"; pos: Vec2 }
-  /** `by` struck the gong: the side toward `dir` is about to go down. */
-  | { type: "gong"; by: string; pos: Vec2; dir: number }
+  | { type: "lidUp"; pos: Vec2 }
+  /** `by` struck the lid: the side toward `dir` is about to go down. */
+  | { type: "lid"; by: string; pos: Vec2; dir: number }
   | { type: "tip"; dir: number }
   | { type: "level" }
-  /** A roll burst a barrel, a fish flew at `target`, and it got `id`. */
-  | { type: "barrel"; id: string; pos: Vec2 }
-  | { type: "fish"; by: string; target: string }
+  /** A roll burst a tin, an anchovy flew at `target`, and it got `id`. */
+  | { type: "tin"; id: string; pos: Vec2 }
+  | { type: "anchovy"; by: string; target: string }
   | { type: "splat"; id: string; pos: Vec2 }
-  | { type: "crack"; ring: number }
-  | { type: "drop"; ring: number }
+  /** The slice is about to go, and then has. */
+  | { type: "crack" }
+  | { type: "drop" }
   | { type: "out"; id: string; by: string | null; pos: Vec2 }
   /** A fallen wrestler is on the platform again. */
   | { type: "back"; id: string }
@@ -86,13 +88,13 @@ export class SumoMatch {
   layout: LayoutId;
   /** Seconds of fight. */
   time = 0;
-  /** Current platform radius. */
-  radius: number = RINGS[0];
-  /** 0 while the outer section is about to drop, else null. */
-  cracking: number | null = null;
-  drums: Array<Drum> = [];
-  readonly gong = new Gong();
-  readonly barrels = new Barrels();
+  /** The quarter of the platform to the right is gone. */
+  sliced = false;
+  /** It is about to go. */
+  cracking = false;
+  mushrooms: Array<Mushroom> = [];
+  readonly lid = new Lid();
+  readonly tins = new Tins();
 
   /** Drawing runs up to a step behind and blends the last two: 0 = the one before, 1 = now. */
   fraction = 1;
@@ -111,7 +113,7 @@ export class SumoMatch {
     this.wrestlers = ids.map(newWrestler);
     this.points = new Map(ids.map((id) => [id, 0]));
     this.layout = pickLayout(this.random, null);
-    this.drums = drumsAt(this.layout, 0);
+    this.mushrooms = mushroomsAt(this.layout, 0);
     this.wrestlers.forEach((w, i) => {
       Object.assign(w, startPose(i, this.wrestlers.length));
       remember(w);
@@ -193,7 +195,7 @@ export class SumoMatch {
     this.wrestlers.forEach(remember);
     this.phaseTime += dt;
     if (this.phase === "countdown") {
-      this.drums = drumsAt(this.layout, 0);
+      this.mushrooms = mushroomsAt(this.layout, 0);
       if (this.phaseTime >= SUMO.countdown - 1e-9) {
         this.phase = "fight";
         this.phaseTime = 0;
@@ -205,17 +207,12 @@ export class SumoMatch {
     const fighting = this.phase === "fight";
     if (fighting) {
       this.time += dt;
-      this.shrink();
+      this.cut();
       this.ring(dt);
       this.restock(dt);
     }
     // Nobody walks past the rim limit; whoever was shoved past it may stay, but not go further.
-    const limits = new Map(
-      this.wrestlers.map((w) => [
-        w,
-        Math.max(Math.hypot(w.pos.x, w.pos.y), this.radius - SUMO.rim),
-      ]),
-    );
+    const limits = new Map(this.wrestlers.map((w) => [w, this.limitOf(w.pos)]));
     for (const w of this.wrestlers) {
       this.move(w, dt, fighting, limits.get(w)!);
     }
@@ -223,7 +220,7 @@ export class SumoMatch {
     this.carry();
     this.collide();
     this.burst();
-    this.hitDrums();
+    this.hitMushrooms();
     this.separate(limits);
     if (fighting) {
       this.pelt(dt);
@@ -239,18 +236,26 @@ export class SumoMatch {
     }
   }
 
-  /** Moves the gong's clock on. */
+  /** How far the rim and the cut let someone at `pos` go by himself. */
+  private limitOf(pos: Vec2): Limit {
+    return {
+      reach: Math.max(Math.hypot(pos.x, pos.y), RADIUS - SUMO.rim),
+      gap: this.sliced ? Math.min(sliceGap(pos), SUMO.rim) : -Infinity,
+    };
+  }
+
+  /** Moves the lid's clock on. */
   private ring(dt: number): void {
     const taken = [
-      ...this.drums,
-      ...this.barrels.barrels.map((b) => ({ pos: b.pos, radius: BARREL.radius })),
+      ...this.mushrooms,
+      ...this.tins.tins.map((b) => ({ pos: b.pos, radius: TIN.radius })),
       ...this.solid().map((w) => ({ pos: w.pos, radius: radiusOf(w) })),
     ];
-    for (const change of this.gong.step(dt, this.radius, this.random, taken)) {
+    for (const change of this.lid.step(dt, this.sliced, this.random, taken)) {
       if (change === "up") {
-        this.events.push({ type: "gongUp", pos: { ...this.gong.pos! } });
+        this.events.push({ type: "lidUp", pos: { ...this.lid.pos! } });
       } else if (change === "tip") {
-        this.events.push({ type: "tip", dir: this.gong.tilt!.dir });
+        this.events.push({ type: "tip", dir: this.lid.tilt!.dir });
       } else {
         this.events.push({ type: "level" });
       }
@@ -258,49 +263,49 @@ export class SumoMatch {
   }
 
   private restock(dt: number): void {
-    const { pos } = this.gong;
-    const taken = [...this.drums, ...this.solid(), ...(pos ? [{ pos }] : [])];
-    this.barrels.step(dt, this.radius, taken, this.random);
+    const { pos } = this.lid;
+    const taken = [...this.mushrooms, ...this.solid(), ...(pos ? [{ pos }] : [])];
+    this.tins.step(dt, this.sliced, taken, this.random);
   }
 
-  /** A roll runs through a barrel, and out of it comes a fish. */
+  /** A roll runs through a tin, and out of it comes an anchovy. */
   private burst(): void {
     for (const w of this.solid().filter((x) => x.mode === "roll")) {
-      for (const barrel of this.barrels.barrels) {
-        const gap = Math.hypot(w.pos.x - barrel.pos.x, w.pos.y - barrel.pos.y);
-        if (gap >= radiusOf(w) + BARREL.radius) {
+      for (const tin of this.tins.tins) {
+        const gap = Math.hypot(w.pos.x - tin.pos.x, w.pos.y - tin.pos.y);
+        if (gap >= radiusOf(w) + TIN.radius) {
           continue;
         }
-        const fish = this.barrels.open(barrel, w.id, this.solid(), this.random);
-        this.events.push({ type: "barrel", id: w.id, pos: { ...barrel.pos } });
-        if (fish) {
-          this.events.push({ type: "fish", by: w.id, target: fish.target });
+        const anchovy = this.tins.open(tin, w.id, this.solid(), this.random);
+        this.events.push({ type: "tin", id: w.id, pos: { ...tin.pos } });
+        if (anchovy) {
+          this.events.push({ type: "anchovy", by: w.id, target: anchovy.target });
         }
       }
     }
   }
 
-  /** Flies the fish; whoever one reaches is stunned, guard or not. */
+  /** Flies the anchovy; whoever one reaches is stunned, guard or not. */
   private pelt(dt: number): void {
-    for (const { fish, hit } of this.barrels.fly(dt, this.solid(), this.radius)) {
+    for (const { anchovy, hit } of this.tins.fly(dt, this.solid())) {
       this.interrupt(hit);
       this.touch(
         hit,
-        this.wrestlers.find((w) => w.id === fish.by)!,
+        this.wrestlers.find((w) => w.id === anchovy.by)!,
       );
       this.events.push({ type: "splat", id: hit.id, pos: { ...hit.pos } });
-      this.fill(hit, FISH.meter);
-      this.stunned(hit, "fish");
+      this.fill(hit, ANCHOVY.meter);
+      this.stunned(hit, "anchovy");
     }
   }
 
   /** Carries everyone on a tipped platform downhill, for the point of whoever tipped it. */
   private slide(dt: number): void {
-    const { x, y } = this.gong.push();
+    const { x, y } = this.lid.push();
     if (x === 0 && y === 0) {
       return;
     }
-    const { by } = this.gong.tilt!;
+    const { by } = this.lid.tilt!;
     for (const w of this.standing()) {
       if (w.mode === "thrown") {
         continue;
@@ -314,36 +319,38 @@ export class SumoMatch {
     }
   }
 
-  /** What stands in the way like a drum does: the drums, and the gong. */
-  private posts(): Array<Pick<Drum, "pos" | "radius">> {
-    const { pos } = this.gong;
+  /** What stands in the way like a mushroom does: the mushrooms, and the lid. */
+  private posts(): Array<Pick<Mushroom, "pos" | "radius">> {
+    const { pos } = this.lid;
     return [
-      ...this.drums,
-      ...(pos ? [{ pos, radius: GONG.radius }] : []),
-      ...this.barrels.barrels.map((b) => ({ pos: b.pos, radius: BARREL.radius })),
+      ...this.mushrooms,
+      ...(pos ? [{ pos, radius: LID.radius }] : []),
+      ...this.tins.tins.map((b) => ({ pos: b.pos, radius: TIN.radius })),
     ];
   }
 
-  /** Cracks and drops the outer section on time; what stood on it goes. */
-  private shrink(): void {
+  /** Cracks and takes the slice on time; what stood on it goes. */
+  private cut(): void {
     const { dropAt, warning } = SUMO.platform;
-    if (this.radius === RINGS[0]) {
-      if (this.cracking === null && this.time >= dropAt - warning) {
-        this.cracking = 0;
-        this.events.push({ type: "crack", ring: 0 });
+    if (!this.sliced) {
+      if (!this.cracking && this.time >= dropAt - warning) {
+        this.cracking = true;
+        this.events.push({ type: "crack" });
       }
       if (this.time >= dropAt - 1e-9) {
-        this.cracking = null;
-        this.radius = RINGS[1];
-        this.events.push({ type: "drop", ring: 0 });
+        this.cracking = false;
+        this.sliced = true;
+        this.events.push({ type: "drop" });
       }
     }
-    const stands = (p: Vec2, reach = 0) => Math.hypot(p.x, p.y) + reach <= this.radius;
-    this.drums = drumsAt(this.layout, this.time).filter((d) => stands(d.pos, d.radius));
+    // The carousel stops where it is then: none of its mushrooms rides out over the gap.
+    this.mushrooms = mushroomsAt(this.layout, Math.min(this.time, dropAt)).filter((d) =>
+      onFloor(d.pos, this.sliced, d.radius),
+    );
   }
 
   /** Runs one wrestler's timers and mode changes, then moves him. */
-  private move(w: Wrestler, dt: number, fighting: boolean, limit: number): void {
+  private move(w: Wrestler, dt: number, fighting: boolean, limit: Limit): void {
     w.modeTime += dt;
     if (w.mode === "out") {
       fall(w, dt);
@@ -408,7 +415,7 @@ export class SumoMatch {
     breakGrab(by, to);
     // Only the swing took him past the edge, not the floor under the one who held him.
     if (!this.off(by)) {
-      holdInside(to, this.radius - SUMO.rim);
+      holdInside(to, { reach: RADIUS - SUMO.rim, gap: this.sliced ? SUMO.rim : -Infinity });
     }
     this.events.push({ type: "break", by: by.id, to: to.id });
   }
@@ -424,7 +431,7 @@ export class SumoMatch {
   }
 
   private off(w: Wrestler): boolean {
-    return Math.hypot(w.pos.x, w.pos.y) >= this.radius;
+    return Math.hypot(w.pos.x, w.pos.y) >= RADIUS || (this.sliced && inSlice(w.pos));
   }
 
   private charge(w: Wrestler): void {
@@ -581,10 +588,10 @@ export class SumoMatch {
     this.events.push({ type: "hit", by: by.id, to: to.id, pos, force, blocked });
   }
 
-  /** Drums throw off whoever runs into them, rolling or not; the gong and barrels only stop a walker. */
-  private hitDrums(): void {
+  /** Mushrooms throw off whoever runs into them, rolling or not; the lid and tins only stop a walker. */
+  private hitMushrooms(): void {
     for (const w of this.solid()) {
-      this.posts().forEach((d, drum) => {
+      this.posts().forEach((d, mushroom) => {
         const dx = w.pos.x - d.pos.x;
         const dy = w.pos.y - d.pos.y;
         const distance = Math.hypot(dx, dy);
@@ -598,35 +605,35 @@ export class SumoMatch {
           return;
         }
         const rolls = w.mode === "roll";
-        const drums = drum < this.drums.length;
+        const mushrooms = mushroom < this.mushrooms.length;
         // `inward` is negative: this much comes off the velocity along the way out.
         const back = rolls
           ? 2 * inward
-          : drums && inward < -0.01
-            ? inward - SUMO.drum.kick
+          : mushrooms && inward < -0.01
+            ? inward - SUMO.mushroom.kick
             : inward;
         w.vel.x -= back * nx;
         w.vel.y -= back * ny;
-        const kicked = !rolls && drums && inward < -0.01;
+        const kicked = !rolls && mushrooms && inward < -0.01;
         if (kicked) {
-          w.knocked = SUMO.drum.kick / SUMO.grip.knocked;
+          w.knocked = SUMO.mushroom.kick / SUMO.grip.knocked;
           if (w.mode === "charge") {
             setMode(w, "walk");
           }
         }
         if (rolls) {
-          w.vel.x *= SUMO.drum.bounce;
-          w.vel.y *= SUMO.drum.bounce;
+          w.vel.x *= SUMO.mushroom.bounce;
+          w.vel.y *= SUMO.mushroom.bounce;
           capSpeed(w);
         }
         if (rolls || kicked) {
           const pos = { x: d.pos.x + nx * d.radius, y: d.pos.y + ny * d.radius };
-          if (d.pos === this.gong.pos) {
-            this.gong.strike(w.id);
-            const { dir } = this.gong.tilt!;
-            this.events.push({ type: "gong", by: w.id, pos, dir });
+          if (d.pos === this.lid.pos) {
+            this.lid.strike(w.id);
+            const { dir } = this.lid.tilt!;
+            this.events.push({ type: "lid", by: w.id, pos, dir });
           } else {
-            this.events.push({ type: "drum", id: w.id, drum, pos });
+            this.events.push({ type: "mushroom", id: w.id, mushroom, pos });
           }
         }
       });
@@ -634,19 +641,20 @@ export class SumoMatch {
   }
 
   /**
-   * Moves overlapping bodies apart, the lighter one more, and all of them out of the drums. Only a
+   * Moves overlapping bodies apart, the lighter one more, and all of them out of the mushrooms. Only a
    * shove, or someone else moving into him, takes a wrestler past his limit.
    */
-  private separate(limits: Map<Wrestler, number>): void {
-    // Stays carried for the whole step, or a drum beside him would squeeze him into the pusher.
+  private separate(limits: Map<Wrestler, Limit>): void {
+    // Stays carried for the whole step, or a mushroom beside him would squeeze him into the pusher.
     const carried = new Set<Wrestler>();
     const push = (w: Wrestler, dx: number, dy: number): void => {
       const before = Math.hypot(w.pos.x, w.pos.y);
       w.pos.x += dx;
       w.pos.y += dy;
-      // Also held: one sliding off a drum their own steps took them into.
+      // Also held: one sliding off a mushroom their own steps took them into.
       if (!carried.has(w) && (!loose(w) || (w.mode !== "roll" && w.touchedBy === null))) {
-        holdInside(w, Math.max(before, limits.get(w)!));
+        const { reach, gap } = limits.get(w)!;
+        holdInside(w, { reach: Math.max(before, reach), gap });
       }
     };
     for (let pass = 0; pass < SEPARATE_PASSES; pass++) {
@@ -717,7 +725,9 @@ export class SumoMatch {
     const others = this.standing();
     const room = (p: Vec2) =>
       Math.min(...others.map((o) => Math.hypot(o.pos.x - p.x, o.pos.y - p.y)), 99);
-    const spots = Array.from({ length: 8 }, (_, i) => startPose(i, 8, this.radius / 2));
+    const spots = Array.from({ length: 8 }, (_, i) => startPose(i, 8, RADIUS / 2)).filter(
+      ({ pos }) => onFloor(pos, this.sliced, SUMO.radius),
+    );
     const clear = spots.filter(({ pos }) =>
       this.posts().every(
         (d) => Math.hypot(d.pos.x - pos.x, d.pos.y - pos.y) > d.radius + SUMO.radius,
@@ -758,9 +768,9 @@ export class SumoMatch {
   private finish(winner: string | null): void {
     this.phase = "final";
     this.phaseTime = 0;
-    this.cracking = null;
-    this.gong.stop();
-    this.barrels.fish = [];
+    this.cracking = false;
+    this.lid.stop();
+    this.tins.anchovies = [];
     for (const w of this.standing()) {
       if (w.mode === "charge") {
         setMode(w, "walk");

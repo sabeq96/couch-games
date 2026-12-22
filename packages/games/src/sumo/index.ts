@@ -1,7 +1,7 @@
 import { whenLoaded } from "../stl.ts";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
+import { pickConditions } from "../yard/conditions.ts";
 import { botPlayers, createBots } from "./bots.ts";
-import { pickSetting } from "./conditions.ts";
 import { createHud } from "./hud.ts";
 import { SumoMatch } from "./match.ts";
 import { MODELS } from "./models.ts";
@@ -13,7 +13,7 @@ const FILL_TO = 4; // wrestlers; bots take the free places
 
 /** The match itself, once the models are there. */
 function start(ctx: GameContext): GameInstance {
-  const setting = pickSetting(Math.random);
+  const conditions = pickConditions(Math.random);
   const bots = botPlayers(
     Math.max(0, FILL_TO - ctx.players.length),
     ctx.players.flatMap((p) => [p.color, p.name]),
@@ -26,7 +26,7 @@ function start(ctx: GameContext): GameInstance {
   );
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const colors = Object.fromEntries(entrants.map((e) => [e.id, e.color]));
-  const renderer = createRenderer(ctx.container, match, colors, setting, calm);
+  const renderer = createRenderer(ctx.container, match, colors, conditions, calm);
   const hud = createHud(ctx.container, match, entrants, calm);
 
   /** The final order, with names for the bots. */

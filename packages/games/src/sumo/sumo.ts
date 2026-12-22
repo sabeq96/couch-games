@@ -3,7 +3,17 @@ export interface Vec2 {
   y: number;
 }
 
-export type Mode = "walk" | "charge" | "roll" | "recover" | "slap" | "stunned" | "out";
+export type Mode =
+  | "walk"
+  | "charge"
+  | "roll"
+  | "recover"
+  | "slap"
+  | "stunned"
+  | "grab"
+  | "held"
+  | "thrown"
+  | "out";
 
 export interface Wrestler {
   id: string;
@@ -26,6 +36,8 @@ export interface Wrestler {
   /** 0 on the platform, negative once falling. */
   height: number;
   fallSpeed: number;
+  /** The other one of a grab: on both while held, on the thrown one while he flies. */
+  partner: string | null;
   /** Who gets the credit if he falls, and for how many more seconds. */
   touchedBy: string | null;
   touchedLeft: number;
@@ -75,6 +87,11 @@ export const SUMO = {
    * side, sends at `speed`, adds `meter`, and keeps the slapper busy for `time`.
    */
   slap: { tap: 0.2, reach: 1.2, angle: Math.PI / 3, speed: 5, meter: 0.06, time: 0.35 },
+  /**
+   * A grabber holds for `time` s, swinging the victim `spins` times round at `hold` of their two
+   * radii, then throws `far` + `farMeter` × meter metres in `flight` s.
+   */
+  grab: { time: 1, spins: 2, hold: 0.8, flight: 0.6, far: 9, farMeter: 9 },
   /** How fast (m/s²) feet can change the velocity: normally, after a shove. */
   grip: { walk: 30, knocked: 8.5 },
   /** Contacts slower than `minSpeed` only push. `bounce` = share of the speed that comes back. */
@@ -103,6 +120,7 @@ export function newWrestler(id: string): Wrestler {
     knocked: 0,
     height: 0,
     fallSpeed: 0,
+    partner: null,
     touchedBy: null,
     touchedLeft: 0,
     before: { x: 0, y: 0, height: 0, heading: 0, power: 0 },

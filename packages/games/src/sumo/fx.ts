@@ -440,7 +440,13 @@ export function createFx(
   const bright = new Color("#fff3d0");
   const mixed = new Color();
   /** m each wrestler has gone since his last puff, where he was, and whether he fell into the clouds. */
-  const paths = match.wrestlers.map((w) => ({ far: 0, x: w.pos.x, y: w.pos.y, sunk: false }));
+  const paths = match.wrestlers.map((w) => ({
+    far: 0,
+    x: w.pos.x,
+    y: w.pos.y,
+    sunk: false,
+    flying: false,
+  }));
 
   /** `count` puffs flying out from (x, z) at up to `speed`. */
   const puffs = (
@@ -612,6 +618,9 @@ export function createFx(
       onHit(e);
     } else if (e.type === "out") {
       onOut(e);
+    } else if (e.type === "throw") {
+      const w = find(e.by);
+      puffs(clay, w.pos.x, w.pos.y, 10, 4, 0.55);
     } else if (e.type === "slap") {
       const w = find(e.id);
       const reach = radiusOf(w) + 0.5;
@@ -664,6 +673,13 @@ export function createFx(
   /** Dust from feet, slides and rolls, and the hole in the clouds where someone went through. */
   const follow = (w: Wrestler, pos: Moment, i: number) => {
     const path = paths[i];
+    // Sparks of the thrower's colour behind him, and a cloud where he comes down.
+    if (w.mode === "thrown") {
+      spray(own.get(w.partner!)!, 2.2, pos.x, pos.height + 1.6, pos.y, 2, 2);
+    } else if (path.flying) {
+      puffs(clay, pos.x, pos.y, 16, 5, 0.8);
+    }
+    path.flying = w.mode === "thrown";
     if (w.mode === "out") {
       if (!path.sunk && pos.height < CLOUD_LEVEL + 1) {
         path.sunk = true;

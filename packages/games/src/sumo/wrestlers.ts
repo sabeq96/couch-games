@@ -63,6 +63,9 @@ const BLEND: Record<PoseKind, number> = {
   recover: 0.3,
   slap: 0.08,
   stunned: 0.25,
+  grab: 0.12,
+  held: 0.12,
+  thrown: 0.08,
   out: 0.15,
   skid: 0.08,
 };
@@ -75,6 +78,8 @@ const STRANDS = { rate: 11, damping: 0.18, lag: 1.1, max: 1 };
 /** Squash of the whole body; `hit` = speed (1/s) at full force. */
 const SQUASH = { rate: 21, damping: 0.3, hit: 9, drum: 7.7, launch: 4.5, land: 3, max: 0.38 };
 const GROW = { rate: 13, damping: 0.42 };
+/** m that someone held or thrown is off the ground; only drawn. */
+const CARRY = 1;
 /** Where the soles are when he stands (m). */
 const SOLE = -0.01;
 const RING = { y: 0.03, inner: 0.98, outer: 1.12, tail: 0.65, reach: 1.5 };
@@ -210,6 +215,8 @@ interface Figure {
   head: Vector3;
 
   kind: PoseKind;
+  /** m he is carried above his feet. */
+  carried: number;
   /** Seconds since `kind` began, and the pose he had then. */
   blend: number;
   from: Pose;
@@ -318,6 +325,7 @@ function newFigure(
     dyes,
     head: new Vector3(),
     kind: "walk",
+    carried: 0,
     blend: 1,
     from: newPose(),
     pose: newPose(),
@@ -351,6 +359,7 @@ function newFigure(
 /** Back to standing at his new place, with nothing left of the fall. */
 function reset(f: Figure, w: Wrestler): void {
   f.kind = "walk";
+  f.carried = 0;
   f.blend = 1;
   Object.assign(f.pose, newPose());
   f.phase = f.stride = f.forward = f.side = f.hipY = f.rise = 0;
@@ -649,7 +658,9 @@ export function createWrestlers(
   const place = (w: Wrestler, f: Figure, i: number, dt: number) => {
     const visible = w.height > SUMO.fall.gone;
     f.root.visible = f.mesh.visible = visible;
-    f.root.position.set(at.x, at.height, at.y);
+    const up = w.mode === "held" || w.mode === "thrown" ? CARRY : 0;
+    f.carried += (up - f.carried) * ease(dt, 0.08);
+    f.root.position.set(at.x, at.height + f.carried, at.y);
     const wide = BODY * f.size.x;
     f.root.scale.setScalar(wide);
     const s = clamp(f.squash.x, SQUASH.max);

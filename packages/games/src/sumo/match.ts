@@ -1,6 +1,7 @@
 import type { GameResult } from "../types.ts";
 import { RINGS, drumsAt, pickLayout, startPose } from "./arena.ts";
 import type { Drum, LayoutId } from "./arena.ts";
+import { breakGrab, startGrab, stepGrab, throwOff } from "./grab.ts";
 import { addMeter, knockback, stun } from "./meter.ts";
 import { slapTargets } from "./slap.ts";
 import {
@@ -32,6 +33,8 @@ export type SumoEvent =
   /** `drum` = its index in `drums` at that moment. */
   | { type: "drum"; id: string; drum: number; pos: Vec2 }
   | { type: "stun"; id: string; cause: StunCause }
+  /** `by` takes hold of `to`, lets fly, or loses them again. */
+  | { type: "grab" | "throw" | "break"; by: string; to: string }
   | { type: "crack"; ring: number }
   | { type: "drop"; ring: number }
   | { type: "out"; id: string; by: string | null; pos: Vec2 }
@@ -56,6 +59,9 @@ interface Contact {
 
 const SEPARATE_PASSES = 12;
 const PUSHING = 0.01; // m/s into someone; anything slower is rounding
+
+/** In someone's arms or in the air: nothing can touch him. */
+const carried = (w: Wrestler): boolean => w.mode === "held" || w.mode === "thrown";
 
 /** Out of control and fast: his contacts shove instead of push. */
 const loose = (w: Wrestler): boolean => w.mode === "roll" || w.knocked > 0;
@@ -198,6 +204,7 @@ export class SumoMatch {
     for (const w of this.wrestlers) {
       this.move(w, dt, fighting, limits.get(w)!);
     }
+    this.carry();
     this.collide();
     this.hitDrums();
     this.separate(limits);
@@ -243,6 +250,13 @@ export class SumoMatch {
     if (w.touchedLeft === 0) {
       w.touchedBy = null;
     }
+    if (w.mode === "held") {
+      return;
+    }
+    if (w.mode === "thrown") {
+      this.fly(w, dt);
+      return;
+    }
 
     if (w.mode === "charge") {
       w.power = Math.min(1, w.modeTime / SUMO.charge.full);
@@ -264,6 +278,52 @@ export class SumoMatch {
     drive(w, dt, limit, fighting, !fighting);
   }
 
+  private fly(w: Wrestler, dt: number): void {
+    w.pos.x += w.vel.x * dt;
+    w.pos.y += w.vel.y * dt;
+    if (w.modeTime >= SUMO.grab.flight - 1e-9) {
+      w.vel = { x: 0, y: 0 };
+      w.partner = null;
+      setMode(w, "recover");
+    }
+  }
+
+  /** Moves whoever is held, and throws or frees them. */
+  private carry(): void {
+    for (const to of this.wrestlers.filter((w) => w.mode === "held")) {
+      const by = this.wrestlers.find((w) => w.id === to.partner)!;
+      if (by.mode !== "grab" || this.off(by)) {
+        this.release(by, to);
+      } else if (stepGrab(by, to)) {
+        throwOff(by, to);
+        this.events.push({ type: "throw", by: by.id, to: to.id });
+      }
+    }
+  }
+
+  private release(by: Wrestler, to: Wrestler): void {
+    breakGrab(by, to);
+    // Only the swing took him past the edge, not the floor under the one who held him.
+    if (!this.off(by)) {
+      holdInside(to, this.radius - SUMO.rim);
+    }
+    this.events.push({ type: "break", by: by.id, to: to.id });
+  }
+
+  /** A hit on someone holding another makes him let go. */
+  private interrupt(w: Wrestler): void {
+    if (w.mode === "grab") {
+      this.release(
+        w,
+        this.wrestlers.find((x) => x.id === w.partner)!,
+      );
+    }
+  }
+
+  private off(w: Wrestler): boolean {
+    return Math.hypot(w.pos.x, w.pos.y) >= this.radius;
+  }
+
   private charge(w: Wrestler): void {
     if (this.phase === "fight" && canCharge(w)) {
       setMode(w, "charge");
@@ -274,7 +334,8 @@ export class SumoMatch {
   private slap(by: Wrestler): void {
     setMode(by, "slap");
     this.events.push({ type: "slap", id: by.id });
-    for (const w of slapTargets(by, this.standing())) {
+    for (const w of slapTargets(by, this.solid())) {
+      this.interrupt(w);
       const dx = w.pos.x - by.pos.x;
       const dy = w.pos.y - by.pos.y;
       const d = Math.hypot(dx, dy) || 1;
@@ -294,9 +355,29 @@ export class SumoMatch {
     return this.wrestlers.filter((w) => w.mode !== "out");
   }
 
+  /** Those on the platform that can be touched. */
+  private solid(): Array<Wrestler> {
+    return this.standing().filter((w) => !carried(w));
+  }
+
+  /** A roll that runs into a stunned wrestler takes hold of him instead of shoving. */
+  private grabs(): void {
+    const contacts = this.contacts()
+      .filter((c) => c.approach > SUMO.shove.minSpeed)
+      .sort((p, q) => q.approach - p.approach);
+    for (const { a, b } of contacts) {
+      const [by, to] = a.mode === "roll" ? [a, b] : [b, a];
+      if (by.mode === "roll" && to.mode === "stunned") {
+        this.touch(to, by);
+        startGrab(by, to);
+        this.events.push({ type: "grab", by: by.id, to: to.id });
+      }
+    }
+  }
+
   private contacts(): Array<Contact> {
     const found: Array<Contact> = [];
-    const all = this.standing();
+    const all = this.solid();
     all.forEach((a, i) => {
       for (const b of all.slice(i + 1)) {
         const d = Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y);
@@ -318,6 +399,7 @@ export class SumoMatch {
    * order of the wrestlers does not matter.
    */
   private collide(): void {
+    this.grabs();
     const plans = this.contacts()
       // The hardest contact last: it gets the credit when several touch him at once.
       .sort((p, q) => p.approach - q.approach)
@@ -349,6 +431,8 @@ export class SumoMatch {
         b.vel.y += ny * db;
         continue;
       }
+      this.interrupt(a);
+      this.interrupt(b);
       const thrownBack = [a.mode === "roll" && bGuards, b.mode === "roll" && aGuards];
       const [by, to] = byA ? [a, b] : [b, a];
       const blocked = byA ? bGuards : aGuards;
@@ -396,7 +480,7 @@ export class SumoMatch {
 
   /** Bounces rolling wrestlers off the drums; the others just stop. */
   private hitDrums(): void {
-    for (const w of this.standing()) {
+    for (const w of this.solid()) {
       this.drums.forEach((d, drum) => {
         const dx = w.pos.x - d.pos.x;
         const dy = w.pos.y - d.pos.y;
@@ -457,7 +541,7 @@ export class SumoMatch {
         push(b, nx * db, ny * db);
       }
       let moved = contacts.length > 0;
-      for (const w of this.standing()) {
+      for (const w of this.solid()) {
         for (const d of this.drums) {
           const dx = w.pos.x - d.pos.x;
           const dy = w.pos.y - d.pos.y;
@@ -477,7 +561,7 @@ export class SumoMatch {
 
   /** Takes out everyone whose floor is gone; in the fight that scores for who touched him. */
   private knockOut(): void {
-    const outs = this.standing().filter((w) => Math.hypot(w.pos.x, w.pos.y) >= this.radius);
+    const outs = this.solid().filter((w) => this.off(w));
     for (const w of outs) {
       setMode(w, "out");
       if (w.touchedBy !== null && this.phase === "fight") {

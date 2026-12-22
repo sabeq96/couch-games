@@ -588,7 +588,8 @@ describe("random play", () => {
       for (let t = 0; t < 20 && m.phase === "fight"; t += 1 / 60) {
         scramble(m, random);
         m.update(1 / 60);
-        const alive = m.wrestlers.filter((w) => w.mode !== "out");
+        // Whoever is held or thrown is off the ground, over the others.
+        const alive = m.wrestlers.filter((w) => !["out", "held", "thrown"].includes(w.mode));
         alive.forEach((w, i) => {
           expect(speed(w)).toBeLessThanOrEqual(SUMO.maxSpeed + 1e-9);
           const others = [
@@ -910,6 +911,85 @@ describe("timed guard", () => {
     expect(a.mode).not.toBe("stunned");
     expect(b.mode).toBe("walk");
     expect(b.meter).toBeGreaterThan(0);
+  });
+});
+
+/** "a" has just rolled into the stunned "b" and holds them, at the centre. */
+function grabbing(ids = ["a", "b", "c"]) {
+  const m = fight(ids);
+  const b = place(m, "b", 0, 0);
+  setMode(b, "stunned");
+  place(m, "c", 0, -9);
+  const a = roll(m, "a", -TOUCHING - 0.2, 0, 0);
+  const events = run(m, 0.5, () => a.mode === "grab");
+  return { m, a, b, events };
+}
+
+describe("grab and throw", () => {
+  it("grabs a stunned wrestler instead of shoving", () => {
+    const { a, b, events } = grabbing();
+    expect([a.mode, b.mode]).toEqual(["grab", "held"]);
+    expect(ofType(events, "grab")).toEqual([{ type: "grab", by: "a", to: "b" }]);
+    expect(ofType(events, "hit")).toEqual([]);
+  });
+
+  it("throws by itself the way the stick points", () => {
+    const { m, b } = grabbing();
+    stick(m, "a", 0, 1);
+    const events = run(m, SUMO.grab.time + 0.1);
+    expect(ofType(events, "throw")).toEqual([{ type: "throw", by: "a", to: "b" }]);
+    run(m, SUMO.grab.flight);
+    expect(b.mode).not.toBe("thrown");
+    expect(b.pos.y).toBeGreaterThan(8);
+  });
+
+  it("throws a full meter off the platform from the middle, for the grabber's point", () => {
+    const { m, b } = grabbing();
+    b.meter = 1;
+    stick(m, "a", 0, 1);
+    run(m, SUMO.grab.time + SUMO.grab.flight + 0.2);
+    expect(b.mode).toBe("out");
+    expect(m.points.get("a")).toBe(1);
+  });
+
+  it("frees the victim when the grabber is rolled into", () => {
+    const { m, a, b } = grabbing();
+    place(m, "c", a.pos.x, a.pos.y - 3);
+    roll(m, "c", a.pos.x, a.pos.y - TOUCHING - 0.2, Math.PI / 2);
+    const events = run(m, 0.2);
+    expect(ofType(events, "break")).toEqual([{ type: "break", by: "a", to: "b" }]);
+    expect(b.mode).not.toBe("held");
+    expect(a.mode).not.toBe("grab");
+  });
+
+  it("frees the victim when the grabber falls", () => {
+    const { m, a, b } = grabbing();
+    a.pos = { x: 50, y: 0 };
+    run(m, 0.1);
+    expect(a.mode).toBe("out");
+    expect(b.mode).toBe("walk");
+  });
+
+  it("finishes a throw that the end of the match interrupts, for no point", () => {
+    const { m, b } = grabbing(["a", "b", "c"]);
+    b.meter = 1;
+    m.points.set("c", 1);
+    stick(m, "a", 0, 1);
+    m.time = SUMO.match.time - 0.1;
+    run(m, SUMO.grab.time + SUMO.grab.flight);
+    expect(m.phase).toBe("final");
+    expect(b.mode).toBe("out");
+    expect(m.points.get("a")).toBe(0);
+  });
+
+  it("cannot grab or hit someone already held or thrown", () => {
+    const { m, b } = grabbing();
+    const c = roll(m, "c", b.pos.x, b.pos.y - TOUCHING, Math.PI / 2);
+    b.vel = { x: 0, y: 0 };
+    const held = { ...b.pos };
+    m.update(STEP);
+    expect(c.mode).toBe("roll");
+    expect(Math.hypot(b.pos.x - held.x, b.pos.y - held.y)).toBeLessThan(0.5);
   });
 });
 

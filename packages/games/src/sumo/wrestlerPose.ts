@@ -249,6 +249,31 @@ const POSES: Record<PoseKind, (p: Pose, i: PoseInput) => void> = {
     p.handRZ = 0.9 - 0.6 * out;
   },
 
+  grab(p, { clock }) {
+    // Feet wide, both arms up and going round with what they hold.
+    p.hipY = -0.1;
+    p.lean = -0.12;
+    p.chestTwist = 0.25 * Math.sin(clock * FLAIL_RATE);
+    feet(p, 0.02, 0, 0.66);
+    hands(p, 0.5, 1.85, 0.7);
+  },
+
+  held(p, { clock }) {
+    // Flat on his back in the air, kicking.
+    p.tumble = Math.PI / 2;
+    feet(p, 0, 0.14, 0.52);
+    p.footRX = 0.25 * Math.sin(clock * FLAIL_RATE);
+    p.footLX = -p.footRX;
+    hands(p, 0.2, 1.5, 0.9);
+  },
+
+  thrown(p, { clock }) {
+    p.tumble = Math.PI / 2;
+    p.nod = -0.35;
+    feet(p, 0, 0.14, 0.52);
+    hands(p, 0.4 * Math.cos(clock * FLAIL_RATE), 1.9, 0.86);
+  },
+
   stunned(p, { clock }) {
     const s = Math.sin(clock * DIZZY_RATE);
     const c = Math.cos(clock * DIZZY_RATE);

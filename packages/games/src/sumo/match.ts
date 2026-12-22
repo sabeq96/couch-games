@@ -714,12 +714,14 @@ export class SumoMatch {
     const others = this.standing();
     const room = (p: Vec2) =>
       Math.min(...others.map((o) => Math.hypot(o.pos.x - p.x, o.pos.y - p.y)), 99);
-    const poses = Array.from({ length: 8 }, (_, i) => startPose(i, 8, this.radius / 2)).filter(
-      ({ pos }) =>
-        this.posts().every(
-          (d) => Math.hypot(d.pos.x - pos.x, d.pos.y - pos.y) > d.radius + SUMO.radius,
-        ),
+    const spots = Array.from({ length: 8 }, (_, i) => startPose(i, 8, this.radius / 2));
+    const clear = spots.filter(({ pos }) =>
+      this.posts().every(
+        (d) => Math.hypot(d.pos.x - pos.x, d.pos.y - pos.y) > d.radius + SUMO.radius,
+      ),
     );
+    // With something on every one, any will do: he is pushed off whatever is there.
+    const poses = clear.length > 0 ? clear : spots;
     return poses.reduce((a, b) => (room(b.pos) > room(a.pos) ? b : a));
   }
 

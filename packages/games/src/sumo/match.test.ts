@@ -5,6 +5,7 @@ import { SumoMatch } from "./match.ts";
 import type { SumoEvent } from "./match.ts";
 import { SUMO, radiusOf, setMode } from "./sumo.ts";
 import { knockback } from "./meter.ts";
+import { startPose } from "./arena.ts";
 import { GONG } from "./gong.ts";
 import { BARREL, FISH } from "./barrels.ts";
 import type { Wrestler } from "./sumo.ts";
@@ -1115,6 +1116,20 @@ describe("fish in the fight", () => {
     run(m, 2);
     expect(a.pos.x).toBeLessThanOrEqual(-SUMO.radius - BARREL.radius + 0.01);
     expect(m.barrels.barrels).toHaveLength(1);
+  });
+});
+
+describe("respawn", () => {
+  it("still brings one back when something stands on every spot", () => {
+    const m = fight(["a", "b", "c"]);
+    m.barrels.barrels = Array.from({ length: 8 }, (_, i) => ({
+      id: i + 1,
+      pos: startPose(i, 8, RINGS[0] / 2).pos,
+    }));
+    place(m, "a", 0, 0);
+    fell(m, "b", null);
+    run(m, SUMO.match.respawn + 0.1);
+    expect(get(m, "b").mode).toBe("walk");
   });
 });
 

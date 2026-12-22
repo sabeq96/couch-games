@@ -220,9 +220,11 @@ export class SumoMatch {
     const speeds = new Map(this.wrestlers.map((w) => [w, { ...w.vel }]));
     this.collide(speeds);
     this.hitDrums();
+    if (fighting) {
+      this.updatePickups(dt); // before making room: a new giant needs more of it
+    }
     this.separate(limits, speeds);
     if (fighting) {
-      this.updatePickups(dt);
       this.knockOut();
     } else if (this.phaseTime >= SUMO.roundEnd - 1e-9) {
       this.nextRound();

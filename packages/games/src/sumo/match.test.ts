@@ -906,6 +906,17 @@ describe("pickups", () => {
     expect(giant).toBeLessThan(0.7 * pushed(fight()));
   });
 
+  it("giant: makes room for himself at once, also beside a drum", () => {
+    const m = fight(["a", "b"], "cross");
+    const b = place(m, "b", TOUCHING / 2 + SUMO.drum.radius, 0); // against the middle drum
+    const a = place(m, "a", b.pos.x + TOUCHING, 0);
+    m.pickups = [{ id: 90, kind: "giant", pos: { ...a.pos } }];
+    m.update(STEP);
+    expect(a.giant).toBeGreaterThan(0);
+    expect(overlap(m, a)).toBeLessThan(0.02);
+    expect(overlap(m, b)).toBeLessThan(0.02);
+  });
+
   it("shockwave: blasts everyone near away, less when further, and nobody beyond", () => {
     const m = fight(["a", "b", "c", "d"]);
     const b = place(m, "b", 2.2, 0);

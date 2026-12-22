@@ -38,6 +38,11 @@ describe("drumsAt", () => {
     }
   });
 
+  it("leaves room on the last core for a giant and one more", () => {
+    const giant = SUMO.radius * SUMO.giant.scale;
+    expect(2 * (giant + SUMO.radius)).toBeLessThan(2 * RINGS[3]);
+  });
+
   it("turns only the carousel, about the centre", () => {
     for (const layout of LAYOUTS) {
       const before = drumsAt(layout, 0);

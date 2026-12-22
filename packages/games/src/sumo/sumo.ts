@@ -57,14 +57,14 @@ export const SUMO = {
   /** `full` = s to full power; held past `dizzyAfter` he gets dizzy. */
   charge: { creep: 0.6, turn: 5, full: 1, dizzyAfter: 1.5 },
   launch: { min: 8, max: 18 },
-  roll: { drag: 9, endSpeed: 3.5 },
+  roll: { drag: 11, endSpeed: 3.5 },
   recover: 0.45,
   dizzy: 1.2,
   dizzyMass: 0.6,
   /** Hits from within `angle` of a charging wrestler's heading are blocked. */
   guard: { angle: (70 * Math.PI) / 180, mass: 8, bounce: 0.5 },
   /** How fast (m/s²) feet can change the velocity: normally, after a shove, on ice. */
-  grip: { walk: 30, knocked: 9, ice: 4 },
+  grip: { walk: 30, knocked: 8.5, ice: 4 },
   /** Contacts slower than `minSpeed` only push. `bounce` = share of the speed that comes back. */
   shove: { minSpeed: 1, bounce: 0.2 },
   /** Walking stops this far inside the edge. */

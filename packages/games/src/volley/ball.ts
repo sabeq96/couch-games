@@ -102,6 +102,18 @@ export function clearingTime(
   return time;
 }
 
+/**
+ * Plays the flight the ball is on in `factor` of the time: the same arc, so what cleared the net still
+ * does. It changes the ball's gravity, which whoever launches it next has to put back.
+ */
+export function hurry(ball: Ball, factor: number): void {
+  ball.vel.x /= factor;
+  ball.vel.y /= factor;
+  ball.vel.z /= factor;
+  ball.gravity /= factor ** 2;
+  ball.drift /= factor ** 2;
+}
+
 /** Looks ahead to where the ball will touch the sand. */
 export function landing(ball: Ball): Landing {
   const flight = { ...ball, pos: { ...ball.pos }, vel: { ...ball.vel } };

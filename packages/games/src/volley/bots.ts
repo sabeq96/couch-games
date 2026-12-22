@@ -28,7 +28,7 @@ const BOT = {
   /** Seconds before it has seen where a new flight of the ball goes. */
   reaction: [0.3, 0.6] as Range,
   /** m it may be wrong by about where the ball lands. */
-  error: 1,
+  error: 0.85,
   /** Seconds it waits before it serves. */
   serve: [0.8, 2] as Range,
   /** How far the stick goes, either way, to aim a serve: depth and across. */

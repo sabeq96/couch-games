@@ -62,11 +62,10 @@ function feed(m: VolleyMatch, id: string): void {
 }
 
 /** "a" jumps at the net and attacks the ball `after` s into the jump. */
-function attack(m: VolleyMatch, after = RISE, stick = { x: 0, y: 0 }): Array<VolleyEvent> {
-  put(m, "a", -1.2, 0);
+function attack(m: VolleyMatch, after = RISE, from = -1.2): Array<VolleyEvent> {
+  put(m, "a", from, 0);
   m.input("a", JUMP);
   steps(m, after);
-  m.input("a", { stick });
   const p = get(m, "a");
   ballAt(m, p.pos.x + 0.3, p.y + PLAYER.height + 0.2, p.pos.z, 0, -0.5);
   m.input("a", PRESS);
@@ -97,7 +96,7 @@ describe("what a point is worth", () => {
 });
 
 /** Seconds the bump of the `count + 1`th touch flies. */
-const bumpTime = (crossings: number, count: number) => {
+function bumpTime(crossings: number, count: number): number {
   const m = rally();
   m.crossings = crossings;
   m.touches = { team: "left", count, last: "c" };
@@ -105,7 +104,15 @@ const bumpTime = (crossings: number, count: number) => {
   ballAt(m, p.pos.x, PLAYER.bumpHeight - 0.1, p.pos.z, 0, -1);
   steps(m, MATCH.step);
   return landing(m.ball).time;
-};
+}
+
+/** Seconds a spike from the middle of the court flies. */
+function spikeTime(crossings: number): number {
+  const m = rally();
+  m.crossings = crossings;
+  expect(types(attack(m, RISE, -4))).toContain("spike");
+  return landing(m.ball).time;
+}
 
 describe("hot ball", () => {
   it("flies shorter with each crossing, up to a limit", () => {
@@ -116,9 +123,25 @@ describe("hot ball", () => {
     expect(flightFactor(HOOKS.maxSpeedUps + 5)).toBe(flightFactor(HOOKS.maxSpeedUps));
   });
 
-  it("speeds up the bump over the net", () => {
-    const third = MATCH.touches - 1;
-    expect(bumpTime(HOOKS.maxSpeedUps, third)).toBeLessThan(bumpTime(0, third) - 0.1);
+  it.each([
+    ["spike", spikeTime],
+    ["bump over the net", (n: number) => bumpTime(n, MATCH.touches - 1)],
+  ])("makes a %s quicker with each crossing, up to the cap", (_, time) => {
+    for (let n = 1; n <= HOOKS.maxSpeedUps; n++) {
+      expect(time(n)).toBeCloseTo((time(0) * flightFactor(n)) / flightFactor(0));
+      expect(time(n)).toBeLessThan(time(n - 1) - 0.02);
+    }
+    expect(time(HOOKS.maxSpeedUps + 3)).toBeCloseTo(time(HOOKS.maxSpeedUps));
+  });
+
+  it("keeps the arc, and the next touch is at the usual gravity", () => {
+    const m = rally();
+    m.crossings = HOOKS.maxSpeedUps;
+    attack(m);
+    expect(m.ball.gravity).toBeGreaterThan(BALL.gravity);
+    expect(steps(m, 0.2).map((e) => e.type)).not.toContain("net");
+    feed(m, "b");
+    expect(m.ball.gravity).toBe(BALL.gravity);
   });
 
   it("leaves a pass its height, to be attacked", () => {
@@ -156,12 +179,57 @@ function twoClean(): VolleyMatch {
   return m;
 }
 
+/**
+ * "a" bumps to "c", "c" sets it back, and "a" jumps to meet that ball at the top. Without `clean`,
+ * "c" is on the move for theirs.
+ */
+function fromBumps(clean: boolean) {
+  const m = rally();
+  const a = put(m, "a", -1.5, 0);
+  const c = put(m, "c", -4, 1);
+  const bumped = () => steps(m, MATCH.step).some((e) => e.type === "bump");
+  ballAt(m, a.pos.x, PLAYER.bumpHeight - 0.1, a.pos.z, 0, -1);
+  expect(bumped()).toBe(true);
+  if (!clean) {
+    c.stillFor = -10;
+  }
+  let waited = 0;
+  while (waited++ < 180 && !bumped()) {
+    // the pass is in the air
+  }
+  expect(m.touches).toMatchObject({ count: 2, last: "c" });
+  /** Height of the ball at the top of a jump taken now. */
+  const atTop = () => m.ball.pos.y + m.ball.vel.y * RISE - (BALL.gravity * RISE ** 2) / 2;
+  for (let i = 0; i < 180 && !(m.ball.vel.y < BALL.gravity * RISE && atTop() <= 3); i++) {
+    steps(m, MATCH.step);
+  }
+  m.input("a", JUMP);
+  steps(m, RISE);
+  m.input("a", PRESS);
+  for (let i = 0; i < 15; i++) {
+    const hit = steps(m, MATCH.step).find((e) => e.type === "spike" || e.type === "super");
+    if (hit) {
+      return { type: hit.type, time: landing(m.ball).time };
+    }
+  }
+  throw new Error("never hit it");
+}
+
 describe("super spike", () => {
   it("follows two clean bumps with a perfect spike", () => {
     const m = twoClean();
     const events = attack(m);
     expect(events).toContainEqual({ type: "super", id: "a" });
     expect(landing(m.ball).time + MATCH.step).toBeCloseTo(HOOKS.super, 1);
+  });
+
+  it("is far quicker than the same swing uncharged, off two real bumps", () => {
+    const charged = fromBumps(true);
+    const plain = fromBumps(false);
+    expect(charged.type).toBe("super");
+    expect(plain.type).toBe("spike");
+    expect(charged.time).toBeCloseTo(HOOKS.super);
+    expect(charged.time).toBeLessThan(plain.time * 0.6);
   });
 
   it("is a normal spike when pressed off the best moment", () => {

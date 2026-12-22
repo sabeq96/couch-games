@@ -1,13 +1,13 @@
 import type { GameResult } from "../types.ts";
 import { aimOf, blocker, diver, rebound, spike, spiker, ATTACK } from "./attack.ts";
-import { BALL, clearingTime, launch, stepBall } from "./ball.ts";
+import { BALL, clearingTime, hurry, launch, stepBall } from "./ball.ts";
 import type { Ball, Vec3 } from "./ball.ts";
 import { isIn, serveSpot, sideOf, startSpot } from "./court.ts";
 import type { Team } from "./court.ts";
 import { HOOKS, flightFactor, worthOf } from "./hooks.ts";
 import { DIVE, STILL_STICK, dive, jump, knockDown, newPlayer, stepPlayer } from "./player.ts";
 import type { Player } from "./player.ts";
-import { TOUCH, bump, bumper, crossed, noTouches, passTarget, touch } from "./touch.ts";
+import { bump, bumper, crossed, noTouches, passTarget, touch } from "./touch.ts";
 
 export type How = "spike" | "drop" | "block" | "super" | "serve" | "error";
 
@@ -213,7 +213,7 @@ export class VolleyMatch {
       }
       if (p.mode === "air") {
         p.armed = ATTACK.armed;
-        if (Math.abs(p.vy) / this.ball.gravity <= ATTACK.perfect) {
+        if (Math.abs(p.vy) / BALL.gravity <= ATTACK.perfect) {
           this.timed.add(p.id);
         } else {
           this.timed.delete(p.id);
@@ -259,6 +259,7 @@ export class VolleyMatch {
         for (const x of players.filter((x) => x.team === attacker.team)) {
           x.armed = 0;
         }
+        this.steady();
         const third = touches.count === MATCH.touches;
         const charged = third && this.clean === MATCH.touches - 1 && this.timed.has(attacker.id);
         const { power, drop, big } = spike(ball, attacker, flightFactor(this.crossings), charged);
@@ -286,14 +287,16 @@ export class VolleyMatch {
     const to = last ? aimOf(p.team, p.stick) : passTarget(p, mate);
     // Only a ball going over is sped up: a pass needs its height for the attack.
     const quicker = last ? flightFactor(this.crossings) : 1;
+    this.steady();
     let clean = false;
     if (saver) {
-      const time = clearingTime(ball.pos, to, DIVE.lob * quicker, ball.gravity);
+      const time = clearingTime(ball.pos, to, DIVE.lob, ball.gravity);
       ball.vel = launch(ball.pos, to, time, ball.gravity);
       p.downFor = DIVE.saved;
     } else {
-      clean = bump(ball, p, to, TOUCH.flight * quicker) && !floored;
+      clean = bump(ball, p, to) && !floored;
     }
+    hurry(ball, quicker);
     if (floored) {
       knockDown(p, HOOKS.knockDown, way);
     }
@@ -326,6 +329,7 @@ export class VolleyMatch {
   /** A block is nobody's touch: either side, and anyone, may play on. */
   private block(p: Player): void {
     this.cross(); // and back
+    this.steady();
     rebound(this.ball, p, flightFactor(this.crossings));
     this.superBall = false;
     this.touches = { team: p.team, count: 0, last: null };
@@ -414,8 +418,15 @@ export class VolleyMatch {
     this.events.push({ type: "serve", id: p.id });
   }
 
+  /** Takes the hurry off the ball, before it is launched again. */
+  private steady(): void {
+    this.ball.gravity = BALL.gravity;
+    this.ball.drift = 0;
+  }
+
   /** Forgets what the last ball had been through. */
   private newBall(): void {
+    this.steady();
     this.crossings = 0;
     this.superBall = false;
     this.clean = 0;

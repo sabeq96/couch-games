@@ -1,4 +1,4 @@
-import { BALL, clearingTime, launch } from "./ball.ts";
+import { BALL, clearingTime, hurry, launch } from "./ball.ts";
 import type { Ball } from "./ball.ts";
 import { COURT, sideOf } from "./court.ts";
 import type { Spot, Team } from "./court.ts";
@@ -73,7 +73,7 @@ export function spiker(players: Array<Player>, ball: Ball, touches: Touches): Pl
 
 /**
  * Hits the ball over, where the stick aims. `quicker` multiplies the flight time. With `charged`,
- * anything but a drop shot is a super spike.
+ * anything but a drop shot is a super spike. Both speed up the arc that clears the net.
  */
 export function spike(ball: Ball, p: Player, quicker: number, charged: boolean) {
   const power = spikePower(p);
@@ -83,10 +83,10 @@ export function spike(ball: Ball, p: Player, quicker: number, charged: boolean) 
   if (Math.abs(ball.pos.x) < ATTACK.netZone) {
     ball.pos.y = Math.max(ball.pos.y, ATTACK.lift);
   }
-  const hit = drop ? ATTACK.drop : ATTACK.slow + (ATTACK.fast - ATTACK.slow) * power;
-  const wanted = big ? HOOKS.super : hit * quicker;
+  const wanted = drop ? ATTACK.drop : ATTACK.slow + (ATTACK.fast - ATTACK.slow) * power;
   const time = clearingTime(ball.pos, to, wanted, ball.gravity);
   ball.vel = launch(ball.pos, to, time, ball.gravity);
+  hurry(ball, big ? Math.min(1, HOOKS.super / time) : quicker);
   return { power, drop, big };
 }
 
@@ -113,7 +113,8 @@ export function rebound(ball: Ball, p: Player, quicker: number): void {
   ball.pos.x = back * BALL.radius;
   const depth = COURT.halfWidth - TOUCH.margin;
   const to = { x: back * BLOCK.back, z: Math.max(-depth, Math.min(depth, ball.pos.z)) };
-  ball.vel = launch(ball.pos, to, BLOCK.flight * quicker, ball.gravity);
+  ball.vel = launch(ball.pos, to, BLOCK.flight, ball.gravity);
+  hurry(ball, quicker);
 }
 
 /** Who plays the ball out of a dive. */

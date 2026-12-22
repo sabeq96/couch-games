@@ -170,6 +170,11 @@ export function createHud(
         call.style.display = "none";
       }
       events.forEach(hear);
+      // Turning hot is the bigger news than the block that did it.
+      const hot = events.find((e) => e.type === "hot");
+      if (hot) {
+        hear(hot);
+      }
       for (const team of TEAMS) {
         const { score, touches } = cards[team];
         const text = String(match.score[team]);

@@ -1,0 +1,71 @@
+import { PerspectiveCamera } from "three";
+import { COURT } from "./court.ts";
+
+/** Share of the screen's height the team cards take at the top. */
+export const CARDS = 0.14;
+/** The court and the ball over it stay between these edges of the picture (−1…1). */
+const FRAME = { side: 0.96, bottom: -0.94, top: 1 - 2 * CARDS };
+
+const VIEW = {
+  fov: 32,
+  /** Angle above the sand: low enough that height reads, high enough that depth does. */
+  pitch: (42 * Math.PI) / 180,
+  near: 1,
+  far: 400,
+  /** m up a ball still has to be in the picture. */
+  high: 8,
+};
+
+const COS = Math.cos(VIEW.pitch);
+const SIN = Math.sin(VIEW.pitch);
+const SPREAD = Math.tan((VIEW.fov * Math.PI) / 360);
+
+const X = COURT.halfLength + COURT.chase;
+const Z = COURT.halfWidth + COURT.chase;
+/** What has to be seen, on one side of the middle: the sand a player may reach, and the air over the court. */
+const SEEN = [
+  [X, 0, Z],
+  [X, 2, Z],
+  [X, 0, -Z],
+  [X, 2, -Z],
+  [COURT.halfLength, VIEW.high, COURT.halfWidth],
+  [COURT.halfLength, VIEW.high, -COURT.halfWidth],
+];
+
+/** The one camera everybody shares. It never moves, so right on the stick is right on the TV. */
+export class VolleyCamera {
+  readonly camera = new PerspectiveCamera(VIEW.fov, 1, VIEW.near, VIEW.far);
+
+  constructor() {
+    this.camera.rotation.x = -VIEW.pitch;
+    this.place();
+  }
+
+  resize(width: number, height: number): void {
+    this.camera.aspect = Math.max(1, width) / Math.max(1, height);
+    this.camera.updateProjectionMatrix();
+    this.place();
+  }
+
+  /** As near as possible with everything in the frame. */
+  private place(): void {
+    const top = FRAME.top * SPREAD;
+    const bottom = FRAME.bottom * SPREAD;
+    const side = FRAME.side * SPREAD * this.camera.aspect;
+    // Each point is `up` and `ahead` of the centre as the camera sees it; its distance to the
+    // middle of the picture may grow with its depth. That gives the least distance directly.
+    let highest = -Infinity;
+    let lowest = Infinity;
+    let distance = 0;
+    for (const [x, y, z] of SEEN) {
+      const up = y * COS - z * SIN;
+      const ahead = -y * SIN - z * COS;
+      highest = Math.max(highest, up - top * ahead);
+      lowest = Math.min(lowest, up - bottom * ahead);
+      distance = Math.max(distance, x / side - ahead);
+    }
+    distance = Math.max(distance, (highest - lowest) / (top - bottom));
+    const rise = (highest - top * distance + lowest - bottom * distance) / 2;
+    this.camera.position.set(0, rise * COS + distance * SIN, -rise * SIN + distance * COS);
+  }
+}

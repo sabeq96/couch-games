@@ -1,0 +1,75 @@
+import { Scene, WebGLRenderer } from "three";
+import type { FreeCamera } from "../freeCamera.ts";
+import { setupRenderer } from "../look.ts";
+import { VolleyCamera } from "./camera.ts";
+import type { VolleyEvent, VolleyMatch } from "./match.ts";
+import { createPlayers } from "./playersView.ts";
+import { createScene } from "./scene.ts";
+
+export interface VolleyRenderer {
+  /** `dt` = real seconds of this frame. */
+  update(events: Array<VolleyEvent>, dt: number): void;
+  dispose(): void;
+}
+
+/**
+ * Draws the match into `container`, sized to it. `colors` and `names` are by player id; without a name
+ * none is written. `_calm` = without shaking, for effects to come. `free` looks from its own place.
+ */
+export function createRenderer(
+  container: HTMLElement,
+  match: VolleyMatch,
+  colors: Record<string, string>,
+  _calm: boolean,
+  free?: FreeCamera,
+  names: Record<string, string> = {},
+): VolleyRenderer {
+  const canvas = document.createElement("canvas");
+  canvas.style.display = "block";
+  canvas.style.width = "100%";
+  canvas.style.height = "100%";
+  container.append(canvas);
+
+  const renderer = new WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  setupRenderer(renderer);
+
+  const scene = new Scene();
+  const beach = createScene(scene);
+  const players = createPlayers(
+    scene,
+    match,
+    match.players.map(({ id }) => ({ id, color: colors[id], name: names[id] ?? "" })),
+  );
+  const view = new VolleyCamera();
+  const { camera } = view;
+
+  const resize = () => {
+    const width = Math.max(1, container.clientWidth);
+    const height = Math.max(1, container.clientHeight);
+    renderer.setSize(width, height, false);
+    view.resize(width, height);
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(container);
+  resize();
+
+  // Everything is made ready now, so nothing stutters when first seen.
+  renderer.compile(scene, camera);
+
+  return {
+    update() {
+      players.update();
+      free?.move(camera);
+      renderer.render(scene, camera);
+    },
+    dispose() {
+      observer.disconnect();
+      players.dispose();
+      beach.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+    },
+  };
+}

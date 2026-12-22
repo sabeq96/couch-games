@@ -6,6 +6,7 @@ The contract between the launcher and a game, the list of games, and the games. 
 - [Kart](src/kart/README.md)
 - [Sumo](src/sumo/README.md)
 - [Cork Pirates](src/pirates/README.md)
+- [Beach Volley](src/volley/README.md)
 
 ## Architecture
 

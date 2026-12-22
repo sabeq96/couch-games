@@ -23,6 +23,8 @@ export interface Ship {
   sunk: number;
   /** Seconds left in the air. */
   air: number;
+  /** Share of its speed the chests on board take. */
+  load: number;
   /** Latest input. */
   stick: Vec2;
   /** Where a held A is dragged, null = not dragged. */
@@ -38,6 +40,10 @@ const DEG = Math.PI / 180;
 export const PIRATES = {
   step: 1 / 120,
   countdown: 3,
+  /** Points that fill the bar. */
+  goal: 400,
+  /** s a chest hops before it can be taken. */
+  land: 1,
   radius: 1.2,
   health: 5,
   /** Until a sunk ship is back. */
@@ -73,6 +79,11 @@ export const PIRATES = {
   hit: { push: [6, 14], stun: [0.25, 0.5], damageAt: [11, 15] },
   /** `keep` = share of the speed left after a bounce; slower than `soft` into it does not bounce. */
   island: { keep: 0.9, stun: 0.2, soft: 3 },
+  current: { speed: 4 },
+  /** Comes `every` s; `push` = how fast it carries what is on the `width` m behind its front. */
+  wave: { every: 30, warning: 3, speed: 14, width: 5, push: 8 },
+  /** Comes after a while within `every`; `ahead` = chance that it waits where a ship is going. */
+  whale: { every: [12, 20], warning: 2, radius: 3.2, air: 1, ahead: 0.6 },
 };
 
 export function newShip(id: string): Ship {
@@ -89,6 +100,7 @@ export function newShip(id: string): Ship {
     reload: 0,
     sunk: 0,
     air: 0,
+    load: 0,
     stick: { x: 0, y: 0 },
     aim: null,
     aiming: false,
@@ -137,6 +149,7 @@ export function startRam(ship: Ship): void {
 export function sail(ship: Ship, dt: number): void {
   const { ram } = PIRATES;
   ship.reload = Math.max(0, ship.reload - dt);
+  ship.air = Math.max(0, ship.air - dt);
   if (ship.ramming) {
     ship.ramTime += dt;
     // The press has already paid for the first part.
@@ -150,7 +163,7 @@ export function sail(ship: Ship, dt: number): void {
 
   if (ship.stunned > 0) {
     ship.stunned = Math.max(0, ship.stunned - dt);
-  } else {
+  } else if (ship.air === 0) {
     steer(ship, dt);
   }
   ship.pos.x += ship.vel.x * dt;
@@ -167,9 +180,11 @@ function steer(ship: Ship, dt: number): void {
     const off = angleDelta(ship.heading, Math.atan2(stick.y, stick.x));
     ship.heading += Math.max(-turn, Math.min(turn, off));
   }
-  const speed = ship.ramming
-    ? sailing.speed + (ram.speed - sailing.speed) * Math.min(1, ship.ramTime / ram.full)
-    : sailing.speed * push;
+  const speed =
+    (1 - ship.load) *
+    (ship.ramming
+      ? sailing.speed + (ram.speed - sailing.speed) * Math.min(1, ship.ramTime / ram.full)
+      : sailing.speed * push);
   const dx = Math.cos(ship.heading) * speed - ship.vel.x;
   const dy = Math.sin(ship.heading) * speed - ship.vel.y;
   const share = Math.min(1, (sailing.grip * dt) / (Math.hypot(dx, dy) || 1));

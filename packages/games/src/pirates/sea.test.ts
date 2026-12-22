@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { LAYOUTS, SEA, bounce } from "./sea.ts";
-import { newShip } from "./ship.ts";
+import { LAYOUTS, SEA, bounce, currentAt } from "./sea.ts";
+import { PIRATES, newShip } from "./ship.ts";
 
 describe("bounce", () => {
   it("mirrors velocity and heading, and keeps the ram", () => {
@@ -49,3 +49,27 @@ it.each(Object.entries(LAYOUTS))("%s leaves room between its islands", (_id, { i
     }
   });
 });
+
+it.each(Object.entries(LAYOUTS))(
+  "%s has a current from edge to edge, clear of its islands",
+  (_id, layout) => {
+    const { points, width } = layout.current;
+    for (const end of [points[0], points.at(-1)!]) {
+      const atEdge = Math.abs(end.x) === SEA.width / 2 || Math.abs(end.y) === SEA.height / 2;
+      expect(atEdge).toBe(true);
+    }
+    for (const [i, a] of points.slice(0, -1).entries()) {
+      const b = points[i + 1];
+      for (let k = 0; k <= 1; k += 0.1) {
+        const at = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+        const flow = currentAt(layout, at);
+        expect(Math.hypot(flow.x, flow.y)).toBeCloseTo(PIRATES.current.speed);
+        for (const { pos, radius } of layout.islands) {
+          const gap = Math.hypot(at.x - pos.x, at.y - pos.y) - radius - width / 2;
+          expect(gap).toBeGreaterThan(-0.5);
+        }
+      }
+    }
+    expect(currentAt(layout, { x: -27, y: 14 })).toEqual({ x: 0, y: 0 });
+  },
+);

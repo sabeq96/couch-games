@@ -32,6 +32,13 @@ export const pirates: GameDefinition = {
     const renderer = createRenderer(ctx.container, match, colors, setting, calm);
     const hud = createHud(ctx.container, match, entrants, calm);
 
+    /** The final order, with names for the bots. */
+    const result = () => ({
+      scores: match
+        .result()
+        .scores.map((s) => ({ ...s, name: spare.find((b) => b.id === s.playerId)?.name })),
+    });
+
     let frame = 0;
     let last: number | null = null;
     const loop = (now: number) => {
@@ -45,6 +52,10 @@ export const pirates: GameDefinition = {
       const events = match.takeEvents();
       renderer.update(events, dt, dt);
       hud.update(events, dt);
+      if (events.some((e) => e.type === "end")) {
+        cancelAnimationFrame(frame);
+        ctx.end(result());
+      }
     };
     frame = requestAnimationFrame(loop);
 

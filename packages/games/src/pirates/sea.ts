@@ -12,9 +12,41 @@ export interface Island {
 export const LAYOUT_IDS = ["bath", "tropic", "arctic"] as const;
 export type LayoutId = (typeof LAYOUT_IDS)[number];
 
-const island = (x: number, y: number, radius: number): Island => ({ pos: { x, y }, radius });
+/** A lane that carries ships along `points`. */
+export interface Current {
+  points: ReadonlyArray<Vec2>;
+  width: number;
+}
 
-export const LAYOUTS: Record<LayoutId, { islands: ReadonlyArray<Island> }> = {
+export interface Layout {
+  islands: ReadonlyArray<Island>;
+  current: Current;
+}
+
+export const SIDES = ["top", "bottom", "left", "right"] as const;
+export type Side = (typeof SIDES)[number];
+
+export interface Wave {
+  from: Side;
+  /** Seconds until it sets off. */
+  warning: number;
+  /** How far from its side it is, m. */
+  front: number;
+}
+
+export interface Whale {
+  pos: Vec2;
+  /** Seconds until it comes up. */
+  warning: number;
+}
+
+const island = (x: number, y: number, radius: number): Island => ({ pos: { x, y }, radius });
+const lane = (...points: Array<[number, number]>): Current => ({
+  points: points.map(([x, y]) => ({ x, y })),
+  width: 4,
+});
+
+export const LAYOUTS: Record<LayoutId, Layout> = {
   bath: {
     islands: [
       island(-14, -6.5, 3),
@@ -24,6 +56,7 @@ export const LAYOUTS: Record<LayoutId, { islands: ReadonlyArray<Island> }> = {
       island(-21, 3, 1.6),
       island(3, 8.5, 1.8),
     ],
+    current: lane([-6, -15], [-4, -9], [2, -5.5], [9, -1.5], [18, -0.5], [28, -0.5]),
   },
   tropic: {
     islands: [
@@ -34,6 +67,7 @@ export const LAYOUTS: Record<LayoutId, { islands: ReadonlyArray<Island> }> = {
       island(4.5, -8.6, 1.6),
       island(-4.5, 8.6, 1.6),
     ],
+    current: lane([-28, -5], [-18, -4], [-10, -1.5], [-2, 3.5], [9, 2.5], [18, 4], [28, 5]),
   },
   arctic: {
     islands: [
@@ -43,8 +77,70 @@ export const LAYOUTS: Record<LayoutId, { islands: ReadonlyArray<Island> }> = {
       island(12, 7, 3),
       island(19, -4, 2.4),
     ],
+    current: lane([7, -15], [7, -8], [5, 0], [1, 7], [-4, 15]),
   },
 };
+
+/** How a current carries what is at `at`, m/s. */
+export function currentAt({ current }: Layout, at: Vec2): Vec2 {
+  let nearest = current.width / 2;
+  let flow = { x: 0, y: 0 };
+  current.points.slice(1).forEach((b, i) => {
+    const a = current.points[i];
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    const x = (b.x - a.x) / length;
+    const y = (b.y - a.y) / length;
+    const along = Math.max(0, Math.min(length, (at.x - a.x) * x + (at.y - a.y) * y));
+    const d = Math.hypot(at.x - a.x - x * along, at.y - a.y - y * along);
+    if (d < nearest) {
+      nearest = d;
+      flow = { x: x * PIRATES.current.speed, y: y * PIRATES.current.speed };
+    }
+  });
+  return flow;
+}
+
+/** The unit direction in which a wave from `side` runs. */
+export const WAVE_WAY: Record<Side, Vec2> = {
+  top: { x: 0, y: 1 },
+  bottom: { x: 0, y: -1 },
+  left: { x: 1, y: 0 },
+  right: { x: -1, y: 0 },
+};
+
+/** How far a wave from `side` has to run. */
+export const crossing = (side: Side): number =>
+  side === "left" || side === "right" ? SEA.width : SEA.height;
+
+/** How a wave carries what is at `at`, m/s. */
+export function waveAt({ from, front }: Wave, at: Vec2): Vec2 {
+  const way = WAVE_WAY[from];
+  const { width, push } = PIRATES.wave;
+  const behind = front - (at.x * way.x + at.y * way.y + crossing(from) / 2);
+  const speed = behind >= 0 && behind <= width ? push : 0;
+  return { x: way.x * speed, y: way.y * speed };
+}
+
+/** A place `clear` m from every edge and island. */
+export function openWater(
+  islands: ReadonlyArray<Island>,
+  clear: number,
+  random: () => number,
+): Vec2 {
+  let pos: Vec2;
+  do {
+    pos = {
+      x: (random() - 0.5) * (SEA.width - 2 * clear),
+      y: (random() - 0.5) * (SEA.height - 2 * clear),
+    };
+  } while (!isOpen(islands, pos, clear));
+  return pos;
+}
+
+export const isOpen = (islands: ReadonlyArray<Island>, at: Vec2, clear: number): boolean =>
+  Math.abs(at.x) <= SEA.width / 2 - clear &&
+  Math.abs(at.y) <= SEA.height / 2 - clear &&
+  islands.every((i) => Math.hypot(at.x - i.pos.x, at.y - i.pos.y) >= i.radius + clear);
 
 /**
  * Sends a ship back from a wall like a ball; (nx, ny) = unit normal, away from the wall. Returns

@@ -1,5 +1,18 @@
-import { LAYOUTS, SEA, holdOut } from "./sea.ts";
-import type { LayoutId } from "./sea.ts";
+import type { GameResult } from "../types.ts";
+import { CHESTS, CHEST_KINDS, scatter } from "./chests.ts";
+import type { Chest, ChestKind } from "./chests.ts";
+import {
+  LAYOUTS,
+  SEA,
+  SIDES,
+  crossing,
+  currentAt,
+  holdOut,
+  isOpen,
+  openWater,
+  waveAt,
+} from "./sea.ts";
+import type { Layout, LayoutId, Side, Wave, Whale } from "./sea.ts";
 import { PIRATES, fireAngle, newShip, ramDamage, remember, sail, startRam } from "./ship.ts";
 import type { Ship, Vec2 } from "./ship.ts";
 
@@ -19,13 +32,21 @@ export type PirateEvent =
   | { type: "hit"; by: string; to: string; kind: "shot" | "ram"; damage: number; pos: Vec2 }
   | { type: "bounce"; id: string; pos: Vec2 }
   | { type: "sink"; id: string; by: string; pos: Vec2 }
-  | { type: "return"; id: string };
+  | { type: "return"; id: string }
+  | { type: "take"; id: string; kind: ChestKind }
+  | { type: "scatter"; pos: Vec2 }
+  | { type: "wave"; from: Side }
+  | { type: "whale"; pos: Vec2 }
+  | { type: "breach"; pos: Vec2; ids: Array<string> }
+  | { type: "end" };
 
 /** Half axes of the ellipse the ships start on. */
 const START = { x: 20, y: 10 };
 /** Where a sunk ship may return: m from the middle, and how many places it tries there. */
 const RETURN = { rings: [0, 2.6, 4.7], places: 24 };
 const TOUCHING = 2 * PIRATES.radius;
+/** How near a ship takes a chest. */
+const REACH = PIRATES.radius + 0.7;
 
 const apart = (a: Vec2, b: Vec2): number => Math.hypot(b.x - a.x, b.y - a.y);
 
@@ -52,7 +73,12 @@ function knock(ship: Ship, nx: number, ny: number, speed: number): void {
 export class PirateMatch {
   readonly ships: Array<Ship>;
   readonly layout: LayoutId;
+  readonly chests: Array<Chest>;
+  readonly points: Map<string, number>;
   shots: Array<Shot> = [];
+  /** The wave on its way, with its warning before it. */
+  wave: Wave | null = null;
+  whale: Whale | null = null;
   phase: "countdown" | "sail" | "over" = "countdown";
   /** Seconds spent in the phase. */
   phaseTime = 0;
@@ -61,13 +87,20 @@ export class PirateMatch {
   /** Drawing runs up to a step behind and blends the last two: 0 = the one before, 1 = now. */
   fraction = 1;
 
+  private random: () => number;
   private events: Array<PirateEvent> = [];
   /** Time not yet stepped. */
   private pending = 0;
   private nextId = 1;
+  /** Seconds until the next one. */
+  private nextWave = PIRATES.wave.every;
+  private nextWhale = 0;
 
   constructor(ids: Array<string>, layout: LayoutId, random: () => number = Math.random) {
     this.layout = layout;
+    this.random = random;
+    this.nextWhale = this.untilWhale();
+    this.points = new Map(ids.map((id) => [id, 0]));
     const first = random() * 2 * Math.PI;
     this.ships = ids.map((id, i) => {
       const ship = newShip(id);
@@ -85,6 +118,19 @@ export class PirateMatch {
       remember(ship);
       return ship;
     });
+    const middle = { x: 0, y: 0 };
+    const spots = scatter(middle, CHEST_KINDS.length, LAYOUTS[layout].islands, [], random);
+    this.chests = CHEST_KINDS.map((kind, i) => ({
+      kind,
+      holder: null,
+      pos: spots[i],
+      from: middle,
+      landing: 0,
+    }));
+  }
+
+  private get sea(): Layout {
+    return LAYOUTS[this.layout];
   }
 
   /** Takes what the stick-aim layout sends: the stick sails, A aims and fires, B rams. */
@@ -137,6 +183,18 @@ export class PirateMatch {
     return out;
   }
 
+  /** Scores are the bars in percent, best first. */
+  result(): GameResult {
+    return {
+      scores: [...this.points]
+        .sort(([, a], [, b]) => b - a)
+        .map(([playerId, points]) => ({
+          playerId,
+          score: Math.min(100, Math.floor((points / PIRATES.goal) * 100)),
+        })),
+    };
+  }
+
   /** Where the nearest other ship is. */
   nearest(ship: Ship): Vec2 | null {
     let best: Vec2 | null = null;
@@ -150,6 +208,11 @@ export class PirateMatch {
 
   private afloat(): Array<Ship> {
     return this.ships.filter((s) => s.sunk === 0);
+  }
+
+  /** Those that can be hit and take chests: afloat, and not thrown up by the whale. */
+  private onWater(): Array<Ship> {
+    return this.afloat().filter((s) => s.air === 0);
   }
 
   private step(dt: number): void {
@@ -174,14 +237,83 @@ export class PirateMatch {
         sail(ship, dt);
       }
     }
+    this.moveSea(dt);
     this.collide();
     // Also those that just sank, so that what they leave is in open water.
     for (const ship of this.ships) {
-      if (holdOut(ship, LAYOUTS[this.layout].islands)) {
+      if (holdOut(ship, this.sea.islands)) {
         this.events.push({ type: "bounce", id: ship.id, pos: { ...ship.pos } });
       }
     }
     this.moveShots(dt);
+    this.moveChests(dt);
+  }
+
+  /** Runs the wave and the whale. The sea moves ships but not their velocity, so steering stays smooth. */
+  private moveSea(dt: number): void {
+    const { wave: waves, whale: whales } = PIRATES;
+    this.nextWave -= dt;
+    if (this.nextWave <= 0) {
+      this.nextWave += waves.every;
+      const from = SIDES[Math.floor(this.random() * SIDES.length)];
+      this.wave = { from, warning: waves.warning, front: 0 };
+      this.events.push({ type: "wave", from });
+    }
+    if (this.wave) {
+      if (this.wave.warning > 0) {
+        this.wave.warning -= dt;
+      } else {
+        this.wave.front += waves.speed * dt;
+      }
+    }
+    for (const { pos } of this.onWater()) {
+      const flow = currentAt(this.sea, pos);
+      const push = this.wave ? waveAt(this.wave, pos) : { x: 0, y: 0 };
+      pos.x += (flow.x + push.x) * dt;
+      pos.y += (flow.y + push.y) * dt;
+    }
+    if (this.wave && this.wave.front > crossing(this.wave.from) + waves.width) {
+      this.wave = null;
+    }
+
+    if (this.whale) {
+      this.whale.warning -= dt;
+      if (this.whale.warning <= 0) {
+        const { pos } = this.whale;
+        const thrown = this.onWater().filter((s) => apart(s.pos, pos) < whales.radius);
+        thrown.forEach((s) => (s.air = whales.air));
+        this.events.push({ type: "breach", pos, ids: thrown.map((s) => s.id) });
+        this.whale = null;
+        this.nextWhale = this.untilWhale();
+      }
+      return;
+    }
+    this.nextWhale -= dt;
+    if (this.nextWhale <= 0) {
+      const pos = this.whalePlace();
+      this.whale = { pos, warning: whales.warning };
+      this.events.push({ type: "whale", pos });
+    }
+  }
+
+  private untilWhale(): number {
+    const [least, most] = PIRATES.whale.every;
+    return least + (most - least) * this.random();
+  }
+
+  /** Often where a ship will be when it comes up, else anywhere open. */
+  private whalePlace(): Vec2 {
+    const { ahead, warning, radius } = PIRATES.whale;
+    const { islands } = this.sea;
+    const targets = this.afloat();
+    if (targets.length > 0 && this.random() < ahead) {
+      const { pos, vel } = targets[Math.floor(this.random() * targets.length)];
+      const there = { x: pos.x + vel.x * warning, y: pos.y + vel.y * warning };
+      if (isOpen(islands, there, radius)) {
+        return there;
+      }
+    }
+    return openWater(islands, radius, this.random);
   }
 
   private fire(ship: Ship): void {
@@ -203,13 +335,13 @@ export class PirateMatch {
 
   private moveShots(dt: number): void {
     const { speed, radius, damage, push, stun } = PIRATES.shot;
-    const { islands } = LAYOUTS[this.layout];
+    const { islands } = this.sea;
     this.shots = this.shots.filter((shot) => {
       const { pos, vel } = shot;
       pos.x += vel.x * dt;
       pos.y += vel.y * dt;
       shot.left -= speed * dt;
-      const target = this.afloat().find(
+      const target = this.onWater().find(
         (s) => s.id !== shot.by && apart(s.pos, pos) < PIRATES.radius + radius,
       );
       if (target) {
@@ -236,9 +368,54 @@ export class PirateMatch {
     });
   }
 
+  /** Lets ships take chests, and fills the bars of those that hold some. */
+  private moveChests(dt: number): void {
+    for (const chest of this.chests) {
+      chest.landing = Math.max(0, chest.landing - dt);
+      if (chest.holder === null && chest.landing === 0) {
+        const [taker] = this.onWater()
+          .filter((s) => apart(s.pos, chest.pos) < REACH)
+          .sort((a, b) => apart(a.pos, chest.pos) - apart(b.pos, chest.pos));
+        if (taker) {
+          chest.holder = taker.id;
+          this.events.push({ type: "take", id: taker.id, kind: chest.kind });
+        }
+      }
+    }
+    for (const ship of this.ships) {
+      const held = this.chests.filter((c) => c.holder === ship.id);
+      ship.load = held.reduce((sum, c) => sum + CHESTS[c.kind].slow, 0);
+      const points = held.reduce((sum, c) => sum + CHESTS[c.kind].points, 0);
+      this.points.set(ship.id, this.points.get(ship.id)! + points * dt);
+    }
+    if ([...this.points.values()].some((p) => p >= PIRATES.goal)) {
+      this.phase = "over";
+      this.phaseTime = 0;
+      this.events.push({ type: "end" });
+    }
+  }
+
+  /** Makes the chests of a sunk ship hop away from it. */
+  private scatterFrom(ship: Ship): void {
+    const held = this.chests.filter((c) => c.holder === ship.id);
+    if (held.length === 0) {
+      return;
+    }
+    const taken = this.chests.filter((c) => c.holder === null).map((c) => c.pos);
+    const { islands } = this.sea;
+    const spots = scatter(ship.pos, held.length, islands, taken, this.random);
+    held.forEach((chest, i) => {
+      chest.holder = null;
+      chest.from = { ...ship.pos };
+      chest.pos = spots[i];
+      chest.landing = PIRATES.land;
+    });
+    this.events.push({ type: "scatter", pos: { ...ship.pos } });
+  }
+
   /** Rams and pushes apart the ships that touch. */
   private collide(): void {
-    const all = this.afloat();
+    const all = this.onWater();
     all.forEach((a, i) => {
       for (const b of all.slice(i + 1)) {
         const d = apart(a.pos, b.pos);
@@ -286,6 +463,7 @@ export class PirateMatch {
       to.ramming = to.aiming = false;
       to.aim = null;
       this.events.push({ type: "sink", id: to.id, by, pos: { ...to.pos } });
+      this.scatterFrom(to);
     }
   }
 

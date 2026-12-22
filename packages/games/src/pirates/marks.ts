@@ -10,6 +10,7 @@ import {
 import type { Camera, Scene } from "three";
 import type { PirateMatch } from "./match.ts";
 import { PIRATES, fireAngle } from "./ship.ts";
+import type { Drawn } from "./drawn.ts";
 import type { Ship } from "./ship.ts";
 
 const PIP = { size: 0.42, gap: 0.12, up: 4.6 };
@@ -80,11 +81,11 @@ export function createMarks(scene: Scene, match: PirateMatch) {
   });
 
   return {
-    /** Moves the marks of `ship`, which is drawn at (x, z) with `heading`. */
-    place(ship: Ship, x: number, z: number, heading: number, camera: Camera) {
+    /** Moves the marks of `ship`, which is drawn at `at`. */
+    place(ship: Ship, at: Drawn, camera: Camera) {
       const { over, pips, ram, aim, pointer } = each[match.ships.indexOf(ship)];
       over.visible = ship.sunk === 0;
-      over.position.set(x, PIP.up, z);
+      over.position.set(at.x, PIP.up + at.height, at.y);
       over.quaternion.copy(camera.quaternion);
       pips.forEach((mesh, i) => {
         mesh.material = i < ship.health ? materials.full : materials.empty;
@@ -92,8 +93,8 @@ export function createMarks(scene: Scene, match: PirateMatch) {
       ram.scale.x = Math.max(0.001, ship.ram * WIDTH);
       aim.visible = ship.aiming;
       if (ship.aiming) {
-        aim.position.set(x, ON_WATER, z);
-        aim.rotation.y = -heading;
+        aim.position.set(at.x, ON_WATER, at.y);
+        aim.rotation.y = -at.heading;
         pointer.rotation.y = -(fireAngle(ship, match.nearest(ship)) - ship.heading);
         pointer.scale.z = ship.reload > 0 ? 0.35 : 1; // thin until it can fire
       }

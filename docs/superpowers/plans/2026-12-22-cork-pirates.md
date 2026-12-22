@@ -218,15 +218,15 @@ export function scatter(from: Vec2, count: number, islands: ReadonlyArray<Island
 
 **Decisions:** `scatter` tries points 7–14 m away and keeps those at least 3 m from the edge and 2 m clear of islands. It picks ones at least 8 m from each other and from `taken`; if there are too few, the ones furthest apart. Loads slow both sailing and ramming. The nearest ship wins a chest two touch at once. `score` is the bar in whole percent, ordered by exact points.
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - Holding big for 10 s gives 30 points; all three give 60.
   - Top speed with all three is 0.7 × 8 m/s.
   - Sinking with three chests: none is held, no two land within 8 m of each other in open sea, none can be taken before 1 s, any ship can take them after.
   - 1,000 random `scatter`s, including every corner and beside every island: all in reachable open water.
   - 400 points: `phase` is `over`, exactly one `end`, the winner is first with score 100.
-- [ ] **Step 2:** Run them, see them fail; implement; see them pass.
-- [ ] **Step 3:** Draw chests at three clearly different sizes, stacked on the holder's deck, with a quick arc when they scatter. Cards show each bar. `index.ts` calls `ctx.end(result)` on `end`.
-- [ ] **Step 4:** Play a match to the Summary in the launcher. Commit: `Pirates: chests, bars and winning`.
+- [x] **Step 2:** Run them, see them fail; implement; see them pass.
+- [x] **Step 3:** Draw chests at three clearly different sizes, stacked on the holder's deck, with a quick arc when they scatter. Cards show each bar. `index.ts` calls `ctx.end(result)` on `end`.
+- [x] **Step 4:** Play a match to the Summary in the launcher. Commit: `Pirates: chests, bars and winning`.
 
 ### Task 5: Current, wave and whale
 
@@ -249,10 +249,10 @@ export interface Whale { pos: Vec2; warning: number }
 
 **Decisions:** The current and the wave move a ship's position and leave its velocity alone, so steering stays smooth; islands still stop it. The whale has a 0.6 chance to aim at where a random afloat ship will be in 2 s, otherwise at random open water. A ship in the air keeps its velocity, ignores steering, cannot be hit, passes over ships and shots, and takes no chests. None of the three does damage.
 
-- [ ] **Step 1: Failing tests:** a still ship in the current moves 4 m in 1 s; over 200 waves every side comes up, each after 3 s of warning, and a still ship is pushed away from that side; a ship on the whale is in the air for 1 s and a shot passes under it; a ship outside the radius is untouched; health never changes. Extend Task 2's 120 s random run to include all three.
-- [ ] **Step 2:** Implement until they pass.
-- [ ] **Step 3:** Draw arrows drifting along the current, foam at the edge the wave will come from and then its crest, and the whale's shadow and bubbles before it jumps.
-- [ ] **Step 4:** Commit: `Pirates: current, wave and whale`.
+- [x] **Step 1: Failing tests:** a still ship in the current moves 4 m in 1 s; over 200 waves every side comes up, each after 3 s of warning, and a still ship is pushed away from that side; a ship on the whale is in the air for 1 s and a shot passes under it; a ship outside the radius is untouched; health never changes. Extend Task 2's 120 s random run to include all three.
+- [x] **Step 2:** Implement until they pass.
+- [x] **Step 3:** Draw arrows drifting along the current, foam at the edge the wave will come from and then its crest, and the whale's shadow and bubbles before it jumps.
+- [x] **Step 4:** Commit: `Pirates: current, wave and whale`.
 
 ### Task 6: Bots and balance
 

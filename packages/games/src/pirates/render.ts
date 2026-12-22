@@ -17,11 +17,12 @@ import {
 import type { BufferGeometry, Material } from "three";
 import type { FreeCamera } from "../freeCamera.ts";
 import { createCamera } from "./camera.ts";
-import { drawnAt } from "./drawn.ts";
+import { CHEST_HEIGHT, chestAt, drawnAt } from "./drawn.ts";
 import { createMarks } from "./marks.ts";
 import type { PirateEvent, PirateMatch } from "./match.ts";
 import { LAYOUTS, SEA } from "./sea.ts";
 import type { LayoutId } from "./sea.ts";
+import { createSeaSigns } from "./seaSigns.ts";
 import { PIRATES } from "./ship.ts";
 
 export interface PirateRenderer {
@@ -91,9 +92,19 @@ export function createRenderer(
     scene.add(group);
     return group;
   });
+  const chests = match.chests.map(({ kind }) => {
+    const size = CHEST_HEIGHT[kind];
+    const chest = shape(
+      new BoxGeometry(size, size, size * 1.4).translate(0, size / 2, 0),
+      "#d9a520",
+    );
+    scene.add(chest);
+    return chest;
+  });
   const ball = shape(new SphereGeometry(PIRATES.shot.radius, 16, 12), "#c79a62");
   const balls: Array<Mesh> = [];
   const marks = createMarks(scene, match);
+  const signs = createSeaSigns(scene, match);
   const view = createCamera();
   const { camera } = view;
 
@@ -107,16 +118,22 @@ export function createRenderer(
   observer.observe(container);
   resize();
 
-  const at = { x: 0, y: 0, heading: 0 };
+  const at = { x: 0, y: 0, heading: 0, height: 0 };
   return {
-    update() {
+    update(_events, dt) {
+      signs.update(dt);
       free?.move(camera);
       match.ships.forEach((ship, i) => {
         drawnAt(match, ship, at);
         ships[i].visible = ship.sunk === 0;
-        ships[i].position.set(at.x, 0, at.y);
+        ships[i].position.set(at.x, at.height, at.y);
         ships[i].rotation.y = -at.heading;
-        marks.place(ship, at.x, at.y, at.heading, camera);
+        marks.place(ship, at, camera);
+      });
+      match.chests.forEach((chest, i) => {
+        chestAt(match, chest, at);
+        chests[i].position.set(at.x, at.height, at.y);
+        chests[i].rotation.y = -at.heading;
       });
       while (balls.length < match.shots.length) {
         const mesh = ball.clone();
@@ -136,6 +153,7 @@ export function createRenderer(
     dispose() {
       observer.disconnect();
       marks.dispose();
+      signs.dispose();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
       sun.dispose();

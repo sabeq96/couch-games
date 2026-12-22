@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import type { ChestKind } from "./chests.ts";
 import type { PirateMatch } from "./match.ts";
 import { LAYOUTS, LAYOUT_IDS, SEA } from "./sea.ts";
 import { PIRATES } from "./ship.ts";
@@ -76,7 +77,7 @@ describe("shots", () => {
     fire(m, "a", 0, 1);
     const hits = ofType(run(m, 1), "hit");
     expect(hits).toMatchObject([{ by: "a", to: "b", kind: "shot", damage: 1 }]);
-    expect(b.health).toBe(4);
+    expect(b.health).toBe(PIRATES.health - 1);
     expect(b.pos.y).toBeGreaterThan(6);
     expect(m.shots).toEqual([]);
   });
@@ -141,10 +142,10 @@ describe("rams", () => {
     expect(pushed[2][1]).toBeGreaterThan(pushed[1][1]);
   });
 
-  it("chain freely: four short ones leave 1 health, a shot then sinks", () => {
+  it("chain freely: short ones leave 1 health, a shot then sinks", () => {
     const m = started(["a", "b"]);
     const b = place(m, "b", 0, 0, Math.PI / 2);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 1; i < PIRATES.health; i++) {
       place(m, "b", 0, 0, Math.PI / 2);
       expect(ram(m, 9)).toHaveLength(1);
     }
@@ -206,7 +207,7 @@ describe("sinking", () => {
     run(m, 1.9);
     expect(b.sunk).toBeGreaterThan(0);
     expect(ofType(run(m, 0.2), "return")).toEqual([{ type: "return", id: "b" }]);
-    expect([b.health, b.ram, b.sunk]).toEqual([5, 1, 0]);
+    expect([b.health, b.ram, b.sunk]).toEqual([PIRATES.health, 1, 0]);
     expect(Math.hypot(b.pos.x, b.pos.y)).toBeCloseTo(0);
   });
 
@@ -246,6 +247,188 @@ describe("sinking", () => {
       const o = get(m, id);
       expect(Math.hypot(o.pos.x - b.pos.x, o.pos.y - b.pos.y)).toBeGreaterThanOrEqual(2.4 - 1e-6);
     }
+  });
+});
+
+/** Gives `id` these chests, and puts the others out of the way. */
+function give(m: PirateMatch, id: string, kinds: Array<ChestKind>): void {
+  for (const chest of m.chests) {
+    chest.holder = kinds.includes(chest.kind) ? id : null;
+    chest.pos = { x: -25, y: -12 };
+  }
+}
+
+describe("chests", () => {
+  it("start apart, one of each kind", () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const m = started(["a", "b", "c", "d", "e", "f"], "bath", seeded(seed));
+      expect(m.chests.map((c) => c.kind)).toEqual(["small", "medium", "big"]);
+      m.chests.forEach((c, i) => {
+        for (const o of m.chests.slice(i + 1)) {
+          expect(Math.hypot(c.pos.x - o.pos.x, c.pos.y - o.pos.y)).toBeGreaterThanOrEqual(8);
+        }
+      });
+      expect(m.chests.every((c) => c.holder === null)).toBe(true);
+    }
+  });
+
+  it("go to the nearest ship that touches them", () => {
+    const m = started(["a", "b"]);
+    give(m, "a", []);
+    place(m, "a", 0, 0);
+    place(m, "b", 2.5, 0);
+    m.chests[2].pos = { x: 1.4, y: 0 };
+    const events = run(m, STEP);
+    expect(ofType(events, "take")).toEqual([{ type: "take", id: "b", kind: "big" }]);
+    expect(m.chests[2].holder).toBe("b");
+  });
+
+  it("fill the bar of whoever holds them", () => {
+    const m = started(["a", "b"]);
+    place(m, "a", 0, 0);
+    place(m, "b", 15, 0);
+    give(m, "a", ["big"]);
+    run(m, 10);
+    expect(m.points.get("a")).toBeCloseTo(30);
+    give(m, "a", ["small", "medium", "big"]);
+    run(m, 10);
+    expect(m.points.get("a")).toBeCloseTo(90);
+    expect(m.points.get("b")).toBe(0);
+  });
+
+  it("slow the ship down, also when it rams", () => {
+    const m = started(["a"]);
+    const a = place(m, "a", -26, 0);
+    give(m, "a", ["small", "medium", "big"]);
+    m.input("a", { stick: { x: 1, y: 0 } });
+    run(m, 2);
+    expect(a.vel.x).toBeCloseTo(0.7 * PIRATES.sail.speed);
+    press(m, "a", "b", true);
+    run(m, 1.9);
+    expect(a.vel.x).toBeLessThanOrEqual(0.7 * PIRATES.ram.speed);
+  });
+
+  it("scatter when the ship sinks, and can be taken once they land", () => {
+    for (let seed = 0; seed < 30; seed++) {
+      const m = started(["a", "b", "c"], "tropic", seeded(seed));
+      place(m, "c", 20, 10);
+      give(m, "b", ["small", "medium", "big"]);
+      sink(m);
+      expect(m.chests.every((c) => c.holder === null && c.landing > 0)).toBe(true);
+      const [chest] = m.chests;
+      place(m, "a", 25, -12);
+      const c = place(m, "c", chest.pos.x, chest.pos.y);
+      m.takeEvents();
+      expect(ofType(run(m, 0.9), "take")).toEqual([]);
+      place(m, "c", chest.pos.x, chest.pos.y); // the current may have carried it off
+      expect(ofType(run(m, 0.2), "take")[0]).toMatchObject({ id: "c" });
+      expect(c.id).toBe(chest.holder);
+    }
+  });
+});
+
+describe("the sea", () => {
+  it("carries a still ship 4 m a second along the current", () => {
+    const m = started(["a"]);
+    const { points } = LAYOUTS.tropic.current;
+    const a = place(m, "a", points[1].x + 1, points[1].y + 0.3);
+    const from = { ...a.pos };
+    run(m, 1);
+    expect(Math.hypot(a.pos.x - from.x, a.pos.y - from.y)).toBeCloseTo(4, 1);
+    expect(a.vel).toEqual({ x: 0, y: 0 });
+  });
+
+  it("sends waves from every side, after 3 s of warning", () => {
+    const m = started(["a"], "bath");
+    const AWAY = { top: [0, 1], bottom: [0, -1], left: [1, 0], right: [-1, 0] };
+    const seen = new Set<string>();
+    for (let i = 0; i < 200; i++) {
+      const before = m.time;
+      const [{ from }] = ofType(
+        run(m, 40, () => m.wave !== null),
+        "wave",
+      );
+      expect(m.time - before).toBeLessThan(31);
+      seen.add(from);
+      const warned = m.time;
+      const a = place(m, "a", 0, 0);
+      a.air = 0;
+      run(m, 5, () => m.wave!.front > 0);
+      expect(m.time - warned).toBeCloseTo(PIRATES.wave.warning, 1);
+      expect(Math.hypot(a.pos.x, a.pos.y)).toBeCloseTo(0);
+      run(m, 10, () => {
+        m.whale = null; // up in the air it would miss the wave
+        return m.wave === null;
+      });
+      const [x, y] = AWAY[from];
+      expect(a.pos.x * x + a.pos.y * y).toBeGreaterThan(4);
+      expect(a.health).toBe(PIRATES.health);
+      m.chests.forEach((c) => (c.holder = null));
+      m.points.set("a", 0);
+    }
+    expect([...seen].sort()).toEqual(["bottom", "left", "right", "top"]);
+  }, 20_000);
+
+  it("throws up what is above the whale for 1 s, out of reach of shots, ships and chests", () => {
+    const m = started(["a", "b", "c"], "bath");
+    const a = place(m, "a", 0, 0);
+    const b = place(m, "b", 0, 4);
+    place(m, "c", 20, 0);
+    give(m, "b", []);
+    m.whale = { pos: { x: 0, y: 0 }, warning: PIRATES.whale.warning };
+    expect(ofType(run(m, 1.9), "breach")).toEqual([]);
+    const [breach] = ofType(run(m, 0.2), "breach");
+    expect(breach.ids).toEqual(["a"]);
+    expect([a.air > 0, b.air]).toEqual([true, 0]);
+    m.chests[0].pos = { x: 0, y: 0 };
+    fire(m, "b", 0, -1);
+    const events = run(m, 0.8);
+    expect(ofType(events, "hit")).toEqual([]);
+    expect(ofType(events, "take")).toEqual([]);
+    run(m, 0.3);
+    expect(a.air).toBe(0);
+    expect(m.chests[0].holder).toBe("a");
+    expect([a.health, b.health]).toEqual([PIRATES.health, PIRATES.health]);
+  });
+
+  it("brings a whale every 12 to 20 s, always into open water", () => {
+    const m = started(["a", "b"], "arctic");
+    let last = m.time;
+    for (let i = 0; i < 60; i++) {
+      const [{ pos }] = ofType(
+        run(m, 30, () => m.whale !== null),
+        "whale",
+      );
+      expect(m.time - last).toBeGreaterThan(11.9);
+      expect(m.time - last).toBeLessThan(20.1);
+      for (const island of LAYOUTS.arctic.islands) {
+        const d = Math.hypot(pos.x - island.pos.x, pos.y - island.pos.y);
+        expect(d).toBeGreaterThanOrEqual(island.radius + PIRATES.whale.radius);
+      }
+      run(m, 3, () => m.whale === null);
+      last = m.time;
+      m.points.set("a", 0);
+      m.points.set("b", 0);
+    }
+  });
+});
+
+it("ends at the first full bar", () => {
+  const m = started(["a", "b", "c"]);
+  place(m, "a", 0, 0);
+  give(m, "a", ["big"]);
+  m.points.set("a", PIRATES.goal - 1);
+  m.points.set("b", PIRATES.goal / 2 + 0.5);
+  m.points.set("c", PIRATES.goal / 2 + 0.9);
+  const events = run(m, 2);
+  expect(m.phase).toBe("over");
+  expect(ofType(events, "end")).toHaveLength(1);
+  expect(m.result()).toEqual({
+    scores: [
+      { playerId: "a", score: 100 },
+      { playerId: "c", score: 50 },
+      { playerId: "b", score: 50 },
+    ],
   });
 });
 

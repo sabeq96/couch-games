@@ -8,6 +8,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./previews": "./src/previews.ts",
+    "./sound": "./src/sound/index.ts",
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -18,7 +20,8 @@
     "prepublishOnly": "vp run build"
   },
   "dependencies": {
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "tone": "^15.1.22"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

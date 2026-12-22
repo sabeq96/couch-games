@@ -43,7 +43,8 @@ Layout `tilt-abx`, read in `Race.input`.
 | Drawing: the world         | `world.ts` with `ground.ts`, `grass.ts`, `surface.ts`, `scenery.ts`, `decorParts.ts`, `backdrop.ts` (the horizon), `weather.ts` (sky and air), `jump.ts`, `pads.ts`, `mesh.ts`, `canvas.ts` |
 | Drawing: karts and effects | `actors.ts`, `kartModel.ts`, `itemModels.ts`, `effects.ts`, `skids.ts`                                                                                                                      |
 | Views and HUD              | `views.ts`, `labels.ts`, `hud.ts`                                                                                                                                                           |
-| Wiring                     | `index.ts`                                                                                                                                                                                  |
+| Sound                      | `sound.ts`                                                                                                                                                                                  |
+| Wiring                     | `raceScene.ts` (everything drawn, without cameras and HUD), `index.ts` (the game), `preview.ts` (the dev app's view)                                                                        |
 
 The rules see a flat 2D track. Hills, the ramp's shape, settings, weather and time of day are only drawn, so they never change how a kart drives.
 

@@ -11,6 +11,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import type { FreeCamera } from "../freeCamera.ts";
 import { ArenaCamera } from "./camera.ts";
 import type { Setting } from "./conditions.ts";
 import { createFx } from "./fx.ts";
@@ -45,13 +46,17 @@ const jolt = (e: SumoEvent): number => {
   }
 };
 
-/** Draws the match into `container`, sized to it. `calm` = without shaking or flashing. */
+/**
+ * Draws the match into `container`, sized to it. `calm` = without shaking or flashing. `free`
+ * looks from its own place instead of following the fight.
+ */
 export function createRenderer(
   container: HTMLElement,
   match: SumoMatch,
   colors: Record<string, string>,
   setting: Setting,
   calm: boolean,
+  free?: FreeCamera,
 ): SumoRenderer {
   const canvas = document.createElement("canvas");
   canvas.style.display = "block";
@@ -129,6 +134,7 @@ export function createRenderer(
         camera.translateX(shake * Math.sin(clock * 71));
         camera.translateY(shake * Math.sin(clock * 59 + 1));
       }
+      free?.move(camera);
       composer.render(real);
     },
     dispose() {

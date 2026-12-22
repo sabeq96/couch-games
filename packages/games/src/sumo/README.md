@@ -36,7 +36,8 @@ Layout `stick`, read in `SumoMatch.input`.
 | Drawing: the stage     | `stage.ts` with `stageMotion.ts`, `stageShaders.ts` and `props.ts`; the setting is picked in `conditions.ts`, its colours and light are in `settings.ts` |
 | Drawing: the wrestlers | `wrestlers.ts` with `wrestlerModel.ts`, `wrestlerPose.ts` and `rimLight.ts`                                                                              |
 | Drawing: the rest      | `render.ts`, `camera.ts`, `fx.ts`, `hud.ts`                                                                                                              |
-| Wiring                 | `index.ts`                                                                                                                                               |
+| Sound                  | `sound.ts`                                                                                                                                               |
+| Wiring                 | `index.ts` (the game), `preview.ts` (the dev app's view)                                                                                                 |
 
 The rules run in fixed steps with a random source passed in, so a match can be replayed in a test. Drawing runs up to a step behind and blends the last two (`drawn.ts`). The setting is only drawn.
 

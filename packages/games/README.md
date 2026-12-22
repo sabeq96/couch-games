@@ -23,16 +23,27 @@ The contract also names the controller layouts and what they send:
 
 ### Rules every game follows
 
-- A game imports only its own folder, `../types.ts` and `../colors.ts`, never another game.
+- A game imports only its own folder and what games share: `../types.ts`, `../colors.ts`, `../sound/`, and for its preview `../preview.ts` and `../freeCamera.ts`. Never another game.
 - Its rules are pure TypeScript modules with unit tests. Three.js is a thin drawing layer over them.
 - Rules report what happened as plain events, which the drawing takes each frame to drive effects.
 - Input comes from outside, so a game ignores what it does not understand.
+
+### Sound
+
+A game's music and effects are in its `sound.ts`, as a `GameSound`: a song written as plain data (chords and melody as text) and effects made of a few sweeps of a wave. `src/sound/` is what they share, on [Tone.js](https://tonejs.github.io/): `song.ts` turns a song into notes (pure), `band.ts` plays them, `effects.ts` has the building blocks, and `menu.ts` is the menu's own sound. There are no audio files. `@couch/games/sound` lists them all.
+
+No game plays its sound yet; only the [dev app](../../apps/dev/README.md) does.
+
+### Previews
+
+A game's `preview.ts` shows its whole world with bots playing in it, to look around in. It runs the game's own rules and drawing, never a copy, so whatever changes in the game shows in the preview: new models, glow, movement. That needs the drawing to be separate from the wiring in `index.ts`, and to take a camera from outside. `@couch/games/previews` lists them all.
 
 ### Adding a game
 
 1. Make `src/<game>/` with an `index.ts` that exports its `GameDefinition`, using an existing layout.
 2. Add it to the list in `src/index.ts`.
-3. Give it a `README.md` with its features, controls, code layout and words, and link it above.
+3. Give it a `sound.ts` and a `preview.ts`, and add them to the lists in `src/sound/index.ts` and `src/previews.ts`.
+4. Give it a `README.md` with its features, controls, code layout and words, and link it above.
 
 Nothing else in the repo should need to change.
 
@@ -41,4 +52,5 @@ Nothing else in the repo should need to change.
 | Term                | Meaning                                                                                                                                                |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Game definition** | A game's registration: `id`, `name`, `minPlayers`, `maxPlayers`, `controller` and `create(ctx)`.                                                       |
+| **Preview**         | A game's whole world with bots playing in it, for looking around in the dev app.                                                                       |
 | **Bot**             | A competitor a game drives itself, through the same input as a player. Bots appear in the result with a name, because the launcher does not know them. |

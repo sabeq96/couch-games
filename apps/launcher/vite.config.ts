@@ -13,7 +13,10 @@ export default defineConfig(({ command }) => ({
   plugins: lazyPlugins(() => [vue(), tailwindcss(), ...(command === "serve" ? [basicSsl()] : [])]),
   server: {
     host: true,
-    // One HTTPS origin serves both apps in dev, so the QR code works on a phone.
-    proxy: { "/couch-games/gamepad": { target: "http://localhost:5174", ws: true } },
+    // One HTTPS origin serves every app in dev, so the QR code works on a phone.
+    proxy: {
+      "/couch-games/gamepad": { target: "http://localhost:5174", ws: true },
+      "/couch-games/dev": { target: "http://localhost:5176", ws: true },
+    },
   },
 }));

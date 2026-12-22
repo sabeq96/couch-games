@@ -4,17 +4,19 @@ How the workspaces fit together. How each one works inside is in its own README.
 
 ## Workspaces
 
-| Workspace                                    | Name              | Owns                                                                                 |
-| -------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------ |
-| [`apps/launcher`](apps/launcher/README.md)   | `@couch/launcher` | The room, the screens on the TV, and running games. Vue app at `/couch-games/`.      |
-| [`apps/gamepad`](apps/gamepad/README.md)     | `@couch/gamepad`  | Joining from a phone and the controller layouts. Vue app at `/couch-games/gamepad/`. |
-| [`packages/net`](packages/net/README.md)     | `@couch/net`      | The connection between them and the messages on it.                                  |
-| [`packages/games`](packages/games/README.md) | `@couch/games`    | The game contract, the list of games and the games themselves.                       |
+| Workspace                                    | Name              | Owns                                                                                    |
+| -------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------- |
+| [`apps/launcher`](apps/launcher/README.md)   | `@couch/launcher` | The room, the screens on the TV, and running games. Vue app at `/couch-games/`.         |
+| [`apps/gamepad`](apps/gamepad/README.md)     | `@couch/gamepad`  | Joining from a phone and the controller layouts. Vue app at `/couch-games/gamepad/`.    |
+| [`apps/dev`](apps/dev/README.md)             | `@couch/dev`      | Looking at and listening to what the games are made of. Vue app at `/couch-games/dev/`. |
+| [`packages/net`](packages/net/README.md)     | `@couch/net`      | The connection between them and the messages on it.                                     |
+| [`packages/games`](packages/games/README.md) | `@couch/games`    | The game contract, the list of games and the games themselves.                          |
 
 ## Boundaries
 
 - `launcher` depends on `net` and `games`.
 - `gamepad` depends on `net`, plus type-only imports from `games` (layout names and input shapes; erased at build).
+- `dev` depends on `games`, and nothing depends on `dev`.
 - `net` and `games` import nothing from the repo. Games never see PeerJS, the room or Vue.
 - **The pad does not know the game.** It shows the layout it is asked for and sends what is pressed, tilted or let go. All it hears about a game is its layout and that one is running.
 - **The launcher does not know the rules.** It passes input to the game untouched and gets back only a result.
@@ -32,7 +34,7 @@ The phones form a star around the launcher, which is the host. No phone-to-phone
 
 ## Deploy
 
-GitHub Actions (`actions/setup-node`, `npm ci`, `npx vp`) on push to `main` builds both apps, places the gamepad build into the launcher's `dist/gamepad/`, and deploys to GitHub Pages. Both apps show the version from the root `package.json`.
+GitHub Actions (`actions/setup-node`, `npm ci`, `npx vp`) on push to `main` builds the apps, places the gamepad and dev builds into the launcher's `dist/gamepad/` and `dist/dev/`, and deploys to GitHub Pages. The launcher and the gamepad show the version from the root `package.json`.
 
 ## Where things are written
 

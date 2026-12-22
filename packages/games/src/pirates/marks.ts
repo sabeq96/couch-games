@@ -17,9 +17,9 @@ import type { Ship } from "./ship.ts";
 
 const PIP = { size: 0.42, gap: 0.12, up: 4.4, room: 1.6 };
 const WIDTH = PIRATES.health * (PIP.size + PIP.gap) - PIP.gap;
-/** m: the ring round a ship, and the gold one round it that widens with every chest held. */
+/** m: the ring round a ship, and the cream one round it that widens with every chest held. */
 const RING = { inner: 1.75, outer: 2.05, perChest: 0.2 };
-const GOLD = "#ffd034";
+const LOADED = "#fff3d6"; // no ship has this colour
 const ON_WATER = 0.12; // m above the water, over the waves
 
 const flat = (color: string, opacity = 1) =>
@@ -51,7 +51,7 @@ export function createMarks(scene: Scene, match: PirateMatch, colors: Record<str
     bar: flat("#ffcf3f"),
     zone: flat("#ffffff", 0.1),
   };
-  const rings = [...match.ships.map(({ id }) => colors[id]), GOLD].map((color) => {
+  const rings = [...match.ships.map(({ id }) => colors[id]), LOADED].map((color) => {
     const material = flat(color, 0.9);
     material.depthTest = true; // the ship stands in it
     return material;
@@ -89,20 +89,20 @@ export function createMarks(scene: Scene, match: PirateMatch, colors: Record<str
     const pointer = add(aim, line, lines[i], 2);
     const under = new Group();
     add(under, ring, rings[i], 1);
-    const gold = add(under, ring, rings.at(-1)!, 0);
+    const loaded = add(under, ring, rings.at(-1)!, 0);
     scene.add(over, aim, under);
-    return { under, gold, over, pips, ram, aim, zones, pointer };
+    return { under, loaded, over, pips, ram, aim, zones, pointer };
   });
 
   return {
     /** Moves the marks of `ship`, which is drawn at `at`. */
     place(ship: Ship, at: Drawn, camera: Camera) {
-      const { under, gold, over, pips, ram, aim, pointer } = each[match.ships.indexOf(ship)];
+      const { under, loaded, over, pips, ram, aim, pointer } = each[match.ships.indexOf(ship)];
       over.visible = under.visible = ship.sunk === 0;
       under.position.set(at.x, ON_WATER, at.y);
       const held = match.chests.filter((c) => c.holder === ship.id).length;
-      gold.visible = held > 0;
-      gold.scale.setScalar(1 + held * RING.perChest);
+      loaded.visible = held > 0;
+      loaded.scale.setScalar(1 + held * RING.perChest);
       over.position.set(
         at.x,
         PIP.up + at.height + Math.max(0, stackHeight(match, ship.id) - PIP.room),

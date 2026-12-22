@@ -25,7 +25,7 @@ Toy pirate ships fight over treasure chests, for 1–6 players on one shared scr
 - **Chests.** As a player I want small, medium and big chests that slow me down as much as they are worth, and that scatter when a ship sinks, so that being rich is also a risk.
 - **Islands.** As a player I want islands to stop shots and to bounce my ship like a ball off a wall, so that I can hide behind them and bank off them on purpose.
 - **The sea.** As a player I want a current to ride, a wave from a side I am warned about, and a whale that throws up whoever is above it, so that the map is part of the plan. None of them does damage.
-- **Who has the treasure.** As a player I want chests stacked on top of the ship that holds them, a gold ring round it and the same chests on its card, so that I can tell from the sofa.
+- **Who has the treasure.** As a player I want chests stacked on top of the ship that holds them, a cream ring round it and the same chests on its card, so that I can tell from the sofa.
 - **Bots.** As a player I want bots with their own names to fill the map to 4 ships, so that I can play alone.
 - **Variety.** As a player I want each match randomly in a bath, the tropics or the arctic, each with its own islands and current, so that matches feel different.
 

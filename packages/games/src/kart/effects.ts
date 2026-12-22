@@ -1,0 +1,299 @@
+import {
+  Color,
+  CustomBlending,
+  DynamicDrawUsage,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  Mesh,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  PlaneGeometry,
+  ShaderMaterial,
+  Vector3,
+} from "three";
+import type { Scene } from "three";
+import type { Conditions, Setting } from "./conditions.ts";
+import type { Kart } from "./kart.ts";
+import { KART, grounded } from "./kart.ts";
+import type { KartPose } from "./pose.ts";
+import type { Race, RaceEvent } from "./race.ts";
+import type { Air } from "./shader.ts";
+import { NOISE } from "./shader.ts";
+import { groundHeight, roadHeight } from "./terrain.ts";
+import { TRACK } from "./track.ts";
+
+const COUNT = 1400; // puffs alive at once; the oldest make room
+const HALF = TRACK.width / 2;
+
+/** One puff of smoke, dust or fire. */
+interface Puff {
+  at: Vector3;
+  velocity: Vector3;
+  /** Diameter at the start and the end, m. */
+  size: readonly [number, number];
+  color: Color;
+  alpha: number;
+  /** 0 = smoke that covers, 1 = fire that only adds light. */
+  glow: number;
+  life: number;
+  age: number;
+  /** 0…1, picks its shape. */
+  seed: number;
+  /** m/s² downward. */
+  fall: number;
+  /** Share of the speed lost per second. */
+  drag: number;
+}
+
+const VERTEX = /* glsl */ `
+  attribute vec4 spot;
+  attribute vec4 tint;
+  attribute vec2 kind;
+  varying vec2 vAt;
+  varying vec4 vTint;
+  varying vec2 vKind;
+  void main() {
+    vAt = position.xy * 2.0;
+    vTint = tint;
+    vKind = kind;
+    vec4 seen = viewMatrix * vec4(spot.xyz, 1.0);
+    seen.xy += position.xy * spot.w;
+    gl_Position = projectionMatrix * seen;
+  }
+`;
+
+const FRAGMENT = /* glsl */ `
+  ${NOISE}
+  varying vec2 vAt;
+  varying vec4 vTint;
+  varying vec2 vKind;
+  void main() {
+    float r = length(vAt);
+    float lumps = sFbm(vAt * 1.6 + vKind.y * 40.0);
+    float a = smoothstep(1.0, 0.25, r + mix(0.7, 0.15, vKind.x) * (lumps - 0.4)) * vTint.a;
+    if (a < 0.004) discard;
+    // Smoke is lit from above; fire is hottest in the middle.
+    float light = mix(0.75 + 0.35 * vAt.y + 0.3 * (lumps - 0.5), 1.0 + 1.6 * (1.0 - r), vKind.x);
+    gl_FragColor = vec4(vTint.rgb * light * a, a * (1.0 - vKind.x));
+    #include <colorspace_fragment>
+  }
+`;
+
+/** Loose ground thrown up by wheels off the road. */
+const DUST: Record<Setting, string> = {
+  meadow: "#a08a5c",
+  desert: "#e6b375",
+  snow: "#f2f7ff",
+  city: "#a9a59c",
+};
+
+const FIRE = [new Color("#ff9a2a").multiplyScalar(3), new Color("#ff4a12").multiplyScalar(2)];
+const FLAME = new Color("#4fb4ff").multiplyScalar(2.6);
+const SPARK = new Color("#ffd27a").multiplyScalar(5);
+const PARTY = ["#ffd23f", "#ff5fa8", "#5ad7ff", "#8dff6a"].map((c) =>
+  new Color(c).multiplyScalar(2.2),
+);
+const RATE = 1 / 60; // s between the puffs each wheel, pipe or rocket gives off
+
+const spread = (reach: number) => (Math.random() - 0.5) * 2 * reach;
+
+/** Point in the frame of a kart: `ahead`, `up` and `right` m from it. */
+const from = (k: Kart, lift: number, ahead: number, up: number, right: number) => {
+  const [c, s] = [Math.cos(k.heading), Math.sin(k.heading)];
+  return new Vector3(
+    k.pos.x + c * ahead - s * right,
+    roadHeight(k.along) + lift + up,
+    k.pos.y + s * ahead + c * right,
+  );
+};
+const drift = (k: Kart, share: number, wide: number, up: number) =>
+  new Vector3(
+    Math.cos(k.heading) * k.speed * share + spread(wide),
+    up * (0.5 + Math.random()),
+    Math.sin(k.heading) * k.speed * share + spread(wide),
+  );
+
+export interface Effects {
+  /** Dust, spray, flames and trails of what moves now, and bursts for what just happened. */
+  update(events: ReadonlyArray<RaceEvent>, poses: ReadonlyArray<KartPose>, dt: number): void;
+  dispose(): void;
+}
+
+/** Everything that puffs, burns and sparks, all in one draw call. */
+export function createEffects(
+  scene: Scene,
+  race: Race,
+  { setting, time, weather }: Conditions,
+  air: Air,
+): Effects {
+  const dim = time === "night" ? 0.3 : 1;
+  const dull = (color: string) => new Color(color).multiplyScalar(dim);
+  const dust = dull(DUST[setting]);
+  const spray = dull(setting === "snow" ? "#f2f7ff" : "#c3d2de");
+  const smoke = dull("#d9d9de");
+  const soot = dull("#3a3436");
+
+  const quad = new PlaneGeometry(1, 1);
+  const geometry = new InstancedBufferGeometry();
+  geometry.setIndex(quad.getIndex());
+  geometry.setAttribute("position", quad.getAttribute("position"));
+  const attribute = (name: string, size: number) => {
+    const data = new InstancedBufferAttribute(new Float32Array(COUNT * size), size);
+    data.setUsage(DynamicDrawUsage);
+    geometry.setAttribute(name, data);
+    return data;
+  };
+  const spot = attribute("spot", 4);
+  const tint = attribute("tint", 4);
+  const kind = attribute("kind", 2);
+  geometry.instanceCount = 0;
+  const material = new ShaderMaterial({
+    vertexShader: VERTEX,
+    fragmentShader: FRAGMENT,
+    uniforms: { ...air },
+    transparent: true,
+    depthWrite: false,
+    blending: CustomBlending,
+    blendSrc: OneFactor,
+    blendDst: OneMinusSrcAlphaFactor,
+  });
+  const mesh = new Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+
+  let puffs: Array<Puff> = [];
+  const add = (
+    at: Vector3,
+    velocity: Vector3,
+    puff: Omit<Puff, "at" | "velocity" | "age" | "seed">,
+  ) => {
+    puffs.push({ at, velocity, age: 0, seed: Math.random(), ...puff });
+  };
+  const trail = (k: Kart, lift: number) => {
+    const fast = Math.abs(k.speed) / KART.maxSpeed;
+    const down = grounded(k) && k.hop === 0 && lift < 0.1;
+    for (const right of [-0.76, 0.76]) {
+      if (!down || fast < 0.15) {
+        break;
+      }
+      const wheel = from(k, 0, -0.9, 0.15, right);
+      if (Math.abs(k.lateral) > HALF) {
+        const size = [0.5, 1.9 + Math.random()] as const;
+        const look = { color: dust, alpha: 0.42, glow: 0, life: 0.7, fall: 1, drag: 2 };
+        add(wheel, drift(k, 0.25, 1.2, 1.8), { size, ...look });
+      } else if (k.spin > 0 || (Math.abs(k.controls.tilt) > 0.75 && fast > 0.7)) {
+        const look = { color: smoke, alpha: 0.24, glow: 0, life: 0.6, fall: -0.6, drag: 2 };
+        add(wheel, drift(k, 0.2, 0.8, 0.8), { size: [0.4, 1.7], ...look });
+      } else if (weather === "wet" && fast > 0.4) {
+        const look = { color: spray, alpha: 0.2 * fast, glow: 0, life: 0.45, fall: 5, drag: 1 };
+        add(wheel, drift(k, 0.35, 0.8, 2.6), { size: [0.3, 1.5], ...look });
+      }
+    }
+    if (k.boost > 0 && k.fall === 0) {
+      for (const right of [-0.2, 0.2]) {
+        const pipe = from(k, lift, -1.6, 0.48, right);
+        const hot = Math.random() < 0.5 ? FLAME : FIRE[0];
+        const look = { color: hot, alpha: 0.75, glow: 1, life: 0.16, fall: 0, drag: 0 };
+        add(pipe, drift(k, 0.72, 0.4, 0.2), { size: [0.62, 0.1], ...look });
+      }
+    }
+  };
+
+  /** Throws `n` puffs out of `at` in every direction at up to `speed` m/s. */
+  const burst = (
+    at: Vector3,
+    n: number,
+    speed: number,
+    puff: Omit<Puff, "at" | "velocity" | "age" | "seed" | "color">,
+    colors: ReadonlyArray<Color>,
+  ) => {
+    for (let i = 0; i < n; i++) {
+      const turn = Math.random() * 2 * Math.PI;
+      const up = Math.random();
+      const out = speed * (0.35 + 0.65 * Math.random());
+      const flat = Math.sqrt(1 - up * up) * out;
+      const velocity = new Vector3(Math.cos(turn) * flat, up * out, Math.sin(turn) * flat);
+      const life = puff.life * (0.6 + 0.4 * Math.random());
+      add(at.clone(), velocity, { ...puff, life, color: colors[i % colors.length] });
+    }
+  };
+  const sparks = (at: Vector3, n: number, colors: ReadonlyArray<Color> = [SPARK]) =>
+    burst(
+      at,
+      n,
+      9,
+      { size: [0.16, 0.05], alpha: 1, glow: 1, life: 0.55, fall: 16, drag: 0.5 },
+      colors,
+    );
+
+  const happen = (e: RaceEvent) => {
+    if (e.type === "bump") {
+      sparks(new Vector3(e.x, groundHeight(e.x, e.y) + 0.5, e.y), 10);
+      return;
+    }
+    const k = "kartId" in e ? race.karts.find((kart) => kart.id === e.kartId) : undefined;
+    if (!k) {
+      return;
+    }
+    const at = new Vector3(k.pos.x, groundHeight(k.pos.x, k.pos.y) + 0.7, k.pos.y);
+    if (e.type === "pickup") {
+      sparks(at.setY(at.y + 0.5), 22, PARTY);
+    } else if (e.type === "hit" && e.by === "banana") {
+      sparks(at, 12, [PARTY[0]]);
+    } else if (e.type === "hit") {
+      const big = e.by === "bomb" ? 1 : 0.6;
+      const heat = { alpha: 0.9, glow: 1, life: 0.5, fall: -2, drag: 4 };
+      burst(at, 26 * big, 13 * big, { size: [1.4 * big, 3.2 * big], ...heat }, FIRE);
+      const cloud = { alpha: 0.5, glow: 0, life: 1.5, fall: -1.5, drag: 3 };
+      burst(at, 18 * big, 9 * big, { size: [1.2 * big, 4.4 * big], ...cloud }, [soot, smoke]);
+      sparks(at, 34 * big);
+    }
+  };
+
+  let due = 0;
+  return {
+    update(events, poses, dt) {
+      events.forEach(happen);
+      due += dt;
+      while (due >= RATE) {
+        due -= RATE;
+        race.karts.forEach((k, i) => trail(k, poses[i].lift));
+        for (const r of race.rockets) {
+          const back = new Vector3(
+            r.pos.x - Math.cos(r.heading) * 0.7,
+            groundHeight(r.pos.x, r.pos.y) + 0.9,
+            r.pos.y - Math.sin(r.heading) * 0.7,
+          );
+          const still = () => new Vector3(spread(0.5), 0.3, spread(0.5));
+          const hot = { color: FIRE[0], alpha: 0.9, glow: 1, life: 0.14, fall: 0, drag: 0 };
+          add(back, still(), { size: [0.7, 0.2], ...hot });
+          const grey = { color: smoke, alpha: 0.35, glow: 0, life: 0.9, fall: -0.5, drag: 1 };
+          add(back.clone(), still(), { size: [0.4, 1.5], ...grey });
+        }
+      }
+      for (const p of puffs) {
+        p.age += dt;
+        p.velocity.multiplyScalar(Math.exp(-p.drag * dt));
+        p.velocity.y -= p.fall * dt;
+        p.at.addScaledVector(p.velocity, dt);
+      }
+      puffs = puffs.filter((p) => p.age < p.life).slice(-COUNT);
+      puffs.forEach((p, i) => {
+        const t = p.age / p.life;
+        const size = p.size[0] + (p.size[1] - p.size[0]) * Math.sqrt(t);
+        spot.setXYZW(i, p.at.x, p.at.y, p.at.z, size);
+        tint.setXYZW(i, p.color.r, p.color.g, p.color.b, p.alpha * (1 - t));
+        kind.setXY(i, p.glow, p.seed);
+      });
+      geometry.instanceCount = puffs.length;
+      for (const data of [spot, tint, kind]) {
+        data.needsUpdate = true;
+      }
+    },
+    dispose() {
+      scene.remove(mesh);
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}

@@ -36,7 +36,14 @@ export type DecorKind =
   | "tower"
   | "shop"
   | "fountain"
-  | "statue";
+  | "statue"
+  | "flag"
+  | "chevronL"
+  | "chevronR"
+  | "fans"
+  | "stall"
+  | "balloon"
+  | "car";
 
 export const TREE_KINDS: ReadonlyArray<DecorKind> = ["pine", "round", "poplar", "birch", "bushy"];
 
@@ -68,6 +75,8 @@ export const FOOTPRINT: Partial<Record<DecorKind, number>> = {
   shop: 7,
   fountain: 6,
   statue: 4,
+  stall: 2.6,
+  car: 2.2,
 };
 
 function mulberry32(seed: number): () => number {
@@ -127,10 +136,30 @@ interface Scatter {
   reach?: number;
   /** Face the nearest road instead of a random way. */
   facing?: boolean;
+  /** Stand together in groves with clearings between them. */
+  groves?: boolean;
 }
 
 /** Trees stand beyond the reach of a chase camera behind a kart at the fence. */
 const TALL = FENCE.offset + 6;
+
+/** How likely a tree grows at (x, y): groves about 40 m across. */
+const grove = (x: number, y: number) =>
+  0.5 + 0.7 * Math.sin(x * 0.075 + 1.7 * Math.cos(y * 0.04)) * Math.sin(y * 0.083 + x * 0.013);
+
+const BALLOONS: ReadonlyArray<Piece> = [
+  ["balloon", 175, -62],
+  ["balloon", 290, 48, 0.8],
+  ["balloon", 500, -58, 1.1],
+  ["balloon", 760, -70, 0.9],
+  ["balloon", 1000, 60],
+];
+
+/** Spectators and their stalls, wherever there is room by the fence. */
+const VISITORS: ReadonlyArray<Scatter> = [
+  { kinds: ["stall"], count: 16, scale: [0.95, 1.1], reach: FENCE.offset + 9, facing: true },
+  { kinds: ["fans"], count: 70, scale: [0.95, 1.1], reach: FENCE.offset + 6, facing: true },
+];
 
 /**
  * Landmark spots: straight ahead at the end of the start straight, inside the sweeper, inside the
@@ -139,6 +168,7 @@ const TALL = FENCE.offset + 6;
 const LAYOUT: Record<Setting, { pieces: Array<Piece>; scatter: Array<Scatter> }> = {
   meadow: {
     pieces: [
+      ...BALLOONS,
       ["windmill", 700, -50, 1.5],
       ["stones", 240, 34, 1.2],
       ...farm(150, -45),
@@ -152,8 +182,8 @@ const LAYOUT: Record<Setting, { pieces: Array<Piece>; scatter: Array<Scatter> }>
       ["house", 1062, 48],
     ],
     scatter: [
-      { kinds: TREE_KINDS, count: 460, scale: [0.7, 1.4], clear: TALL },
-      { kinds: ["bush"], count: 200, scale: [0.6, 1.3] },
+      { kinds: TREE_KINDS, count: 900, scale: [0.7, 1.5], clear: TALL, groves: true },
+      { kinds: ["bush"], count: 320, scale: [0.6, 1.3] },
       { kinds: ["flowers"], count: 130, scale: [0.8, 1.6] },
       { kinds: ["flowers"], count: 130, scale: [0.8, 1.6], reach: 22 },
       { kinds: ["rock"], count: 40, scale: [1.2, 2.1] },
@@ -161,6 +191,7 @@ const LAYOUT: Record<Setting, { pieces: Array<Piece>; scatter: Array<Scatter> }>
   },
   desert: {
     pieces: [
+      ...BALLOONS,
       ["pyramid", 175, -45, 1.3],
       ["pyramid", 690, 62, 1.6],
       ["pyramid", 730, 48, 0.8],
@@ -174,10 +205,10 @@ const LAYOUT: Record<Setting, { pieces: Array<Piece>; scatter: Array<Scatter> }>
     ],
     scatter: [
       { kinds: ["mesa"], count: 14, scale: [0.7, 1.4], clear: 28 },
-      { kinds: ["cactus"], count: 170, scale: [0.7, 1.4], clear: TALL },
-      { kinds: ["palm"], count: 50, scale: [0.8, 1.3], clear: TALL, reach: 45 },
-      { kinds: ["scrub"], count: 190, scale: [0.6, 1.2] },
-      { kinds: ["boulder"], count: 100, scale: [0.8, 2.6] },
+      { kinds: ["cactus"], count: 260, scale: [0.7, 1.4], clear: TALL },
+      { kinds: ["palm"], count: 150, scale: [0.8, 1.4], clear: TALL, reach: 45, groves: true },
+      { kinds: ["scrub"], count: 300, scale: [0.6, 1.2] },
+      { kinds: ["boulder"], count: 150, scale: [0.8, 2.6] },
     ],
   },
   snow: {
@@ -193,9 +224,9 @@ const LAYOUT: Record<Setting, { pieces: Array<Piece>; scatter: Array<Scatter> }>
       ["cabin", 1012, 40, 1.1],
     ],
     scatter: [
-      { kinds: ["snowpine"], count: 430, scale: [0.7, 1.6], clear: TALL },
+      { kinds: ["snowpine"], count: 850, scale: [0.7, 1.7], clear: TALL, groves: true },
       { kinds: ["snowman"], count: 26, scale: [0.9, 1.4], reach: 24 },
-      { kinds: ["snowrock"], count: 110, scale: [0.8, 2.2] },
+      { kinds: ["snowrock"], count: 160, scale: [0.8, 2.2] },
     ],
   },
   city: {
@@ -208,8 +239,9 @@ const LAYOUT: Record<Setting, { pieces: Array<Piece>; scatter: Array<Scatter> }>
     scatter: [
       { kinds: ["tower"], count: 60, scale: [0.8, 1.25], reach: 52, facing: true },
       { kinds: ["shop"], count: 40, scale: [0.9, 1.1], reach: 32, facing: true },
-      { kinds: ["round", "poplar", "bushy"], count: 190, scale: [0.6, 1], clear: TALL },
-      { kinds: ["bush"], count: 110, scale: [0.6, 1], reach: 24 },
+      { kinds: ["car"], count: 60, scale: [0.95, 1.1], reach: 18, facing: true },
+      { kinds: ["round", "poplar", "bushy"], count: 330, scale: [0.6, 1.1], clear: TALL },
+      { kinds: ["bush"], count: 200, scale: [0.6, 1], reach: 24 },
       { kinds: ["flowers"], count: 90, scale: [0.8, 1.4], reach: 22 },
     ],
   },
@@ -228,6 +260,15 @@ function build(setting: Setting): Array<Decor> {
     for (let a = from; a <= to; a += 5) {
       put("tyres", a, -Math.sign(turnAt(a)) * (FENCE.offset + 3), random() * Math.PI);
     }
+    // Boards behind the tyres point the way round, facing the karts that come in.
+    for (let a = from; a <= to; a += 9) {
+      const way = Math.sign(turnAt(a));
+      put(way > 0 ? "chevronR" : "chevronL", a, -way * (FENCE.offset + 4.6), Math.PI - way * 0.5);
+    }
+  }
+  for (let a = 24; a <= 132; a += 12) {
+    put("flag", a, FENCE.offset + 2.2, 0);
+    put("flag", a, -(FENCE.offset + 2.2), 0);
   }
   const { pieces, scatter } = LAYOUT[setting];
   for (const [kind, along, lateral, scale, turn = 0] of pieces) {
@@ -241,7 +282,7 @@ function build(setting: Setting): Array<Decor> {
   const minY = b.minY - margin;
   const spanX = b.maxX + margin - minX;
   const spanY = b.maxY + margin - minY;
-  for (const s of scatter) {
+  for (const s of [...VISITORS, ...scatter]) {
     const { clear = FENCE.offset + 3, reach = Infinity } = s;
     let placed = 0;
     // The tries are capped: a crowded band simply ends up with fewer pieces.
@@ -261,6 +302,7 @@ function build(setting: Setting): Array<Decor> {
         distance < clear + radius ||
         distance > reach ||
         !free ||
+        (s.groves === true && random() > grove(pos.x, pos.y)) ||
         nearGorge(along, lateral, 4 + radius)
       ) {
         continue;

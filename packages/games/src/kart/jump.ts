@@ -1,6 +1,6 @@
 import { Color, DoubleSide } from "three";
 import type { Lane, P3, WorldMesh } from "./mesh.ts";
-import { OVER_GROUND, Tris, side } from "./mesh.ts";
+import { OVER_GROUND, SHADOW, Tris, side } from "./mesh.ts";
 import { PIT_DEPTH, RAMP, rampHeight } from "./pose.ts";
 import type { Surfaces } from "./surface.ts";
 import { groundHeight } from "./terrain.ts";
@@ -133,6 +133,7 @@ export function buildJumps(
 
   const ramp = deck.mesh(surfaces.ramp());
   ramp.castShadow = true;
+  ramp.layers.enable(SHADOW.still);
   return [
     ramp,
     panels.mesh(surfaces.panel()),

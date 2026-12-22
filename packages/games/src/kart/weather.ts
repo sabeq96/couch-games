@@ -12,14 +12,16 @@ import {
   Vector3,
 } from "three";
 import type { Object3D } from "three";
-import type { Conditions } from "./conditions.ts";
+import type { Conditions, Setting, TimeOfDay } from "./conditions.ts";
+import type { Look } from "./look.ts";
+import type { Air } from "./shader.ts";
+import { HAZE_COLOR, NOISE } from "./shader.ts";
 
 /** Camera layer of the sky and the rain: the chase cameras see it, the overview doesn't. */
 export const WEATHER_LAYER = 1;
 
 export interface WeatherView {
   objects: Array<Object3D>;
-  update(dt: number): void;
   dispose(): void;
 }
 
@@ -33,34 +35,21 @@ const SKY_VERTEX = /* glsl */ `
 `;
 
 const SKY_FRAGMENT = /* glsl */ `
-  uniform vec3 horizon;
+  ${NOISE}
+  ${HAZE_COLOR}
   uniform vec3 zenith;
   uniform vec3 cloud;
   uniform vec3 shade;
   uniform float cover;
-  uniform float time;
+  /** How clearly the sun or moon shows, 0…1. */
+  uniform float clear;
   varying vec3 vDir;
 
-  float hash(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
-  }
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
-      f.y
-    );
-  }
-  float fbm(vec2 p) {
+  float puffs(vec2 p) {
     float sum = 0.0;
     float amp = 0.5;
-    for (int i = 0; i < 4; i++) {
-      sum += amp * noise(p);
+    for (int i = 0; i < 5; i++) {
+      sum += amp * sNoise(p);
       p = p * 2.03 + 17.0;
       amp *= 0.5;
     }
@@ -70,13 +59,46 @@ const SKY_FRAGMENT = /* glsl */ `
   void main() {
     vec3 dir = normalize(vDir);
     float up = max(dir.y, 0.0);
-    vec3 col = mix(horizon, zenith, smoothstep(0.0, 0.55, up));
+    float near = max(dot(dir, sunDir), 0.0);
+    vec3 col = mix(hazeAlong(dir, skyColor), zenith, pow(smoothstep(0.0, 0.7, up), 0.7));
+
+    #ifdef NIGHT
+      vec2 grid = dir.xz / (up + 0.35) * 60.0;
+      vec2 cell = floor(grid);
+      float pick = sHash(cell + 500.0);
+      vec2 off = fract(grid) - 0.3 - 0.4 * vec2(sHash(cell + 511.0), sHash(cell + 523.0));
+      float twinkle = 0.65 + 0.35 * sin(surfaceTime * (1.0 + 3.0 * pick) + pick * 90.0);
+      float star = step(0.9, pick) * smoothstep(0.16, 0.0, length(off)) * twinkle;
+      col += vec3(1.5, 1.6, 1.9) * star * (pick - 0.88) * 9.0 * clear * smoothstep(0.02, 0.2, up);
+      #ifdef AURORA
+        vec2 far = dir.xz / (up + 0.3);
+        float bend = sNoise(vec2(far.x * 1.1 + surfaceTime * 0.03, surfaceTime * 0.02));
+        for (int k = 0; k < 2; k++) {
+          float band = far.y * (k == 0 ? 1.0 : -1.0) - 0.9 + 1.1 * (bend - 0.5);
+          float ray = 0.45 + 0.55 * sNoise(vec2(far.x * 11.0 + float(k) * 9.0, surfaceTime * 0.25));
+          float curtain = exp(-abs(band) * (band > 0.0 ? 2.2 : 7.0)) * ray * smoothstep(0.02, 0.25, up);
+          col += mix(vec3(0.05, 0.75, 0.42), vec3(0.42, 0.18, 0.8), smoothstep(0.2, 0.7, up)) * curtain * 0.55;
+        }
+      #endif
+      // A moon with darker seas.
+      float disc = smoothstep(0.99885, 0.999, near);
+      vec3 moon = vec3(1.7, 1.75, 1.85) * (0.72 + 0.4 * sFbm(dir.xy * 60.0));
+      col = mix(col, moon, disc * clear);
+      col += hazeGlow * clear * (0.5 * pow(near, 220.0) + 0.22 * pow(near, 14.0));
+    #else
+      col += sunColor * clear * (3.0 * smoothstep(0.9988, 0.9993, near) + 0.22 * pow(near, 260.0));
+      col += hazeGlow * clear * 0.28 * pow(near, 9.0);
+    #endif
+
     // Clouds on a flat layer overhead: they shrink and crowd toward the horizon.
-    vec2 p = dir.xz / (up + 0.12) * 1.3 + vec2(time * 0.02, time * 0.008);
-    float n = fbm(p);
-    float mask = smoothstep(1.0 - cover, 1.18 - cover, n) * smoothstep(0.015, 0.12, up);
-    float thick = smoothstep(1.05 - cover, 1.4 - cover, fbm(p + vec2(0.12, 0.08)));
-    col = mix(col, mix(cloud, shade, thick), mask * 0.92);
+    vec2 p = dir.xz / (up + 0.14) * 1.15 + vec2(surfaceTime * 0.018, surfaceTime * 0.007);
+    float n = puffs(p);
+    float mask = smoothstep(1.0 - cover, 1.13 - cover, n) * smoothstep(0.01, 0.1, up);
+    // Thick where the cloud goes on toward the sun: that side is in its own shade.
+    float thick = smoothstep(0.96 - cover, 1.32 - cover, puffs(p + normalize(sunDir.xz) * 0.13));
+    vec3 body = mix(cloud, shade, thick);
+    body += hazeGlow * clear * pow(near, 5.0) * (1.0 - thick) * 0.7;
+    col = mix(col, mix(body, hazeAlong(dir, skyColor), 0.55 * smoothstep(0.3, 0.0, up)), mask * 0.94);
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
   }
@@ -89,19 +111,22 @@ const FALL_VERTEX = /* glsl */ `
   uniform vec3 velocity;
   uniform vec2 size;
   uniform float sway;
-  uniform float time;
+  /** 1 for specks that light up and go out by themselves. */
+  uniform float pulse;
+  uniform float surfaceTime;
   varying vec2 vUv;
   varying float vFade;
   void main() {
     vUv = uv;
-    vec3 p = seed * box + velocity * time * (0.8 + 0.4 * seed.x);
-    p.xz += sway * vec2(sin(time * 1.3 + seed.y * 40.0), cos(time * 1.1 + seed.z * 40.0));
+    vec3 p = seed * box + velocity * surfaceTime * (0.8 + 0.4 * seed.x);
+    p.xz += sway * vec2(sin(surfaceTime * 1.3 + seed.y * 40.0), cos(surfaceTime * 1.1 + seed.z * 40.0));
     vec3 rel = mod(p - cameraPosition, box) - 0.5 * box;
     vec3 along = normalize(velocity);
     vec3 across = normalize(cross(along, rel));
     vec3 tall = sway > 0.0 ? normalize(cross(across, rel)) : along;
     float d = length(rel);
     vFade = smoothstep(1.0, 3.0, d) * (1.0 - smoothstep(0.35 * box.x, 0.5 * box.x, d));
+    vFade *= mix(1.0, smoothstep(0.0, 0.8, sin(surfaceTime * 1.6 + seed.x * 60.0)), pulse);
     vec3 world = cameraPosition + rel + across * position.x * size.x + tall * position.y * size.y;
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
   }
@@ -121,35 +146,108 @@ const FALL_FRAGMENT = /* glsl */ `
   }
 `;
 
-const RAIN = {
+/** Something in the air: how many specks fill a box (m) around the camera, and how they move. */
+interface Specks {
+  count: number;
+  box: Vector3;
+  velocity: Vector3;
+  /** Width and length, m. */
+  size: Vector2;
+  sway: number;
+  opacity: number;
+  color: string;
+  /** Above 1 it glows. */
+  bright?: number;
+  pulse?: boolean;
+}
+
+const RAIN: Specks = {
   count: 3500,
   box: new Vector3(36, 18, 36),
   velocity: new Vector3(3, -26, 1.5),
   size: new Vector2(0.03, 0.9),
   sway: 0,
   opacity: 0.45,
+  color: "#e4eef8",
 };
-const SNOW = {
+const SNOW: Specks = {
   count: 3500,
   box: new Vector3(40, 20, 40),
   velocity: new Vector3(1.2, -2.6, 0.6),
   size: new Vector2(0.11, 0.11),
   sway: 0.6,
   opacity: 0.9,
+  color: "#eef4fc",
+};
+const NIGHT_FALL = "#8fa3d8";
+
+const DRIFTING = {
+  box: new Vector3(44, 13, 44),
+  velocity: new Vector3(0.9, -0.35, 0.5),
+  size: new Vector2(0.1, 0.13),
+  sway: 0.9,
+  opacity: 0.9,
+};
+const FIREFLIES: Specks = {
+  ...DRIFTING,
+  count: 260,
+  velocity: new Vector3(0.12, 0.05, 0.08),
+  size: new Vector2(0.11, 0.11),
+  sway: 1.4,
+  color: "#d8ff5a",
+  bright: 4,
+  pulse: true,
+};
+
+/** What drifts through dry air in each setting. */
+const MOTES: Record<Setting, Record<TimeOfDay, Specks>> = {
+  meadow: {
+    day: { ...DRIFTING, count: 420, color: "#ffe3ee" },
+    night: FIREFLIES,
+  },
+  desert: {
+    day: {
+      ...DRIFTING,
+      count: 700,
+      velocity: new Vector3(5, -0.2, 2.6),
+      size: new Vector2(0.05, 0.05),
+      opacity: 0.6,
+      color: "#ffdba0",
+    },
+    night: { ...FIREFLIES, count: 90, color: "#ffb35a", bright: 3 },
+  },
+  snow: {
+    day: { ...DRIFTING, count: 700, size: new Vector2(0.06, 0.06), color: "#ffffff" },
+    night: { ...DRIFTING, count: 700, size: new Vector2(0.06, 0.06), color: "#c4dcff" },
+  },
+  city: {
+    day: { ...DRIFTING, count: 200, color: "#f0b04a" },
+    night: { ...FIREFLIES, count: 80, color: "#ffcf80", bright: 2 },
+  },
 };
 
 const COVER = { clear: 0.5, overcast: 0.72, wet: 0.8 };
 
-/** Drifting clouds over a sky that meets the fog at the horizon, and rain or snow when wet. */
+/** The sky with its sun or moon and drifting clouds, and what falls or floats through the air. */
 export function buildWeather(
   { setting, time, weather }: Conditions,
-  sky: { horizon: Color; zenith: Color },
+  look: Look,
+  air: Air,
 ): WeatherView {
   const night = time === "night";
-  const clock = { value: 0 };
-  const grey = weather !== "clear";
-  const cloud = new Color(night ? "#39436b" : grey ? "#c3cad2" : "#ffffff");
-  const shade = new Color(night ? "#1a2040" : grey ? "#8a949f" : "#c9d6e2");
+  const wet = weather === "wet";
+  const dull = weather !== "clear";
+  const cloud = new Color(night ? "#3d4a7c" : dull ? "#b9c2cd" : "#ffffff");
+  const shade = new Color(night ? "#151b3a" : dull ? "#6f7c8c" : "#9db6d8");
+  if (!dull) {
+    // Lit by the low sun on top, by the horizon from below.
+    cloud.lerp(look.glow, night ? 0.2 : 0.3);
+    shade.lerp(look.horizon, 0.35);
+  }
+  const defines: Record<string, string> = night ? { NIGHT: "" } : {};
+  if (night && setting === "snow" && !dull) {
+    defines.AURORA = "";
+  }
   const dome = new Mesh(
     new SphereGeometry(1, 24, 16),
     new ShaderMaterial({
@@ -157,52 +255,51 @@ export function buildWeather(
       fragmentShader: SKY_FRAGMENT,
       side: BackSide,
       depthWrite: false,
+      defines,
       uniforms: {
-        horizon: { value: sky.horizon },
-        zenith: { value: sky.zenith },
+        ...air,
+        zenith: { value: look.zenith },
         cloud: { value: cloud },
         shade: { value: shade },
         cover: { value: COVER[weather] },
-        time: clock,
+        clear: { value: { clear: 1, overcast: 0.25, wet: 0.08 }[weather] },
       },
     }),
   );
   // Last of the solid things: only where nothing else covers the sky.
   dome.renderOrder = 2;
-  const objects: Array<Mesh<SphereGeometry | InstancedBufferGeometry, ShaderMaterial>> = [dome];
 
-  if (weather === "wet") {
-    const kind = setting === "snow" ? SNOW : RAIN;
-    const quad = new PlaneGeometry(1, 1);
-    const geo = new InstancedBufferGeometry();
-    geo.setIndex(quad.getIndex());
-    geo.setAttribute("position", quad.getAttribute("position"));
-    geo.setAttribute("uv", quad.getAttribute("uv"));
-    geo.instanceCount = kind.count;
-    const seeds = Float32Array.from({ length: kind.count * 3 }, () => Math.random());
-    geo.setAttribute("seed", new InstancedBufferAttribute(seeds, 3));
-    objects.push(
-      new Mesh(
-        geo,
-        new ShaderMaterial({
-          vertexShader: FALL_VERTEX,
-          fragmentShader: FALL_FRAGMENT,
-          transparent: true,
-          side: DoubleSide, // rain streaks may face either way
-          depthWrite: false,
-          uniforms: {
-            box: { value: kind.box },
-            velocity: { value: kind.velocity },
-            size: { value: kind.size },
-            sway: { value: kind.sway },
-            opacity: { value: kind.opacity },
-            color: { value: new Color(night ? "#8fa3d8" : "#e4eef8") },
-            time: clock,
-          },
-        }),
-      ),
-    );
-  }
+  const fall = setting === "snow" ? SNOW : RAIN;
+  const kind = wet ? { ...fall, color: night ? NIGHT_FALL : fall.color } : MOTES[setting][time];
+  const quad = new PlaneGeometry(1, 1);
+  const geo = new InstancedBufferGeometry();
+  geo.setIndex(quad.getIndex());
+  geo.setAttribute("position", quad.getAttribute("position"));
+  geo.setAttribute("uv", quad.getAttribute("uv"));
+  geo.instanceCount = kind.count;
+  const seeds = Float32Array.from({ length: kind.count * 3 }, () => Math.random());
+  geo.setAttribute("seed", new InstancedBufferAttribute(seeds, 3));
+  const specks = new Mesh(
+    geo,
+    new ShaderMaterial({
+      vertexShader: FALL_VERTEX,
+      fragmentShader: FALL_FRAGMENT,
+      transparent: true,
+      side: DoubleSide, // rain streaks may face either way
+      depthWrite: false,
+      uniforms: {
+        box: { value: kind.box },
+        velocity: { value: kind.velocity },
+        size: { value: kind.size },
+        sway: { value: kind.sway },
+        opacity: { value: kind.opacity },
+        pulse: { value: kind.pulse ? 1 : 0 },
+        color: { value: new Color(kind.color).multiplyScalar(kind.bright ?? 1) },
+        surfaceTime: air.surfaceTime,
+      },
+    }),
+  );
+  const objects = [dome, specks];
   for (const o of objects) {
     // Both follow the camera in their shaders, so their own bounds mean nothing.
     o.frustumCulled = false;
@@ -210,9 +307,6 @@ export function buildWeather(
   }
   return {
     objects,
-    update(dt) {
-      clock.value += dt;
-    },
     dispose() {
       for (const o of objects) {
         o.geometry.dispose();

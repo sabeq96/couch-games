@@ -13,9 +13,11 @@ A three-lap kart race for 1–4 players in split screen, against bots. What ever
 - **Jump.** As a player I want one big jump on the back straight, a tall ramp launching karts over a wide gorge, where enough speed carries me over (I keep my speed in the air, even when bumped) and too little drops me in and restarts me just after it from a standstill, so that taking it fast is the high point of the lap.
 - **Boost pads.** As a player I want glowing arrow pads on the straights that give me a one-second boost when I drive over them, so that picking my line through the lap pays off.
 - **Place labels.** As a player I want to see the place, in the kart's colour, above the nearest karts in my view so that I know who I am fighting.
-- **Day or night.** As a player I want each race to be randomly by day or by night (moonlight, headlights and lamps along the track) so that races look different.
-- **Settings.** As a player I want each race to be randomly set in a meadow, a desert, snow or a city, each with its own plants, buildings and monuments, so that races look different.
+- **Day or night.** As a player I want each race to be randomly by day (a low sun and long shadows) or by night (a moon and stars, headlights, lit windows and lamps along the track) so that races look different.
+- **Settings.** As a player I want each race to be randomly set in a meadow, a desert, snow or a city, each with its own plants, buildings, monuments and horizon, thick with trees, grass that bends in the wind, spectators, stalls and flags, so that races look different.
 - **Weather.** As a player I want drifting clouds and randomly clear, overcast or wet races (rain, or snowfall in the snow; never in the desert) that don't change how my kart drives, so that races have different moods.
+- **Air.** As a player I want petals, fireflies, sand or snowflakes to drift through the air, and northern lights over the snow on clear nights, so that the world feels alive.
+- **Effects.** As a player I want dust and spray behind wheels, skid marks from tight turns and hard braking, flames while boosting, smoke behind rockets, sparks on bumps and big explosions, so that I see and feel what karts do.
 - **Hills.** As a player I want the road to climb and drop over hills that don't change how my kart drives, so that the track feels less flat.
 - **Surfaces.** As a player I want the road and the ground to look like real materials (worn asphalt, puddles in the rain, drifted snow and sand, grass, pavement) so that the track isn't plain.
 
@@ -32,17 +34,20 @@ Layout `tilt-abx`, read in `Race.input`.
 
 ## Architecture
 
-| Part                       | Modules                                                                                      |
-| -------------------------- | -------------------------------------------------------------------------------------------- |
-| Rules, pure                | `race.ts` (laps, places, items in play), `kart.ts` (driving), `track.ts`, `items.ts`         |
-| Bots                       | `bots.ts`, through the same input as players                                                 |
-| What is where, pure        | `conditions.ts`, `terrain.ts`, `decor.ts`, `pose.ts`                                         |
-| Drawing: the world         | `world.ts` with `surface.ts`, `weather.ts`, `jump.ts`, `pads.ts`, `decorParts.ts`, `mesh.ts` |
-| Drawing: karts and effects | `actors.ts`, `kartModel.ts`, `blast.ts`                                                      |
-| Views and HUD              | `views.ts`, `labels.ts`, `hud.ts`                                                            |
-| Wiring                     | `index.ts`                                                                                   |
+| Part                       | Modules                                                                                                                                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rules, pure                | `race.ts` (laps, places, items in play), `kart.ts` (driving), `track.ts`, `items.ts`                                                                                                        |
+| Bots                       | `bots.ts`, through the same input as players                                                                                                                                                |
+| What is where, pure        | `conditions.ts`, `terrain.ts`, `decor.ts`, `pose.ts`                                                                                                                                        |
+| Drawing: light and shaders | `look.ts` (light, sky and haze of a race), `shader.ts` (what every lit material shares), `picture.ts` (all views in one picture, with glow)                                                 |
+| Drawing: the world         | `world.ts` with `ground.ts`, `grass.ts`, `surface.ts`, `scenery.ts`, `decorParts.ts`, `backdrop.ts` (the horizon), `weather.ts` (sky and air), `jump.ts`, `pads.ts`, `mesh.ts`, `canvas.ts` |
+| Drawing: karts and effects | `actors.ts`, `kartModel.ts`, `itemModels.ts`, `effects.ts`, `skids.ts`                                                                                                                      |
+| Views and HUD              | `views.ts`, `labels.ts`, `hud.ts`                                                                                                                                                           |
+| Wiring                     | `index.ts`                                                                                                                                                                                  |
 
 The rules see a flat 2D track. Hills, the ramp's shape, settings, weather and time of day are only drawn, so they never change how a kart drives.
+
+What keeps 4 views fast: all views are drawn into one picture before the glow, scenery and grass are split into blocks so a view skips those it doesn't see or the haze hides, a scenery block further off is drawn as at most two simple meshes instead of in full detail (plus its lit windows and glowing parts), and grass fades out a short way from the camera. The shadows of the still world are drawn once per race, so leaves sway but their shadows don't; only those of karts, items and windmill sails are drawn every frame (`SHADOW` in `mesh.ts`, joined in `shader.ts`).
 
 ## Glossary
 

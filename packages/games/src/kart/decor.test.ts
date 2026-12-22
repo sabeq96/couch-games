@@ -5,11 +5,24 @@ import { FOOTPRINT, TREE_KINDS, decorFor, nearGorge } from "./decor.ts";
 import { FENCE, locate } from "./track.ts";
 
 const LANDMARKS: Record<(typeof SETTINGS)[number], Array<DecorKind>> = {
-  meadow: ["windmill", "stones", "church", "house", "barn", "haystack", "bush", "flowers", "rock"],
-  desert: ["pyramid", "obelisk", "adobe", "mesa", "cactus", "palm", "scrub", "boulder"],
+  meadow: [
+    "balloon",
+    "windmill",
+    "stones",
+    "church",
+    "house",
+    "barn",
+    "haystack",
+    "bush",
+    "flowers",
+    "rock",
+  ],
+  desert: ["balloon", "pyramid", "obelisk", "adobe", "mesa", "cactus", "palm", "scrub", "boulder"],
   snow: ["ice", "cabin", "snowman", "snowpine", "snowrock"],
-  city: ["statue", "fountain", "tower", "shop", "round", "bush", "flowers"],
+  city: ["statue", "fountain", "tower", "shop", "car", "round", "bush", "flowers"],
 };
+
+const EVERYWHERE: Array<DecorKind> = ["tyres", "chevronL", "chevronR", "flag", "fans", "stall"];
 
 describe.each(SETTINGS)("%s scenery", (setting) => {
   const decor = decorFor(setting);
@@ -37,14 +50,14 @@ describe.each(SETTINGS)("%s scenery", (setting) => {
   it("has its landmarks, one start gantry and one grandstand", () => {
     expect(count("gantry")).toBe(1);
     expect(count("grandstand")).toBe(1);
-    for (const kind of ["tyres" as const, ...LANDMARKS[setting]]) {
+    for (const kind of [...EVERYWHERE, ...LANDMARKS[setting]]) {
       expect(count(kind), kind).toBeGreaterThan(0);
     }
   });
 
   it("fills the world without flooding it", () => {
-    expect(decor.length).toBeGreaterThan(400);
-    expect(decor.length).toBeLessThan(1100);
+    expect(decor.length).toBeGreaterThan(900);
+    expect(decor.length).toBeLessThan(2000);
   });
 });
 

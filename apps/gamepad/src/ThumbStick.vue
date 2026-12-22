@@ -78,7 +78,7 @@ useLetGo(releaseStick);
       <span class="absolute inset-y-0 right-1.5 flex items-center text-xs opacity-40">▶</span>
       <div
         data-knob
-        class="absolute top-1/2 left-1/2 size-16 rounded-full bg-linear-to-b from-primary to-primary/60 shadow-[0_6px_10px_rgb(0_0_0/0.5),inset_0_2px_0_rgb(255_255_255/0.35)]"
+        class="absolute top-1/2 left-1/2 size-16 rounded-full bg-primary shadow-[0_6px_0_color-mix(in_oklab,var(--gold)_55%,var(--wood)),inset_0_3px_0_rgb(255_255_255/0.35)]"
         :style="{ translate: `calc(-50% + ${knob.x}px) calc(-50% + ${knob.y}px)` }"
       ></div>
     </div>

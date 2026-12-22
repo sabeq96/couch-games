@@ -46,12 +46,12 @@ function confirmQuit() {
 <template>
   <div class="flex min-h-screen flex-col">
     <header class="flex items-center justify-between p-4">
-      <span class="text-xl font-bold"
+      <span class="text-xl font-black"
         ><span v-if="isLeader" title="Leader">👑 </span>{{ state.name }}</span
       >
       <button
         v-if="isLeader && state.room?.inGame"
-        class="btn btn-sm btn-error"
+        class="btn btn-sm btn-error rounded-full font-extrabold shadow-(--toy-shadow)"
         @click="confirmQuit"
       >
         Quit

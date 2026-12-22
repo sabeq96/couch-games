@@ -59,23 +59,23 @@ useLetGo(release);
 </template>
 
 <style scoped>
-/* A chunky key: the dark edge below it shrinks as it is pushed in. */
+/* A chunky key: the darker edge below it shrinks as it is pushed in. */
 .face {
-  --edge: color-mix(in oklab, var(--key) 55%, black);
-  background: color-mix(in oklab, var(--key) 75%, black);
+  --edge: color-mix(in oklab, var(--key) 55%, var(--wood));
+  background: var(--key);
   color: var(--on-key);
   box-shadow:
     0 8px 0 var(--edge),
-    inset 0 3px 0 rgb(255 255 255 / 0.25);
+    inset 0 3px 0 rgb(255 255 255 / 0.3);
   translate: 0 -8px;
   margin-top: 8px;
 }
 .face.pressed {
-  background: var(--key);
+  background: color-mix(in oklab, var(--key) 80%, white);
   translate: 0 -2px;
   box-shadow:
     0 2px 0 var(--edge),
-    inset 0 6px 14px rgb(0 0 0 / 0.35);
+    inset 0 6px 14px rgb(59 36 24 / 0.3);
 }
 /* A and B have the same colours in the menu and in games. */
 .a {
@@ -88,10 +88,10 @@ useLetGo(release);
 }
 .x {
   --key: var(--color-accent);
-  --on-key: color-mix(in oklab, var(--color-accent) 12%, white); /* its own is too dark here */
+  --on-key: var(--color-accent-content);
 }
 .arrow {
-  --key: color-mix(in oklab, var(--color-base-content) 40%, var(--color-base-100));
-  --on-key: var(--color-base-content);
+  --key: var(--timber);
+  --on-key: var(--wood);
 }
 </style>

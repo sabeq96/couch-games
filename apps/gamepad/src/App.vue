@@ -41,16 +41,16 @@ function submit() {
 </script>
 
 <template>
-  <main class="min-h-screen bg-base-200 text-base-content" data-theme="dark">
+  <main class="min-h-screen bg-base-200 text-base-content">
     <form
       v-if="state.status !== 'joined'"
       class="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-5 p-6"
       @submit.prevent="submit"
     >
-      <h1 class="text-center text-5xl font-bold">Couch Games</h1>
+      <h1 class="text-center text-5xl font-black text-primary">Couch Games</h1>
       <input
         v-model="code"
-        class="input input-xl w-full text-center tracking-widest uppercase"
+        class="input input-xl w-full rounded-full bg-base-300 text-center font-black tracking-widest uppercase"
         placeholder="CODE"
         maxlength="4"
         required
@@ -60,13 +60,16 @@ function submit() {
       />
       <input
         v-model="name"
-        class="input input-xl w-full text-center"
+        class="input input-xl w-full rounded-full bg-base-300 text-center font-extrabold"
         placeholder="Your name"
         maxlength="12"
         required
         autocomplete="off"
       />
-      <button class="btn btn-primary btn-xl" :disabled="state.status === 'connecting'">
+      <button
+        class="btn btn-primary btn-xl rounded-full font-black shadow-(--toy-shadow) active:translate-y-1 active:shadow-none"
+        :disabled="state.status === 'connecting'"
+      >
         {{ state.status === "connecting" ? "Joining…" : "Join" }}
       </button>
     </form>
@@ -75,11 +78,12 @@ function submit() {
       v-else-if="layout === null"
       class="flex min-h-screen flex-col items-center gap-6 p-6 text-center"
     >
-      <h1 v-if="!showQuit" class="text-3xl font-bold">{{ state.name }}</h1>
-      <ul class="text-2xl">
+      <h1 v-if="!showQuit" class="text-3xl font-black">{{ state.name }}</h1>
+      <ul class="flex w-full max-w-sm flex-col gap-3 text-2xl font-extrabold">
         <li
           v-for="p in state.room?.players ?? []"
           :key="p.id"
+          class="rounded-full bg-base-300 px-4 py-2 shadow-(--toy-shadow)"
           :class="{ 'opacity-40': !p.connected }"
         >
           {{ p.name }}
@@ -93,7 +97,9 @@ function submit() {
       <component :is="layout" />
     </GamepadFrame>
     <div v-if="state.toast" class="toast toast-top toast-center">
-      <div class="alert alert-error text-xl">{{ state.toast }}</div>
+      <div class="alert alert-error rounded-full text-xl font-extrabold shadow-(--toy-shadow)">
+        {{ state.toast }}
+      </div>
     </div>
     <VersionTag />
   </main>

@@ -1,7 +1,5 @@
 /* The values of DESIGN.md, for pages. An app imports this after Tailwind and daisyUI. */
-@import "@fontsource/nunito/600.css";
-@import "@fontsource/nunito/800.css";
-@import "@fontsource/nunito/900.css";
+@import "./base.css";
 
 @plugin "daisyui/theme" {
   name: "toybox";
@@ -34,20 +32,4 @@
   --border: 2px;
   --depth: 1;
   --noise: 0;
-}
-
-:root {
-  --page: #1f5c5a;
-  --wood: #3b2418;
-  --cream: #fff3d6;
-  --gold: #f2c230;
-  --brick: #a8432f;
-  --toy-font: "Nunito", ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
-  /* A hard shadow straight down, like a block on a table. */
-  --toy-shadow: 0 0.4rem 0 rgb(0 0 0 / 0.28);
-}
-
-body {
-  font-family: var(--toy-font);
-  font-weight: 600;
 }

@@ -1,16 +1,12 @@
+@import "@couch/theme/base.css";
+
 :root {
   color-scheme: dark;
-  --bg: #12403f;
-  --deep: #0c2f2f;
-  --ink: #fdeed3;
-  --soft: #b9d3c3;
-  --shell: #f3dcb4;
-  --dark: #3a2420;
-  --hot: #ff6b4a;
-  --menu: #ffb84d;
-  --kart: #ff8f6b;
-  --sumo: #8fd0a0;
-  --pong: #7fc8d8;
+  /* The colour of each tape in the music player. */
+  --menu: var(--gold);
+  --kart: var(--amber);
+  --sumo: var(--sprout);
+  --pong: var(--aqua);
 }
 * {
   box-sizing: border-box;
@@ -23,17 +19,14 @@ body,
 }
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font:
-    16px/1.5 Rubik,
-    system-ui,
-    sans-serif;
+  background: var(--page);
+  color: var(--cream);
+  font-size: 16px;
+  line-height: 1.5;
 }
 h1,
 h2 {
-  font-family: Chango, Rubik, sans-serif;
-  font-weight: 400;
+  font-weight: 900;
   line-height: 1.1;
   margin: 0;
 }
@@ -41,14 +34,12 @@ p {
   margin: 0;
 }
 button {
-  font:
-    500 15px/1.2 Rubik,
-    system-ui,
-    sans-serif;
+  font: 800 15px/1.2 var(--toy-font);
   color: inherit;
-  background: var(--deep);
+  background: var(--wood);
   border: 0;
-  border-radius: 12px;
+  border-radius: 999px;
+  box-shadow: var(--toy-shadow);
   min-height: 44px;
   padding: 0 16px;
   cursor: pointer;
@@ -56,10 +47,10 @@ button {
 }
 button[aria-pressed="true"],
 a[aria-current="page"] {
-  background: var(--ink);
-  color: var(--dark);
+  background: var(--gold);
+  color: var(--wood);
 }
 :focus-visible {
-  outline: 3px solid var(--hot);
+  outline: 3px solid var(--gold);
   outline-offset: 2px;
 }

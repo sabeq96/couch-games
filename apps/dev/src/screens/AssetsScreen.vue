@@ -200,6 +200,7 @@ input[type="search"] {
 }
 .card {
   display: grid;
+  border-radius: 20px;
   justify-items: center;
   gap: 4px;
   padding: 8px;

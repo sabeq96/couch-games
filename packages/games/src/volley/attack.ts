@@ -105,7 +105,7 @@ export function rebound(ball: Ball, p: Player): void {
 
 /** Who plays the ball out of a dive. */
 export function diver(players: Array<Player>, ball: Ball, touches: Touches): Player | undefined {
-  if (ball.pos.y > PLAYER.bumpHeight) {
+  if (ball.vel.y >= 0 || ball.pos.y > PLAYER.bumpHeight) {
     return undefined;
   }
   return nearest(

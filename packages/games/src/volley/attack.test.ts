@@ -272,6 +272,20 @@ describe("dive", () => {
     expect(get(m, "c").mode).toBe("stand");
   });
 
+  it("leaves a ball a team mate has just saved", () => {
+    const m = rally();
+    put(m, "a", -4, -0.3);
+    put(m, "c", -4, 0.6);
+    m.touches = { team: "left", count: 2, last: null };
+    ballAt(m, -4, 1, 0, 0, -1);
+    m.input("a", PRESS);
+    m.input("c", PRESS);
+    const events = steps(m, DIVE.time);
+    expect(events.filter((e) => e.type === "dive")).toHaveLength(2);
+    expect(events.filter((e) => e.type === "bump")).toHaveLength(1);
+    expect(find(events, "point")).toBeUndefined();
+  });
+
   it("leaves a player who misses on the sand", () => {
     const m = rally();
     park(m);

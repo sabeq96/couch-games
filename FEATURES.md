@@ -40,3 +40,15 @@
 - **Kart jump.** As a player I want one big jump on the back straight, a tall ramp launching karts over a wide gorge, where enough speed carries me over (I keep my speed in the air, even when bumped) and too little drops me in and restarts me just after it from a standstill, so that taking it fast is the high point of the lap.
 - **Kart boost pads.** As a player I want glowing arrow pads on the straights that give me a one-second boost when I drive over them, so that picking my line through the lap pays off.
 - **Kart surfaces.** As a player I want the road and the ground to look like real materials (worn asphalt, puddles in the rain, drifted snow and sand, grass, pavement) so that the track isn't plain.
+- **Sumo match.** As a player I want a 1–6 player sumo match on one shared screen, where shoving everyone else off a floating platform wins the round and the first to 3 rounds wins the match, so that the whole couch plays at once and nobody is out for long.
+- **Sumo bots.** As a player I want bots with their own names and fighting styles to fill the platform to 4 wrestlers, and the round to speed up when only bots are left, so that I can play alone and nobody waits for a bot.
+- **Sumo controller.** As a player I want a thumb stick that appears wherever my left thumb lands and one big Dash button, working with the phone sideways or upright, so that I can play without looking at my phone.
+- **Sumo dash.** As a player I want to hold Dash to dig in and store power, and release it to roll into the others, faster the longer I held, but dizzy if I hold too long, so that timing and bluffing matter more than mashing.
+- **Sumo guard.** As a player I want a wrestler who is digging in to send back whoever hits him from the front, but to be open from behind, so that every attack has an answer.
+- **Sumo drums.** As a player I want drums that my roll bounces off with extra speed so that I can fake a charge and hit someone round a corner.
+- **Sumo rim.** As a player I want walking alone never to take me over the edge so that I fall because of someone, or of my own roll, not of my thumb.
+- **Sumo falling rings.** As a player I want the outer rings to crack, glow and count down before they fall, and the last core to crumble, so that every round gets tighter and always ends.
+- **Sumo pickups.** As a player I want giant, shockwave, spikes and ice to appear during a round and work as soon as I touch them so that there is something worth leaving safety for.
+- **Sumo variety.** As a player I want a new drum layout every round, one of them slowly turning, and each match randomly at a sunset temple, on a lantern-lit night or on a snowy peak, so that matches feel different.
+- **Sumo look.** As a player I want real low-poly sumo wrestlers with a slow waddle who tuck into a ball to roll, belts, floor rings, pointers and name tags in our colours, and slow motion on the last knockout, so that I always find myself and the big moments feel big.
+- **Sumo awards.** As a player I want funny titles beside the final standings so that losing is worth laughing about too.

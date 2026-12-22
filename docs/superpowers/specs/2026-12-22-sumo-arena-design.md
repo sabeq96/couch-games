@@ -55,7 +55,7 @@ Shoves: faster hits harder. A front-on charge sends the attacker back. A hit fro
 
 ## Replayability
 
-- **Pickups**, used on touch, about every 8 s, at most two out: **Giant** (big, heavy, slow to turn, 5 s), **Shockwave** (blasts everyone near), **Spikes** (can't be shoved, can't dash, 4 s), **Ice** (a slippery patch for everyone, 6 s).
+- **Pickups**, used on touch, about every 8 s, at most two out: **Giant** (big, heavy, slow to turn, 5 s), **Shockwave** (blasts everyone near), **Spikes** (can't be shoved, can't dash, pushes others no harder than anyone else, 4 s), **Ice** (a slippery patch for everyone, 6 s).
 - **Drum layouts** change every round, never the same twice running, including one that slowly turns.
 - **Settings** picked per match: sunset temple, lantern-lit night, snowy peak. Look only.
 - **Bots** with different temperaments: bully, turtle, trickster.
@@ -78,6 +78,10 @@ New layout `stick`: the left half is a stick that appears under the thumb, the r
 - Everything lives in `packages/games/src/sumo/`. Outside it: the registry, the layout type and input type, one gamepad layout and its registration.
 - Rules are pure TypeScript with unit tests, seeded randomness and a fixed step.
 - 60 fps on a typical laptop with six wrestlers: one shadow light, instancing, pixel ratio at most 1.5.
+
+## Tuned in play
+
+The values live in `SUMO` (`sumo.ts`). Changed after seeing the first playable version: wrestlers and drums about 30% bigger on the same platform, because they looked too small from a sofa; shorter rolls, because 42% of falls were wrestlers rolling off on their own (now about 25%).
 
 ## Success checks
 

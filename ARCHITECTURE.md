@@ -6,7 +6,7 @@
 apps/launcher     Vue app at /couch-games/          room, menus, summary, runs games
 apps/gamepad      Vue app at /couch-games/gamepad/  controller layouts in a shared frame
 packages/net      PeerJS transport + message protocol
-packages/games    game contract, registry and games (pong, kart)
+packages/games    game contract, registry and games (pong, kart, sumo)
 ```
 
 Workspace names: `@couch/launcher`, `@couch/gamepad`, `@couch/net`, `@couch/games`.
@@ -14,7 +14,7 @@ Workspace names: `@couch/launcher`, `@couch/gamepad`, `@couch/net`, `@couch/game
 ### Dependency rule
 
 - `launcher` depends on `net` and `games`.
-- `gamepad` depends on `net`, plus type-only imports from `games` (`ControllerLayout`, `TiltInput`, `SmashInput`, `DpadInput`, `KartInput`; erased at build).
+- `gamepad` depends on `net`, plus type-only imports from `games` (`ControllerLayout`, `TiltInput`, `SmashInput`, `DpadInput`, `KartInput`, `StickInput`; erased at build).
 - `net` and `games` import nothing from the repo. Games never see PeerJS, the room or Vue.
 
 ## Topology
@@ -37,7 +37,7 @@ JSON over the data connection, one discriminated union per direction.
 
 ## Games are pure
 
-A game takes plain-data input (`input(playerId, data)`) and emits plain-data results (`end(result)`). It renders into the container it is given and tears down in `stop()`. Rules (e.g. Pong scoring) are pure TypeScript modules with unit tests; Three.js is a thin rendering layer over them, for Pong and for the kart game's pure race rules alike. Rules report what happened (hits, points) as plain events that the renderer drains each frame to drive effects.
+A game takes plain-data input (`input(playerId, data)`) and emits plain-data results (`end(result)`). It renders into the container it is given and tears down in `stop()`. Rules (e.g. Pong scoring) are pure TypeScript modules with unit tests; Three.js is a thin rendering layer over them, in every game. Rules report what happened (hits, points) as plain events that the renderer drains each frame to drive effects.
 
 ## Screen flow
 

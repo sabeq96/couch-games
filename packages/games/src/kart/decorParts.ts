@@ -1,14 +1,18 @@
 import {
   BoxGeometry,
+  BufferGeometry,
   Color,
   ConeGeometry,
   CylinderGeometry,
   ExtrudeGeometry,
+  Float32BufferAttribute,
   IcosahedronGeometry,
+  LatheGeometry,
+  PlaneGeometry,
   Shape,
   TorusGeometry,
+  Vector2,
 } from "three";
-import type { BufferGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Decor } from "./decor.ts";
 import { FENCE } from "./track.ts";
@@ -18,12 +22,21 @@ import { FENCE } from "./track.ts";
 export type ShapeName =
   | "box"
   | "glow"
+  | "window"
   | "banner"
   | "cyl"
   | "trunk"
   | "cones"
   | "blob"
   | "cluster"
+  | "frond"
+  | "flag"
+  | "ball"
+  | "goreA"
+  | "goreB"
+  | "barrier"
+  | "chevronL"
+  | "chevronR"
   | "rock"
   | "dots"
   | "bale"
@@ -57,19 +70,51 @@ function at(g: BufferGeometry, x: number, y: number, z: number): BufferGeometry 
   return g.translate(x, y, z);
 }
 
+/** A crown of leaves: a ball pushed in and out into lumps. */
+const lump = (r: number, seed: number, detail = 1) => {
+  const g = new IcosahedronGeometry(r, detail);
+  const pos = g.getAttribute("position");
+  for (let i = 0; i < pos.count; i++) {
+    const [x, y, z] = [pos.getX(i) / r, pos.getY(i) / r, pos.getZ(i) / r];
+    const k =
+      1 +
+      0.13 * Math.sin(x * 5 + seed) * Math.sin(y * 5.5 + seed * 2) * Math.sin(z * 5 + seed * 3) +
+      0.07 * Math.sin(x * 11 + y * 9 + seed) * Math.sin(z * 12 - y * 7);
+    pos.setXYZ(i, x * r * k, y * r * k, z * r * k);
+  }
+  return g;
+};
+
+/** One tier of needles with a ragged hem that droops at the tips. */
+const tier = (r: number, h: number, y: number, turn: number) => {
+  const g = new ConeGeometry(r, h, 14).rotateY(turn);
+  const pos = g.getAttribute("position");
+  for (let i = 0; i < pos.count; i++) {
+    const out = Math.hypot(pos.getX(i), pos.getZ(i)) / r;
+    const point = Math.round((Math.atan2(pos.getZ(i), pos.getX(i)) + turn) * (7 / Math.PI));
+    const k = point % 2 === 0 ? 1.12 : 0.74;
+    if (out > 0.5) {
+      pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) - (k - 0.9) * 0.9, pos.getZ(i) * k);
+    }
+  }
+  return at(g, 0, y, 0);
+};
+
 export function shapes(): Record<ShapeName, BufferGeometry> {
   const box = base(new BoxGeometry(1, 1, 1));
   const cones = mergeGeometries([
-    at(new ConeGeometry(2.2, 3.2, 8), 0, 1.6, 0),
-    at(new ConeGeometry(1.7, 2.8, 8), 0, 3.4, 0),
-    at(new ConeGeometry(1.1, 2.4, 8), 0, 5, 0),
+    tier(2.3, 2, 0.8, 0),
+    tier(1.95, 1.9, 1.9, 0.9),
+    tier(1.55, 1.8, 3, 1.7),
+    tier(1.15, 1.7, 4.1, 2.5),
+    tier(0.75, 1.7, 5.2, 3.6),
   ]);
   const cluster = mergeGeometries([
-    at(new IcosahedronGeometry(0.75, 1), 0, 0.75, 0),
-    at(new IcosahedronGeometry(0.6, 1), 0.6, 0.6, 0.3),
-    at(new IcosahedronGeometry(0.55, 1), -0.5, 0.65, 0.45),
-    at(new IcosahedronGeometry(0.55, 1), 0.1, 0.6, -0.6),
-    at(new IcosahedronGeometry(0.45, 1), 0.1, 1.3, 0),
+    at(lump(0.75, 1, 2), 0, 0.75, 0),
+    at(lump(0.6, 2), 0.62, 0.6, 0.3),
+    at(lump(0.55, 3), -0.55, 0.65, 0.45),
+    at(lump(0.55, 4), 0.1, 0.6, -0.65),
+    at(lump(0.48, 5), 0.12, 1.3, 0.05),
   ]);
   const dots = mergeGeometries(
     Array.from({ length: 11 }, (_, i) => {
@@ -104,15 +149,100 @@ export function shapes(): Record<ShapeName, BufferGeometry> {
       at(new BoxGeometry(0.15, 8, 1.4), 0, 4.6, 0.5).rotateX((k * Math.PI) / 2),
     ),
   );
-  return {
+  // A drooping palm leaf along +x, folded down the middle.
+  const frond = new BufferGeometry();
+  const strip: Array<number> = [];
+  const SEGMENTS = 5;
+  for (let i = 0; i < SEGMENTS; i++) {
+    const cut = (k: number) => {
+      const u = k / SEGMENTS;
+      const w = 0.42 * Math.sin(Math.PI * Math.min(1, 0.12 + u * 0.88)) ** 0.7;
+      const y = 0.35 * Math.sin(u * 2.2) - 0.75 * u * u;
+      return { spine: [u, y, 0], left: [u, y - 0.3 * w, -w], right: [u, y - 0.3 * w, w] };
+    };
+    const [p, q] = [cut(i), cut(i + 1)];
+    strip.push(
+      ...p.spine,
+      ...q.left,
+      ...p.left,
+      ...p.spine,
+      ...q.spine,
+      ...q.left,
+      ...p.spine,
+      ...p.right,
+      ...q.right,
+      ...p.spine,
+      ...q.right,
+      ...q.spine,
+    );
+  }
+  frond.setAttribute("position", new Float32BufferAttribute(strip, 3));
+  frond.computeVertexNormals();
+  // Pennant along +x from the pole, in steps so the wind can bend it.
+  const flag = new PlaneGeometry(1, 1, 6, 1).translate(0.5, 0.5, 0);
+  const cloth = flag.getAttribute("position");
+  for (let i = 0; i < cloth.count; i++) {
+    const x = cloth.getX(i);
+    cloth.setXYZ(i, x, 0.5 + (cloth.getY(i) - 0.5) * (1 - 0.55 * x), 0.12 * Math.sin(x * 6));
+  }
+  flag.computeVertexNormals();
+  /** Every second panel of a hot-air balloon, 2 wide, with its mouth at y = 0. */
+  const profile = Array.from({ length: 13 }, (_, i) => {
+    const u = i / 12;
+    const r = u < 0.45 ? 0.16 + 0.84 * Math.sin((u / 0.45) * 1.571) ** 1.2 : 0;
+    const top = Math.sqrt(Math.max(0, 1 - ((u - 0.45) / 0.55) ** 2));
+    return new Vector2(u < 0.45 ? r : Math.max(top, 0.001), u * 2.3);
+  });
+  const gores = (odd: number) =>
+    mergeGeometries(
+      Array.from({ length: 6 }, (_, k) => {
+        const slice = Math.PI / 6;
+        return new LatheGeometry(profile, 2, (2 * k + odd) * slice, slice);
+      }),
+    );
+  // Concrete race barrier, 1 × 1 × 1: wide foot, narrow top.
+  const wall = new Shape();
+  wall.moveTo(-0.5, 0);
+  for (const [z, y] of [
+    [0.5, 0],
+    [0.5, 0.2],
+    [0.24, 0.45],
+    [0.17, 0.94],
+    [0.1, 1],
+    [-0.1, 1],
+    [-0.17, 0.94],
+    [-0.24, 0.45],
+    [-0.5, 0.2],
+  ]) {
+    wall.lineTo(z, y);
+  }
+  wall.closePath();
+  const barrier = new ExtrudeGeometry(wall, { depth: 1, bevelEnabled: false });
+  barrier.translate(0, 0, -0.5).rotateY(Math.PI / 2);
+  // The same board with its picture mirrored.
+  const chevronL = box.clone();
+  const uv = chevronL.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) {
+    uv.setX(i, 1 - uv.getX(i));
+  }
+  const all = {
     box,
     glow: box,
+    window: box,
     banner: box,
     cyl: base(new CylinderGeometry(0.5, 0.5, 1, 8)),
     trunk: base(new CylinderGeometry(0.18, 0.3, 1, 6)),
     cones,
-    blob: base(new IcosahedronGeometry(1, 1)),
+    blob: base(lump(1, 6, 2)),
+    ball: base(new IcosahedronGeometry(1, 1)),
+    flag,
+    goreA: gores(0),
+    goreB: gores(1),
+    barrier,
+    chevronL,
+    chevronR: box,
     cluster,
+    frond,
     rock: new IcosahedronGeometry(1, 0),
     dots,
     bale: base(bale),
@@ -125,6 +255,17 @@ export function shapes(): Record<ShapeName, BufferGeometry> {
     // Square pyramid, 1 × 1 × 1.
     point: base(new ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4)),
   };
+  Object.values(all).forEach(addRise);
+  return all;
+}
+
+/** Notes for every vertex how high it is in its shape, 0 at the bottom … 1 at the top. */
+function addRise(g: BufferGeometry): void {
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox!;
+  const pos = g.getAttribute("position");
+  const rise = Array.from({ length: pos.count }, (_, i) => (pos.getY(i) - min.y) / (max.y - min.y));
+  g.setAttribute("rise", new Float32BufferAttribute(rise, 1));
 }
 
 const PICK = <T>(list: ReadonlyArray<T>, t: number): T =>
@@ -141,6 +282,14 @@ const ADOBE = ["#d9a066", "#cf8f5a", "#e2b27c"];
 const BLOCKS = ["#c9b8a6", "#a9b4c0", "#b98d78", "#d8d2c6", "#8f9bab", "#c7a27c"];
 const SHOPS = ["#c9533f", "#3f7fa8", "#d9a441", "#4f9468", "#8a5a9c"];
 const SNOW = "#f4f8fc";
+const SKIN = ["#f2c9a5", "#c98d62", "#8a5a3a", "#e5b088"];
+const HAIR = ["#2a1d16", "#6b4226", "#d9b45a", "#e8413a", "#3f7fa8"];
+const BALLOONS = [
+  ["#f0483e", "#ffe9c4"],
+  ["#ffb52e", "#3b6fd6"],
+  ["#37b79a", "#fff3d6"],
+  ["#c054d0", "#ffd23f"],
+] as const;
 const STONE = "#a8a69e";
 
 /** The parts of one decor object, in its own frame (scale and heading applied by the caller). */
@@ -151,7 +300,7 @@ export function decorParts(d: Decor, add: AddPart): void {
   switch (d.kind) {
     case "pine":
       add("trunk", [0, 0, 0], [1, 2.2, 1], "#5e4026");
-      add("cones", [0, 1.4, 0], [1, 0.9 + 0.35 * t2, 1], mix("#1d4f27", "#356f3a", t));
+      add("cones", [0, 1.4, 0], [1, 0.9 + 0.35 * t2, 1], mix("#2a6b33", "#4a8f46", t));
       return;
     case "round":
       add("trunk", [0, 0, 0], [1.1, 2.4, 1.1], "#6b4a2b");
@@ -159,12 +308,12 @@ export function decorParts(d: Decor, add: AddPart): void {
         "blob",
         [0, 1.8, 0],
         [2.2, 1.9 + 0.5 * t2, 2.2],
-        t > 0.88 ? mix("#c9772b", "#b5512a", t2) : mix("#2f6b2a", "#4c8f2e", t),
+        t > 0.88 ? mix("#c9772b", "#b5512a", t2) : mix("#3c8430", "#68ab38", t),
       );
       return;
     case "poplar":
       add("trunk", [0, 0, 0], [0.8, 2, 0.8], "#6b4a2b");
-      add("blob", [0, 1.2, 0], [1.2, 3.8 + 1.2 * t2, 1.2], mix("#2d6a2b", "#4a8a35", t));
+      add("blob", [0, 1.2, 0], [1.2, 3.8 + 1.2 * t2, 1.2], mix("#36792f", "#5aa03c", t));
       return;
     case "birch":
       add("trunk", [0, 0, 0], [0.7, 4.6, 0.7], "#ebe7dc");
@@ -177,7 +326,7 @@ export function decorParts(d: Decor, add: AddPart): void {
       return;
     case "bushy":
       add("trunk", [0, 0, 0], [1.3, 1.8, 1.3], "#5e4026");
-      add("cluster", [0, 1.4, 0], [2.6, 2.2 + 0.4 * t2, 2.6], mix("#24592a", "#3d7a2f", t));
+      add("cluster", [0, 1.4, 0], [2.6, 2.2 + 0.4 * t2, 2.6], mix("#2c6c30", "#4d9138", t));
       return;
     case "bush":
       add("cluster", [0, -0.1, 0], [1.2, 0.8 + 0.3 * t2, 1.2], mix("#2f6a26", "#4f8d35", t));
@@ -196,16 +345,31 @@ export function decorParts(d: Decor, add: AddPart): void {
       add("tyres", [0, 0, 0], [1, 1, 1], t < 0.6 ? "#1e1e22" : t < 0.8 ? "#ececec" : "#d23a2f");
       return;
     case "house": {
+      const trim = "#f6f1e6";
+      const shutter = PICK(["#3f6f8a", "#7a3b3b", "#4f7a4a"], t2);
       add("box", [0, -1, 0], [6, 5.5, 8], PICK(WALLS, t));
-      add("roof", [0, 4.5, 0], [7, 2.6, 8.8], mix("#8e3b2a", "#5b4a42", t2));
-      add("box", [-1.2, 5, 2.4], [0.7, 2.4, 0.7], "#7a3b2a");
-      add("box", [3, 0, 0], [0.12, 2.2, 1.1], "#5a3a22");
+      add("box", [0, -1, 0], [6.3, 1.5, 8.3], STONE);
+      add("roof", [0, 4.4, 0], [7.4, 2.9, 9], mix("#a3402c", "#6b4a40", t2));
+      add("box", [0, 4.3, 0], [6.6, 0.22, 8.9], trim);
+      add("box", [-1.2, 5, 2.4], [0.8, 2.6, 0.8], "#8a4632");
+      add("box", [-1.2, 7.5, 2.4], [1, 0.2, 1], "#5d534c");
+      add("box", [3, 0, 0], [0.2, 2.5, 1.5], trim);
+      add("box", [3.06, 0, 0], [0.12, 2.2, 1.1], "#5a3a22");
+      add("box", [3.7, 2.7, 0], [1.6, 0.16, 2.2], "#8a4a34");
+      add("box", [3.6, 0, 0], [1, 0.35, 1.9], STONE);
       for (const z of [-2.4, 2.4]) {
-        add("glow", [3.02, 2, z], [0.1, 1.1, 1.2], WINDOW);
-        add("glow", [-3.02, 2, z], [0.1, 1.1, 1.2], WINDOW);
+        for (const x of [-3.02, 3.02]) {
+          add("box", [x * 0.995, 1.85, z], [0.12, 1.4, 1.5], trim);
+          add("window", [x * 1.01, 2, z], [0.12, 1.1, 1.2], WINDOW);
+          add("box", [x * 1.01, 1.9, z - 1], [0.12, 1.3, 0.5], shutter);
+          add("box", [x * 1.01, 1.9, z + 1], [0.12, 1.3, 0.5], shutter);
+        }
+        add("box", [3.3, 1.5, z], [0.45, 0.3, 1.4], "#7a4f30");
+        add("dots", [3.3, 1.55, z], [0.25, 0.9, 0.75], PICK(FLOWERS, t2));
       }
       for (const z of [-4.02, 4.02]) {
-        add("glow", [0, 2, z], [1.2, 1.1, 0.1], WINDOW);
+        add("box", [0, 1.85, z * 0.996], [1.5, 1.4, 0.12], trim);
+        add("window", [0, 2, z * 1.005], [1.2, 1.1, 0.12], WINDOW);
       }
       return;
     }
@@ -214,7 +378,7 @@ export function decorParts(d: Decor, add: AddPart): void {
       add("roof", [0, 6, 0], [9, 3.6, 12.6], "#4a4a4e");
       add("box", [4.01, 0, 0], [0.12, 4.2, 4.4], "#5a2a1e");
       add("box", [4.03, 0, 0], [0.12, 4.2, 0.25], "#efe9dc");
-      add("glow", [4.02, 4.6, 0], [0.1, 1, 1.4], WINDOW);
+      add("window", [4.02, 4.6, 0], [0.1, 1, 1.4], WINDOW);
       return;
     case "grandstand": {
       // Five tiers rising away from the track (−x), seats and a crowd, roof on posts.
@@ -275,10 +439,10 @@ export function decorParts(d: Decor, add: AddPart): void {
       add("box", [5.5, -2, 0], [4, 14, 4], "#f1ece0");
       add("point", [5.5, 12, 0], [4.8, 7, 4.8], "#4a5560");
       add("box", [7.55, 0, 0], [0.12, 3, 1.6], "#5a3a22");
-      add("glow", [7.52, 8, 0], [0.1, 1.8, 1], WINDOW);
+      add("window", [7.52, 8, 0], [0.1, 1.8, 1], WINDOW);
       for (const x of [-6, -2, 2]) {
         for (const z of [-3.52, 3.52]) {
-          add("glow", [x, 1.6, z], [1, 2.4, 0.1], WINDOW);
+          add("window", [x, 1.6, z], [1, 2.4, 0.1], WINDOW);
         }
       }
       return;
@@ -286,14 +450,14 @@ export function decorParts(d: Decor, add: AddPart): void {
       const green = mix("#4c7a3a", "#6a9447", t);
       const h = 3 + 1.6 * t2;
       add("cyl", [0, -0.3, 0], [0.8, h + 0.3, 0.8], green);
-      add("blob", [0, h - 0.35, 0], [0.4, 0.38, 0.4], green);
+      add("ball", [0, h - 0.35, 0], [0.4, 0.38, 0.4], green);
       for (const [z, y] of [
         [1, h * 0.35],
         [-1, h * 0.52],
       ]) {
         add("box", [0, y, z * 0.55], [0.45, 0.45, 1], green);
         add("cyl", [0, y, z], [0.5, 1.4, 0.5], green);
-        add("blob", [0, y + 1.2, z], [0.25, 0.24, 0.25], green);
+        add("ball", [0, y + 1.2, z], [0.25, 0.24, 0.25], green);
       }
       return;
     }
@@ -301,9 +465,9 @@ export function decorParts(d: Decor, add: AddPart): void {
       const h = 5 + 1.5 * t2;
       add("trunk", [0, -0.2, 0], [0.9, h + 0.2, 0.9], "#8a6a45");
       const leaf = mix("#3f7f3a", "#6ea044", t);
-      for (let k = 0; k < 4; k++) {
-        const yaw = (k * Math.PI) / 4;
-        add("blob", [0, h - 0.3 - 0.12 * k, 0], [2.6, 0.18, 0.45], leaf, yaw);
+      for (let k = 0; k < 9; k++) {
+        const long = 2.7 + 0.5 * (k % 3);
+        add("frond", [0, h - 0.35 + 0.12 * (k % 2), 0], [long, 2.1, 1.7], leaf, k * 0.698);
       }
       add("dots", [0, h - 0.7, 0], [0.5, 1.2, 0.5], "#7a4a22");
       return;
@@ -342,9 +506,9 @@ export function decorParts(d: Decor, add: AddPart): void {
       add("box", [-0.8, 3.5, -1], [4, 2.6, 4.4], wall);
       add("box", [3, 0, 0.6], [0.12, 2.2, 1.2], "#5a3a22");
       for (const z of [-2.4, 2.9]) {
-        add("glow", [3.02, 1.7, z], [0.1, 0.9, 0.9], WINDOW);
+        add("window", [3.02, 1.7, z], [0.1, 0.9, 0.9], WINDOW);
       }
-      add("glow", [1.22, 4.4, -1], [0.1, 0.9, 0.9], WINDOW);
+      add("window", [1.22, 4.4, -1], [0.1, 0.9, 0.9], WINDOW);
       for (let z = -3.2; z <= 3.3; z += 1.6) {
         add("box", [3.2, 2.9, z], [0.7, 0.2, 0.2], "#6b4a2b");
       }
@@ -363,9 +527,9 @@ export function decorParts(d: Decor, add: AddPart): void {
       add("rock", [0, 0.45, 0], [0.86, 0.5, 0.78], SNOW, t * 6);
       return;
     case "snowman":
-      add("blob", [0, -0.15, 0], [0.8, 0.75, 0.8], SNOW);
-      add("blob", [0, 1, 0], [0.58, 0.55, 0.58], SNOW);
-      add("blob", [0, 1.85, 0], [0.4, 0.4, 0.4], SNOW);
+      add("ball", [0, -0.15, 0], [0.8, 0.75, 0.8], SNOW);
+      add("ball", [0, 1, 0], [0.58, 0.55, 0.58], SNOW);
+      add("ball", [0, 1.85, 0], [0.4, 0.4, 0.4], SNOW);
       add("box", [0.52, 2.18, 0], [0.5, 0.12, 0.12], "#f0812c");
       for (const z of [-0.15, 0.15]) {
         add("box", [0.36, 2.34, z], [0.08, 0.09, 0.09], "#1e1e22");
@@ -381,13 +545,13 @@ export function decorParts(d: Decor, add: AddPart): void {
       add("box", [-1.2, 6.8, 2.2], [1, 0.25, 1], SNOW);
       add("box", [3, 0, 0], [0.12, 2.1, 1.1], "#3c2616");
       for (const z of [-2.3, 2.3]) {
-        add("glow", [3.02, 1.1, z], [0.1, 1, 1.1], WINDOW);
-        add("glow", [-3.02, 1.1, z], [0.1, 1, 1.1], WINDOW);
+        add("window", [3.02, 1.1, z], [0.1, 1, 1.1], WINDOW);
+        add("window", [-3.02, 1.1, z], [0.1, 1, 1.1], WINDOW);
       }
       return;
     case "ice": {
       // A crown of ice shards on a snowy mound.
-      add("blob", [0, -1.4, 0], [6.4, 1.3, 6.4], SNOW);
+      add("ball", [0, -1.4, 0], [6.4, 1.3, 6.4], SNOW);
       add("rock", [0, 6, 0], [1.9, 8, 1.9], "#a6e3ff", 0.4);
       for (let k = 0; k < 7; k++) {
         const a = (k / 7) * 2 * Math.PI;
@@ -407,7 +571,7 @@ export function decorParts(d: Decor, add: AddPart): void {
       if (t > 0.6) {
         add("cyl", [2.5, 4 + h, -2.5], [0.25, 6, 0.25], "#cfd2d8");
       }
-      add("glow", [6.02, 0.4, 0], [0.1, 2.2, 7], WINDOW);
+      add("window", [6.02, 0.4, 0], [0.1, 2.2, 7], WINDOW);
       return;
     }
     case "shop": {
@@ -416,7 +580,7 @@ export function decorParts(d: Decor, add: AddPart): void {
       add("box", [0, 5.4, 0], [8.4, 0.5, 10.4], "#5b6068");
       add("box", [4.5, 2.6, 0], [1.4, 0.3, 9], PICK(SHOPS, t));
       add("box", [4.06, 3.4, 0], [0.12, 1.2, 6], PICK(SHOPS, t));
-      add("glow", [4.03, 0.5, 1.4], [0.1, 1.9, 5.4], WINDOW);
+      add("window", [4.03, 0.5, 1.4], [0.1, 1.9, 5.4], WINDOW);
       add("box", [4.03, 0, -3], [0.12, 2.3, 1.2], "#3c2616");
       return;
     }
@@ -442,11 +606,97 @@ export function decorParts(d: Decor, add: AddPart): void {
         add("box", [0, 3.4, z], [0.7, 1.9, 0.6], bronze);
       }
       add("box", [0, 5.3, 0], [0.9, 1.9, 1.7], bronze);
-      add("blob", [0, 7.3, 0], [0.65, 0.65, 0.65], bronze);
+      add("ball", [0, 7.3, 0], [0.65, 0.65, 0.65], bronze);
       add("box", [0, 6.4, 1.1], [0.45, 2.4, 0.45], bronze);
       add("box", [0, 5.4, -1.1], [0.45, 1.7, 0.45], bronze);
       add("cyl", [0, 8.8, 1.1], [0.3, 0.6, 0.3], "#ffd75a");
-      add("blob", [0, 9.2, 1.1], [0.6, 0.6, 0.6], "#ffd75a");
+      add("ball", [0, 9.2, 1.1], [0.6, 0.6, 0.6], "#ffd75a");
+      return;
+    }
+    case "flag":
+      add("cyl", [0, -0.3, 0], [0.09, 5.8, 0.09], "#e8e8ec");
+      add("ball", [0, 5.45, 0], [0.12, 0.12, 0.12], "#ffd75a");
+      add("flag", [0, 3.9, 0], [2.3, 1.45, 1.6], PICK(CROWD, t), 0.6);
+      return;
+    case "chevronL":
+    case "chevronR":
+      for (const z of [-1.4, 1.4]) {
+        add("cyl", [-0.08, -0.4, z], [0.14, 2.2, 0.14], "#8a8d94");
+      }
+      add(d.kind, [0, 1, 0], [0.12, 1.3, 3.9], "#ffffff");
+      return;
+    case "fans":
+      // Spectators at the fence, some holding up a flag.
+      for (let k = 0; k < 6; k++) {
+        const r = Math.abs(Math.sin(t * 91 + k * 47.3) * 431.7) % 1;
+        const [x, z] = [-0.9 * (k % 2) - 0.4 * r, (k - 2.5) * 0.72];
+        const tall = 0.85 + 0.25 * r;
+        const shirt = PICK(CROWD, r);
+        add(
+          "trunk",
+          [x, 0, z],
+          [0.75, 0.75 * tall, 0.75],
+          PICK(["#2f3e5c", "#3a3a40", "#6b5a45"], r),
+        );
+        add("ball", [x, 0.6 * tall, z], [0.27, 0.42 * tall, 0.33], shirt);
+        add("ball", [x, 1.38 * tall, z], [0.19, 0.21, 0.19], PICK(SKIN, twist(r)));
+        add("ball", [x - 0.03, 1.55 * tall, z], [0.2, 0.15, 0.2], PICK(HAIR, twist(r + 0.3)));
+        for (const s of [-1, 1]) {
+          add("cyl", [x + 0.12, 1.15 * tall, z + s * 0.3], [0.1, 0.6, 0.1], shirt);
+        }
+        if (r > 0.6) {
+          add("cyl", [x + 0.12, 1.6 * tall, z + 0.3], [0.04, 1, 0.04], "#e8e8ec");
+          add("flag", [x + 0.12, 2.3 * tall, z + 0.3], [0.75, 0.5, 0.6], PICK(CROWD, r * 3), 1.2);
+        }
+      }
+      return;
+    case "stall": {
+      const stripe = PICK(SHOPS, t);
+      for (const x of [-1.5, 1.5]) {
+        for (const z of [-1.9, 1.9]) {
+          add("cyl", [x, -0.3, z], [0.12, 2.9, 0.12], "#e8e4da");
+        }
+      }
+      for (let k = 0; k < 6; k++) {
+        const color = k % 2 === 0 ? stripe : "#f6f1e6";
+        add("roof", [0, 2.5, -1.83 + k * 0.732], [4, 1.1, 0.732], color);
+      }
+      add("box", [1.2, -0.3, 0], [0.7, 1.4, 3.7], "#9a6b40");
+      add("box", [1.2, 1.08, 0], [0.95, 0.1, 3.9], "#c99a63");
+      add("dots", [1.2, 0.9, 0], [0.35, 1, 1.5], PICK(FLOWERS, t2));
+      add("glow", [1.6, 2.25, 0], [0.22, 0.3, 0.22], "#ffd75a");
+      return;
+    }
+    case "balloon": {
+      const y = 26 + 22 * t2;
+      const colors = PICK(BALLOONS, t);
+      add("goreA", [0, y, 0], [5.6, 6, 5.6], colors[0]);
+      add("goreB", [0, y, 0], [5.6, 6, 5.6], colors[1]);
+      add("glow", [0, y - 0.4, 0], [0.5, 0.6, 0.5], "#ffb04a");
+      add("box", [0, y - 4, 0], [1.7, 1.4, 1.7], "#8a5a34");
+      for (const [x, z] of [
+        [-0.8, -0.8],
+        [0.8, -0.8],
+        [-0.8, 0.8],
+        [0.8, 0.8],
+      ]) {
+        add("cyl", [x, y - 2.7, z], [0.06, 2.9, 0.06], "#5a3a22");
+      }
+      return;
+    }
+    case "car": {
+      // Parked along the kerb: its length runs along z.
+      const paint = PICK(["#d2433a", "#3f86c8", "#f0c040", "#e9ecef", "#3d9a72", "#33363d"], t);
+      add("box", [0, 0.35, 0], [1.8, 0.65, 4], paint);
+      add("box", [0, 0.95, -0.2], [1.6, 0.55, 2.1], "#22303e");
+      add("box", [0, 1.45, -0.2], [1.5, 0.1, 1.8], paint);
+      for (const x of [-0.8, 0.8]) {
+        for (const z of [-1.25, 1.25]) {
+          add("ball", [x, 0, z], [0.18, 0.36, 0.36], "#1b1b1f");
+        }
+        add("glow", [x * 0.75, 0.62, 2], [0.35, 0.18, 0.08], "#fff2c4");
+        add("glow", [x * 0.75, 0.62, -2], [0.35, 0.16, 0.08], "#ff3322");
+      }
       return;
     }
   }

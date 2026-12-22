@@ -4,7 +4,7 @@ import { OVER_GROUND, Tris, side } from "./mesh.ts";
 import { PAD, PADS } from "./track.ts";
 
 const BASE = new Color("#0b3a52");
-const GLOW = new Color("#35f0ff");
+const GLOW = new Color("#35f0ff").multiplyScalar(1.8);
 const ARROW = { step: 2, reach: 1, thick: 0.7, inset: 0.25 }; // m
 
 /** Boost pads: arrows pointing forward on a dark plate, unlit so they glow at night. */

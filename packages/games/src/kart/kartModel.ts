@@ -4,10 +4,13 @@ import {
   Color,
   CylinderGeometry,
   Float32BufferAttribute,
+  LatheGeometry,
   SphereGeometry,
   TorusGeometry,
+  Vector2,
 } from "three";
 import type { BufferGeometry } from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 /**
@@ -21,6 +24,8 @@ export interface KartModel {
   trim: BufferGeometry;
   /** Headlights. */
   lamps: BufferGeometry;
+  /** Red lights at the back. */
+  tails: BufferGeometry;
   /** Tyre and hub cap, axle along z, centred: vertex coloured. */
   frontWheel: BufferGeometry;
   rearWheel: BufferGeometry;
@@ -39,8 +44,10 @@ const COLORS = {
   glove: "#f1f1f1",
   visor: "#11161f",
   tyre: "#1b1b1f",
+  tread: "#26262b",
   hub: "#d3d5da",
   nut: "#555860",
+  stripe: "#f6f4ee",
 };
 
 /** Paints every vertex of `g` with `color` and returns it. */
@@ -80,6 +87,28 @@ function box(
   return g;
 }
 
+/** Body panel: like `box`, with soft edges that catch the light. */
+function panel(
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+  sy = 1,
+  sz = 1,
+): BufferGeometry {
+  const g = new RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d) * 0.36);
+  const pos = g.getAttribute("position");
+  for (let i = 0; i < pos.count; i++) {
+    const front = Math.min(1, Math.max(0, pos.getX(i) / w + 0.5));
+    pos.setY(i, -h / 2 + (pos.getY(i) + h / 2) * (1 + (sy - 1) * front));
+    pos.setZ(i, pos.getZ(i) * (1 + (sz - 1) * front));
+  }
+  g.translate(x, y, z);
+  return g;
+}
+
 /** Cylinder of radius `r` and length `l` along the x axis, centred at (x, y, z). */
 function rodX(r: number, l: number, x: number, y: number, z: number, sides = 8): BufferGeometry {
   return new CylinderGeometry(r, r, l, sides).rotateZ(Math.PI / 2).translate(x, y, z);
@@ -106,17 +135,39 @@ function merge(parts: Array<BufferGeometry>): BufferGeometry {
 }
 
 function wheel(r: number, width: number): BufferGeometry {
-  const tyre = tint(new CylinderGeometry(r, r, width, 14).rotateX(Math.PI / 2), COLORS.tyre);
-  // Five-sided hub caps sticking out on both sides, so the spin reads.
-  const hub = tint(
-    new CylinderGeometry(r * 0.55, r * 0.55, width + 0.04, 5).rotateX(Math.PI / 2),
-    COLORS.hub,
+  // Rounded shoulders, with tread blocks standing out around it.
+  const tyre = tint(
+    new LatheGeometry(
+      [
+        [0.5, -0.46],
+        [0.88, -0.5],
+        [0.97, -0.38],
+        [0.97, 0.38],
+        [0.88, 0.5],
+        [0.5, 0.46],
+      ].map(([out, side]) => new Vector2(out * r, side * width)),
+      20,
+    ).rotateX(Math.PI / 2),
+    COLORS.tyre,
   );
+  const treads = Array.from({ length: 14 }, (_, k) => {
+    const block = new BoxGeometry(r * 0.17, r * 0.07, width * 0.74).translate(0, r * 0.97, 0);
+    return tint(block.rotateZ((k * Math.PI) / 7), COLORS.tread);
+  });
+  const rim = tint(
+    new CylinderGeometry(r * 0.6, r * 0.6, width + 0.01, 18).rotateX(Math.PI / 2),
+    COLORS.trim,
+  );
+  // Five spokes sticking out on both sides, so the spin reads.
+  const spokes = Array.from({ length: 5 }, (_, k) => {
+    const spoke = new BoxGeometry(r * 0.17, r * 0.56, width + 0.05).translate(0, r * 0.3, 0);
+    return tint(spoke.rotateZ((k * 2 * Math.PI) / 5), COLORS.hub);
+  });
   const nut = tint(
-    new CylinderGeometry(r * 0.16, r * 0.16, width + 0.08, 6).rotateX(Math.PI / 2),
+    new CylinderGeometry(r * 0.17, r * 0.17, width + 0.09, 10).rotateX(Math.PI / 2),
     COLORS.nut,
   );
-  return merge([tyre, hub, nut]);
+  return merge([tyre, ...treads, rim, ...spokes, nut]);
 }
 
 export function buildKartModel(): KartModel {
@@ -124,17 +175,22 @@ export function buildKartModel(): KartModel {
   const wheelAt = { x: 0.12, y: 0.82 };
 
   const paint = merge([
-    box(1.5, 0.22, 0.9, -0.2, 0.34, 0), // tub
-    box(0.85, 0.26, 0.86, 0.95, 0.34, 0, 0.7, 0.6), // tapered nose
-    box(0.8, 0.22, 0.26, 0, 0.36, 0.56), // side pods
-    box(0.8, 0.22, 0.26, 0, 0.36, -0.56),
-    box(0.4, 0.28, 0.8, -0.95, 0.5, 0, 0.8), // engine cover
-    box(0.3, 0.05, 1.5, -1.22, 1.0, 0), // spoiler wing
-    box(0.5, 0.18, 0.18, 0.55, 0.42, 0, 0.9), // dash cowl
-    new CylinderGeometry(0.2, 0.17, 0.48, 10).translate(-0.34, 0.78, 0), // torso
+    panel(1.55, 0.26, 0.92, -0.2, 0.35, 0), // tub
+    panel(1.0, 0.32, 0.86, 0.92, 0.36, 0, 0.55, 0.5), // tapered nose
+    panel(0.95, 0.27, 0.3, 0, 0.37, 0.58, 0.8, 0.8), // side pods
+    panel(0.95, 0.27, 0.3, 0, 0.37, -0.58, 0.8, 0.8),
+    panel(0.5, 0.36, 0.78, -0.95, 0.52, 0, 0.8), // engine cover
+    panel(0.34, 0.07, 1.56, -1.24, 1.02, 0), // spoiler wing
+    panel(0.55, 0.22, 0.34, 0.5, 0.46, 0, 0.5, 0.7), // dash cowl
+    panel(0.26, 0.06, 1.3, 1.36, 0.24, 0), // front wing
+    ...[FRONT, REAR].flatMap((w) =>
+      // Mudguards over all four wheels.
+      [w.z, -w.z].map((z) => panel(w.r * 1.5, 0.07, w.width + 0.06, w.x, w.r * 2 + 0.07, z)),
+    ),
+    new CylinderGeometry(0.2, 0.17, 0.48, 16).translate(-0.34, 0.78, 0), // torso
     rod(0.06, [-0.3, 0.92, 0.18], [wheelAt.x - 0.02, wheelAt.y, 0.15]), // arms
     rod(0.06, [-0.3, 0.92, -0.18], [wheelAt.x - 0.02, wheelAt.y, -0.15]),
-    new SphereGeometry(helmet.r, 16, 12).translate(helmet.x, helmet.y, 0),
+    new SphereGeometry(helmet.r, 24, 18).translate(helmet.x, helmet.y, 0),
   ]);
 
   const visor = new SphereGeometry(helmet.r + 0.012, 14, 6, Math.PI - 0.95, 1.9, 1.15, 0.5);
@@ -142,6 +198,19 @@ export function buildKartModel(): KartModel {
   const steering = new TorusGeometry(0.15, 0.028, 6, 16).rotateY(Math.PI / 2).rotateZ(0.55);
   steering.translate(wheelAt.x, wheelAt.y, 0);
   const trim = merge([
+    tint(
+      panel(0.86, 0.05, 0.13, 0.86, 0.497, 0, 0.6, 0.6).rotateZ(-0.1).translate(-0.05, 0.1, 0),
+      COLORS.stripe,
+    ), // nose stripe
+    tint(panel(0.36, 0.03, 0.2, -1.24, 1.06, 0), COLORS.stripe), // stripe over the wing
+    tint(
+      new TorusGeometry(helmet.r + 0.004, 0.022, 6, 28).translate(helmet.x, helmet.y, 0),
+      COLORS.stripe,
+    ), // stripe over the helmet
+    tint(
+      new TorusGeometry(0.27, 0.035, 8, 16, Math.PI).rotateY(Math.PI / 2).translate(-0.68, 0.92, 0),
+      COLORS.chrome,
+    ), // roll hoop
     tint(box(2.6, 0.06, 1.1, -0.1, 0.2, 0), COLORS.floor), // floor pan
     tint(box(0.14, 0.1, 1.05, 1.42, 0.2, 0), COLORS.trim), // front bumper
     tint(box(0.12, 0.12, 1.2, -1.24, 0.28, 0), COLORS.trim), // rear bumper
@@ -171,14 +240,19 @@ export function buildKartModel(): KartModel {
 
   const lamps = merge(
     [0.15, -0.15].map((z) =>
-      new CircleGeometry(0.065, 10).rotateY(Math.PI / 2).translate(1.38, 0.32, z),
+      new CircleGeometry(0.075, 14).rotateY(Math.PI / 2).translate(1.43, 0.34, z),
     ),
+  );
+
+  const tails = merge(
+    [0.3, -0.3].map((z) => new BoxGeometry(0.05, 0.1, 0.24).translate(-1.215, 0.56, z)),
   );
 
   return {
     paint,
     trim,
     lamps,
+    tails,
     frontWheel: wheel(FRONT.r, FRONT.width),
     rearWheel: wheel(REAR.r, REAR.width),
     wheels: [

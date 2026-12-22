@@ -1,69 +1,14 @@
-import {
-  Color,
-  DataTexture,
-  DoubleSide,
-  LinearFilter,
-  MeshStandardMaterial,
-  RedFormat,
-  RepeatWrapping,
-  ShaderMaterial,
-} from "three";
+import { Color, DoubleSide, MeshStandardMaterial, ShaderMaterial } from "three";
 import type { MeshStandardMaterialParameters } from "three";
 import type { Conditions, Setting } from "./conditions.ts";
 import { PIT_DEPTH } from "./pose.ts";
+import type { Air, Chunks } from "./shader.ts";
+import { NOISE, shade } from "./shader.ts";
 
-/** GLSL added to three's standard shader at each stage. */
-interface Chunks {
-  /** Declarations before main(). */
-  head: string;
-  /** Changes `diffuseColor`. */
-  color: string;
-  /** Changes `roughnessFactor`. */
-  roughness: string;
-  /** Changes `normal` (view space). */
-  normal: string;
-  /** Changes `outgoingLight`. */
-  light: string;
-}
-
-/** Seconds since the race began, shared by every surface that moves. */
-export interface Clock {
-  value: number;
-}
-
-const NOISE_SIZE = 256;
-
-/** Random greys the shaders blend into noise: one lookup instead of hashing every pixel. */
-function noiseTexture(): DataTexture {
-  const greys = Uint8Array.from({ length: NOISE_SIZE ** 2 }, () => Math.random() * 256);
-  const map = new DataTexture(greys, NOISE_SIZE, NOISE_SIZE, RedFormat);
-  map.wrapS = map.wrapT = RepeatWrapping;
-  map.minFilter = map.magFilter = LinearFilter;
-  map.needsUpdate = true;
-  return map;
-}
-
-const NOISE = /* glsl */ `
+/** What the surfaces draw with, on top of the shared noise. */
+const DRAW = /* glsl */ `
   varying vec2 vLane;
   varying vec2 vSpot;
-  uniform sampler2D noiseMap;
-  uniform float surfaceTime;
-  uniform vec3 skyColor;
-
-  float sHash(vec2 p) {
-    uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673U, 3812015801U);
-    return float((q.x ^ q.y) * 1597334673U) / 4294967295.0;
-  }
-  /** Smooth noise from the lookup texture; repeats after ${NOISE_SIZE} cells. */
-  float sNoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = p - i;
-    f = f * f * (3.0 - 2.0 * f);
-    return textureLod(noiseMap, (i + f + 0.5) / ${NOISE_SIZE}.0, 0.0).r;
-  }
-  float sFbm(vec2 p) {
-    return 0.55 * sNoise(p) + 0.3 * sNoise(p * 2.1 + 7.0) + 0.15 * sNoise(p * 4.3 + 19.0);
-  }
   /** 1 while a pattern at p is bigger than a pixel, 0 once it would only flicker. */
   float sKeep(vec2 p) {
     vec2 w = fwidth(p);
@@ -106,7 +51,7 @@ const ROAD: Chunks = {
     float asphalt = sInside(lat - 7.0);
     float tone = sFbm(vSpot * 0.16);
     float grain = (sNoise(vSpot * 16.0) - 0.5) * sKeep(vSpot * 16.0);
-    diffuseColor.rgb *= 1.0 + 0.45 * (tone - 0.5) + 0.55 * grain;
+    diffuseColor.rgb *= 1.0 + 0.45 * (tone - 0.5) + 0.32 * grain;
 
     // Rubber laid down by the wheels, in bands that wander and break up along the lap.
     float wander = (sNoise(vec2(vLane.y * 0.035, 3.0)) - 0.5) * 2.5;
@@ -325,8 +270,8 @@ const FLOOR_VERTEX = /* glsl */ `
 `;
 
 const FLOOR_FRAGMENT = /* glsl */ `
-  #define CLOUD_SHADE 0.0
-  ${NOISE.replace("varying vec2 vLane;", "")}
+  varying vec2 vSpot;
+  ${NOISE}
   uniform vec3 deep;
   uniform vec3 bright;
   uniform float cover;
@@ -351,41 +296,24 @@ const FLOOR: Record<Setting, { deep: string; bright: string; cover: number; glow
 /** Shader switches and constants by name. */
 type Defines = Record<string, string>;
 
+const VERTEX = {
+  vertexHead: "attribute vec2 lane;\nvarying vec2 vLane;\nvarying vec2 vSpot;",
+  vertex: "vLane = lane;\nvSpot = position.xz;",
+};
+
 /** A lit material whose colour, roughness, relief and reflections are drawn by `chunks`. */
 function surface(
   chunks: Chunks,
   params: MeshStandardMaterialParameters,
   defines: Defines,
+  air: Air,
   uniforms: Record<string, { value: unknown }>,
 ): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true, ...params });
   // The defines are part of three's program key, so each look compiles its own shader.
   Object.assign(material.defines!, defines);
-  material.customProgramCacheKey = () => chunks.color;
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nattribute vec2 lane;\nvarying vec2 vLane;\nvarying vec2 vSpot;",
-      )
-      .replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\nvLane = lane;\nvSpot = position.xz;",
-      );
-    const after = (chunk: string, code: string) => {
-      shader.fragmentShader = shader.fragmentShader.replace(chunk, `${chunk}\n${code}`);
-    };
-    after("#include <common>", `uniform vec3 driftColor;\n${NOISE}\n${chunks.head}`);
-    after("#include <color_fragment>", chunks.color);
-    after("#include <roughnessmap_fragment>", chunks.roughness);
-    after("#include <normal_fragment_maps>", chunks.normal);
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <opaque_fragment>",
-      `${chunks.light}\n#include <opaque_fragment>`,
-    );
-  };
-  return material;
+  const head = `uniform vec3 driftColor;\n${DRAW}\n${chunks.head ?? ""}`;
+  return shade(material, air, chunks.color!, { ...chunks, ...VERTEX, head }, uniforms);
 }
 
 export interface Surfaces {
@@ -398,8 +326,6 @@ export interface Surfaces {
   cliff(): MeshStandardMaterial;
   /** Floor of the gorge: lava or water. */
   floor(): ShaderMaterial;
-  /** Frees what the materials share; dispose the materials themselves separately. */
-  dispose(): void;
 }
 
 /** The kind of ground of each setting; grass where nothing else is named. */
@@ -411,11 +337,7 @@ const KIND: Record<Setting, Defines> = {
 };
 
 /** The road and ground materials of one race. */
-export function createSurfaces(
-  { setting, time, weather }: Conditions,
-  sky: Color,
-  clock: Clock,
-): Surfaces {
+export function createSurfaces({ setting, time, weather }: Conditions, air: Air): Surfaces {
   // Only a sunny sky throws cloud shadows.
   const shade = { CLOUD_SHADE: time === "day" && weather === "clear" ? "0.3" : "0.0" };
   const shared = weather === "wet" && setting !== "snow" ? { ...shade, RAIN: "" } : shade;
@@ -429,21 +351,15 @@ export function createSurfaces(
   const bright = new Color(FLOOR[setting].bright);
   // Water goes dark at night; lava does not.
   const dim = time === "night" && setting !== "desert" ? 0.25 : 1;
-  const noise = noiseTexture();
-  const uniforms = {
-    noiseMap: { value: noise },
-    surfaceTime: clock,
-    skyColor: { value: sky },
-    driftColor: { value: new Color(drift?.[1] ?? "#ffffff") },
-  };
+  const uniforms = { driftColor: { value: new Color(drift?.[1] ?? "#ffffff") } };
   return {
-    dispose: () => noise.dispose(),
-    road: (params) => surface(ROAD, params, drift ? { ...road, DRIFT: drift[0] } : road, uniforms),
-    ground: (params) => surface(GROUND, params, ground, uniforms),
-    ramp: () => surface(RAMP_DECK, { side: DoubleSide, metalness: 0.2 }, shared, uniforms),
-    panel: () => surface(RAMP_PANEL, { side: DoubleSide, roughness: 0.7 }, shared, uniforms),
+    road: (params) =>
+      surface(ROAD, params, drift ? { ...road, DRIFT: drift[0] } : road, air, uniforms),
+    ground: (params) => surface(GROUND, params, ground, air, uniforms),
+    ramp: () => surface(RAMP_DECK, { side: DoubleSide, metalness: 0.2 }, shared, air, uniforms),
+    panel: () => surface(RAMP_PANEL, { side: DoubleSide, roughness: 0.7 }, shared, air, uniforms),
     cliff: () =>
-      surface(CLIFF, { side: DoubleSide, roughness: 1 }, shared, {
+      surface(CLIFF, { side: DoubleSide, roughness: 1 }, shared, air, {
         ...uniforms,
         floorDepth: { value: PIT_DEPTH },
         glow: { value: bright.clone().multiplyScalar(FLOOR[setting].glow * dim) },
@@ -454,7 +370,7 @@ export function createSurfaces(
         fragmentShader: FLOOR_FRAGMENT,
         side: DoubleSide,
         uniforms: {
-          ...uniforms,
+          ...air,
           deep: { value: new Color(FLOOR[setting].deep).multiplyScalar(dim) },
           bright: { value: bright.clone().multiplyScalar(dim) },
           cover: { value: FLOOR[setting].cover },

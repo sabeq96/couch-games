@@ -1,25 +1,20 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { ref } from "vue";
+import PadKey from "../PadKey.vue";
 import { sendInput } from "../session.ts";
 import { clampToRadius, stickSender, stickVector } from "../stick.ts";
 import type { Point } from "../stick.ts";
+import { useLetGo } from "../useLetGo.ts";
 
 const RADIUS = 64; // px of thumb travel from the centre to the rim
 
 const sender = stickSender((stick) => sendInput({ stick }));
-// Each half follows the first finger on it, so two thumbs never steal from each other.
+// Follows the first finger on it, so two thumbs never steal from each other.
 let stickPointer: number | null = null;
-let buttonPointer: number | null = null;
 let origin: Point = { x: 0, y: 0 }; // where the thumb landed, in client px
 
 const base = ref<Point | null>(null); // same place, in px within the left half
 const knob = ref<Point>({ x: 0, y: 0 });
-const button = ref<"idle" | "pressed">("idle");
-
-/** Keeps events coming when the thumb slides off its half. */
-function capture(event: PointerEvent) {
-  (event.currentTarget as Element).setPointerCapture(event.pointerId);
-}
 
 function stickDown(event: PointerEvent) {
   if (stickPointer !== null) {
@@ -30,7 +25,8 @@ function stickDown(event: PointerEvent) {
   origin = { x: event.clientX, y: event.clientY };
   base.value = { x: origin.x - rect.left, y: origin.y - rect.top };
   knob.value = { x: 0, y: 0 };
-  capture(event);
+  // Keeps events coming when the thumb slides off its half.
+  (event.currentTarget as Element).setPointerCapture(event.pointerId);
 }
 
 function stickMove(event: PointerEvent) {
@@ -49,63 +45,17 @@ function releaseStick() {
   sender.release();
 }
 
-function buttonDown(event: PointerEvent) {
-  if (buttonPointer !== null) {
-    return;
-  }
-  buttonPointer = event.pointerId;
-  button.value = "pressed";
-  sendInput({ button: "a", down: true });
-  capture(event);
-}
-
-function releaseButton() {
-  if (buttonPointer === null) {
-    return;
-  }
-  buttonPointer = null;
-  button.value = "idle";
-  sendInput({ button: "a", down: false });
-}
-
-function releaseAll() {
-  releaseStick();
-  releaseButton();
-}
-
-function onVisibility() {
-  if (document.visibilityState === "hidden") {
-    releaseAll();
-  }
-}
-
-// A lifted finger never reaches a hidden or unfocused page, so let go for it.
-onMounted(() => {
-  window.addEventListener("blur", releaseAll);
-  document.addEventListener("visibilitychange", onVisibility);
-});
-
-onUnmounted(() => {
-  window.removeEventListener("blur", releaseAll);
-  document.removeEventListener("visibilitychange", onVisibility);
-  releaseAll();
-});
-
 function endStick(event: PointerEvent) {
   if (event.pointerId === stickPointer) {
     releaseStick();
   }
 }
 
-function endButton(event: PointerEvent) {
-  if (event.pointerId === buttonPointer) {
-    releaseButton();
-  }
-}
+useLetGo(releaseStick);
 </script>
 
 <template>
-  <div class="stick-layout flex flex-1 touch-none select-none" @contextmenu.prevent>
+  <div class="pad flex flex-1 touch-none select-none" @contextmenu.prevent>
     <div
       class="relative basis-1/2 touch-none overflow-hidden"
       data-pad="stick"
@@ -136,49 +86,6 @@ function endButton(event: PointerEvent) {
       </div>
     </div>
 
-    <div
-      class="relative basis-1/2 touch-none"
-      data-pad="a"
-      :data-phase="button"
-      @pointerdown.prevent="buttonDown"
-      @pointerup="endButton"
-      @pointercancel="endButton"
-      @lostpointercapture="endButton"
-      @touchstart.prevent
-    >
-      <div
-        class="face pointer-events-none absolute inset-y-0 right-0 left-1.5 flex items-center justify-center rounded-3xl"
-        :class="button"
-      >
-        <span class="text-6xl font-black">A</span>
-      </div>
-    </div>
+    <PadKey button="a" class="basis-1/2 pl-1.5" />
   </div>
 </template>
-
-<style scoped>
-.stick-layout {
-  padding: 0 max(0.75rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom))
-    max(0.75rem, env(safe-area-inset-left));
-  -webkit-touch-callout: none;
-}
-
-/* A chunky key: the dark edge below it shrinks as it is pushed in. */
-.face {
-  --edge: color-mix(in oklab, var(--color-primary) 55%, black);
-  background: color-mix(in oklab, var(--color-primary) 75%, black);
-  color: var(--color-primary-content);
-  box-shadow:
-    0 8px 0 var(--edge),
-    inset 0 3px 0 rgb(255 255 255 / 0.25);
-  translate: 0 -8px;
-  margin-top: 8px;
-}
-.face.pressed {
-  background: var(--color-primary);
-  translate: 0 -2px;
-  box-shadow:
-    0 2px 0 var(--edge),
-    inset 0 6px 14px rgb(0 0 0 / 0.35);
-}
-</style>

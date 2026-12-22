@@ -1,15 +1,18 @@
-export type ControllerLayout = "tilt" | "dpad" | "kart" | "stick";
+export type ControllerLayout = "tilt" | "tilt-abx" | "stick" | "dpad";
 export interface TiltInput {
   tilt: number; // -1…1
 }
-export interface SmashInput {
-  button: "smash";
-}
-export type DpadInput = { dpad: "up" | "down" | "left" | "right" } | { button: "a" | "b" };
-export type KartButton = "gas" | "brake" | "item";
-export type KartInput = TiltInput | { button: KartButton; down: boolean };
 /** `stick` has length ≤ 1, x right and y down the TV. */
-export type StickInput = { stick: { x: number; y: number } } | { button: "a"; down: boolean };
+export interface StickInput {
+  stick: { x: number; y: number };
+}
+/** A button on a game's pad, pressed or let go. */
+export interface ButtonInput {
+  button: "a" | "b" | "x";
+  down: boolean;
+}
+/** The menu's pad: presses only. */
+export type DpadInput = { dpad: "up" | "down" | "left" | "right" } | { button: "a" | "b" };
 
 export interface Player {
   id: string;

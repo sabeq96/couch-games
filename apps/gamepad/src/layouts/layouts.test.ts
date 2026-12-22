@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { createRenderer, nextTick } from "vue";
+import type { Component } from "vue";
 import { sendInput } from "../session.ts";
 import StickLayout from "./StickLayout.vue";
+import TiltAbxLayout from "./TiltAbxLayout.vue";
+import TiltLayout from "./TiltLayout.vue";
 
 vi.mock("../session.ts", () => ({ sendInput: vi.fn() }));
 
@@ -75,8 +78,22 @@ let unmount: () => void;
 /** How A looks. */
 const shown = () =>
   all(root)
-    .find((el) => el.props.has("data-phase"))!
+    .find((el) => el.props.get("data-pad") === "a")!
     .props.get("data-phase");
+
+function mount(layout: Component) {
+  root = fake();
+  const app = renderer.createApp(layout);
+  app.mount(root);
+  unmount = () => app.unmount();
+}
+
+function holdStickAndA() {
+  mount(StickLayout);
+  touch(root, "stick", "onPointerdown", 1, 0);
+  touch(root, "stick", "onPointermove", 1, 64);
+  touch(root, "a", "onPointerdown", 2, 0);
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -85,13 +102,6 @@ beforeEach(() => {
   page = Object.assign(new EventTarget(), { visibilityState: "visible" });
   vi.stubGlobal("window", screen);
   vi.stubGlobal("document", page);
-  root = fake();
-  const app = renderer.createApp(StickLayout);
-  app.mount(root);
-  unmount = () => app.unmount();
-  touch(root, "stick", "onPointerdown", 1, 0);
-  touch(root, "stick", "onPointermove", 1, 64);
-  touch(root, "a", "onPointerdown", 2, 0);
 });
 
 afterEach(() => {
@@ -100,9 +110,9 @@ afterEach(() => {
 });
 
 const HELD = [[{ stick: { x: 1, y: 0 } }], [{ button: "a", down: true }]];
-const RELEASED = [[{ stick: { x: 0, y: 0 } }], [{ button: "a", down: false }]];
+const RELEASED = [[{ button: "a", down: false }], [{ stick: { x: 0, y: 0 } }]];
 
-it.each([
+const leaving: Array<[string, () => void]> = [
   ["loses focus", () => screen.dispatchEvent(new Event("blur"))],
   [
     "is hidden",
@@ -112,7 +122,10 @@ it.each([
     },
   ],
   ["goes away", () => unmount()],
-])("lets go of stick and A once when the page %s", (_name, leave) => {
+];
+
+it.each(leaving)("lets go of stick and A once when the page %s", (_name, leave) => {
+  holdStickAndA();
   const { calls } = vi.mocked(sendInput).mock;
   expect(calls).toEqual(HELD);
   leave();
@@ -121,6 +134,8 @@ it.each([
 });
 
 it("shows A only as idle or pressed, however long it is held", async () => {
+  holdStickAndA();
+  await nextTick();
   expect(shown()).toBe("pressed");
   vi.advanceTimersByTime(5000);
   expect(shown()).toBe("pressed");
@@ -130,6 +145,44 @@ it("shows A only as idle or pressed, however long it is held", async () => {
 });
 
 it("keeps both held when the page only becomes visible", () => {
+  holdStickAndA();
   page.dispatchEvent(new Event("visibilitychange"));
   expect(vi.mocked(sendInput).mock.calls).toEqual(HELD);
+});
+
+it.each([
+  ["tilt", TiltLayout, ["a"]],
+  ["tilt-abx", TiltAbxLayout, ["x", "b", "a"]],
+] as const)("%s sends the tilt and the press and release of each button", (_name, layout, keys) => {
+  mount(layout);
+  const { calls } = vi.mocked(sendInput).mock;
+  screen.dispatchEvent(Object.assign(new Event("deviceorientation"), { gamma: 30 }));
+  expect(calls).toEqual([[{ tilt: 0.5 }]]);
+  expect(
+    all(root)
+      .map((el) => el.props.get("data-pad"))
+      .filter((pad) => pad !== undefined),
+  ).toEqual(keys);
+  for (const [i, button] of keys.entries()) {
+    calls.length = 0;
+    touch(root, button, "onPointerdown", i, 0);
+    touch(root, button, "onPointerdown", 9, 0); // a second finger changes nothing
+    touch(root, button, "onPointerup", 9, 0);
+    expect(calls).toEqual([[{ button, down: true }]]);
+    touch(root, button, "onPointerup", i, 0);
+    expect(calls).toEqual([[{ button, down: true }], [{ button, down: false }]]);
+  }
+});
+
+it.each(leaving)("tilt-abx lets go of all held buttons once when the page %s", (_name, leave) => {
+  mount(TiltAbxLayout);
+  touch(root, "a", "onPointerdown", 1, 0);
+  touch(root, "b", "onPointerdown", 2, 0);
+  const { calls } = vi.mocked(sendInput).mock;
+  calls.length = 0;
+  leave();
+  expect(calls).toHaveLength(2);
+  expect(calls).toEqual(
+    expect.arrayContaining([[{ button: "a", down: false }], [{ button: "b", down: false }]]),
+  );
 });

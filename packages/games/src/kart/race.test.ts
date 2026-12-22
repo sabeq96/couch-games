@@ -53,7 +53,7 @@ describe("Race catch-up", () => {
     const race = started(["a", "b", "c", "d"]);
     const speeds = ["a", "b", "c", "d"].map((id, i) => {
       place(kart(race, id), 40 - i * 8, 40);
-      race.input(id, { button: "gas", down: true });
+      race.input(id, { button: "a", down: true });
       return id;
     });
     race.update(0.01);
@@ -114,7 +114,7 @@ describe("Race with bots", () => {
     race.update(RACE.countdown);
     race.karts.forEach((k, i) => {
       place(k, 100 - i * 8, 40);
-      race.input(k.id, { button: "gas", down: true });
+      race.input(k.id, { button: "a", down: true });
     });
     race.update(0.6);
     expect(kart(race, "f").behind).toBe(5);
@@ -125,7 +125,7 @@ describe("Race with bots", () => {
 describe("Race countdown", () => {
   it("holds karts until GO, emits go once, then they move", () => {
     const race = new Race(["a", "b"], () => 0.5);
-    race.input("a", { button: "gas", down: true });
+    race.input("a", { button: "a", down: true });
     const start = { ...kart(race, "a").pos };
     race.update(2.9);
     expect(race.phase).toBe("countdown");
@@ -143,7 +143,7 @@ describe("Race input", () => {
   it("sets tilt clamped and gas/brake flags", () => {
     const race = started();
     race.input("a", { tilt: 3 });
-    race.input("a", { button: "brake", down: true });
+    race.input("a", { button: "b", down: true });
     expect(kart(race, "a").controls).toEqual({ tilt: 1, gas: false, brake: true });
   });
 
@@ -155,8 +155,8 @@ describe("Race input", () => {
       race.input("a", null);
       race.input("a", { button: "x" });
       race.input("a", { tilt: "left" });
-      race.input("a", { button: "gas", down: "yes" });
-      race.input("a", { button: "item", down: true });
+      race.input("a", { button: "a", down: "yes" });
+      race.input("a", { button: "x", down: true });
     }).not.toThrow();
     expect(race.karts.map((k) => k.controls)).toEqual(before);
   });
@@ -216,7 +216,7 @@ describe("Race wrong way", () => {
     a.pos = { x: pos.x, y: pos.y };
     a.heading = heading + Math.PI;
     a.speed = 10;
-    race.input("a", { button: "gas", down: true });
+    race.input("a", { button: "a", down: true });
     race.update(1.5);
     expect(race.wrongWay("a")).toBe(true);
     a.heading += Math.PI;
@@ -298,7 +298,7 @@ describe("Race collisions", () => {
       const { pos, heading } = pointAt(660);
       a.pos = { x: pos.x, y: pos.y };
       a.heading = heading + (side * Math.PI) / 2;
-      race.input("a", { button: "gas", down: true });
+      race.input("a", { button: "a", down: true });
       const bumps = [];
       for (let i = 0; i < 120; i++) {
         race.update(1 / 60);
@@ -327,7 +327,7 @@ describe("Race collisions", () => {
       y: pos.y + Math.sin(heading + Math.PI / 2) * verge,
     };
     a.heading = heading;
-    race.input("a", { button: "gas", down: true });
+    race.input("a", { button: "a", down: true });
     race.update(2);
     expect(race.takeEvents().filter((e) => e.type === "bump")).toEqual([]);
     expect(a.speed).toBeCloseTo(KART.offRoadMax, 1);
@@ -345,7 +345,7 @@ function place(k: Kart, along: number, speed = 0): void {
 
 function use(race: Race, k: Kart, item: ItemKind): void {
   k.item = item;
-  race.input(k.id, { button: "item", down: true });
+  race.input(k.id, { button: "x", down: true });
 }
 
 /** Puts a bomb `ahead` m in front of kart b, standing at `along` with `speed`, and returns b. */
@@ -409,7 +409,7 @@ describe("Race items", () => {
     expect(race.traps).toHaveLength(1);
     const trap = race.traps[0];
     expect(locate(trap.pos).along).toBeCloseTo(20 - ITEM.trapBack, 0);
-    race.input("a", { button: "brake", down: true });
+    race.input("a", { button: "b", down: true });
     race.update(0.9);
     expect(a.spin).toBe(0);
     expect(race.traps).toHaveLength(1);
@@ -462,7 +462,7 @@ describe("Race items", () => {
     expect(b.speed).toBeCloseTo(12 * BLAST.keep, 0);
     expect(b.hop).toBeGreaterThan(0);
     b.speed = 0;
-    race.input("b", { button: "gas", down: true });
+    race.input("b", { button: "a", down: true });
     const from = { ...b.pos };
     race.update(BLAST.hopTime - 0.05);
     const thrown = Math.hypot(b.pos.x - from.x, b.pos.y - from.y);
@@ -522,7 +522,7 @@ describe("Race items", () => {
     place(a, 0, KART.maxSpeed);
     use(race, a, "speed");
     expect(a.boost).toBe(ITEM.boost);
-    race.input("a", { button: "gas", down: true });
+    race.input("a", { button: "a", down: true });
     race.update(0.5);
     expect(a.speed).toBeGreaterThan(KART.maxSpeed);
   });
@@ -567,7 +567,7 @@ describe("Race items", () => {
     const race = started();
     const a = kart(race, "a");
     place(a, 30, 24);
-    race.input("a", { button: "gas", down: true });
+    race.input("a", { button: "a", down: true });
     race.traps.push({ id: 99, kind: "banana", pos: pointAt(36).pos, owner: "b", age: 5 });
     race.update(0.5);
     expect(race.takeEvents()).toContainEqual({
@@ -616,7 +616,7 @@ const respawnAt = (j: (typeof JUMPS)[number]) => pointAt(j.along + j.gap + JUMP.
 function onPad(race: Race, k: Kart, aside = 0): void {
   place(k, PADS[0].along, KART.maxSpeed);
   k.pos = offset(PADS[0].along, PADS[0].lateral + aside).pos;
-  race.input(k.id, { button: "gas", down: true });
+  race.input(k.id, { button: "a", down: true });
   race.update(RACE.step);
 }
 
@@ -663,7 +663,7 @@ describe("Race jumps", () => {
     const race = started();
     const a = kart(race, "a");
     place(a, first.along - 10, KART.maxSpeed);
-    race.input("a", { button: "gas", down: true });
+    race.input("a", { button: "a", down: true });
     let flew = false;
     for (let i = 0; i < 150; i++) {
       race.update(0.02);
@@ -708,7 +708,7 @@ describe("Race jumps", () => {
     a.pos = lip.pos;
     a.heading = lip.heading + 0.15; // drifting right, into the fence
     a.speed = KART.maxSpeed;
-    race.input("a", { button: "gas", down: true });
+    race.input("a", { button: "a", down: true });
     let bumpedInAir = false;
     let launch: number | null = null;
     for (let i = 0; i < 250; i++) {
@@ -732,7 +732,7 @@ describe("Race jumps", () => {
     const race = started();
     const a = kart(race, "a");
     place(a, first.along - 2, KART.maxSpeed);
-    race.input("a", { button: "gas", down: true });
+    race.input("a", { button: "a", down: true });
     race.traps.push({
       id: 99,
       kind: "banana",
@@ -750,7 +750,7 @@ describe("Race jumps", () => {
     const race = started();
     const a = kart(race, "a");
     place(a, first.along + first.gap + 1, -4);
-    race.input("a", { button: "brake", down: true });
+    race.input("a", { button: "b", down: true });
     race.update(0.6);
     expect(race.takeEvents()).toContainEqual({ type: "fall", kartId: "a" });
     expect(a.fall).toBeGreaterThan(0);

@@ -83,14 +83,14 @@ export function createBots(
       const lead = Math.max(-1, Math.min(1, (progress(k) - progress(b.rival)) / gap));
       const target = Math.max(BOT.minPace, b.pace - lead * pace) * KART.maxSpeed;
       const gas = k.boost > 0 || target >= KART.maxSpeed || k.speed < target;
-      race.input(k.id, { button: "gas", down: gas });
+      race.input(k.id, { button: "a", down: gas });
 
       if (k.item === null) {
         b.holdLeft = between(BOT.hold);
       } else {
         b.holdLeft -= dt;
         if (b.holdLeft <= 0) {
-          race.input(k.id, { button: "item", down: true });
+          race.input(k.id, { button: "x", down: true });
         }
       }
     }

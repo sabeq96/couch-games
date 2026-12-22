@@ -70,7 +70,12 @@ export const pong: GameDefinition = {
         }
         if ("tilt" in data && typeof data.tilt === "number") {
           match.setTilt(side, data.tilt);
-        } else if ("button" in data && data.button === "smash") {
+        } else if (
+          "button" in data &&
+          data.button === "a" &&
+          "down" in data &&
+          data.down === true
+        ) {
           match.smash(side);
         }
       },

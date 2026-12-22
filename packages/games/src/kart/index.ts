@@ -21,7 +21,7 @@ export const kart: GameDefinition = {
   name: "Kart",
   minPlayers: 1,
   maxPlayers: 4,
-  controller: "kart",
+  controller: "tilt-abx",
   create(ctx): GameInstance {
     const canvas = document.createElement("canvas");
     canvas.style.display = "block";

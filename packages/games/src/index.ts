@@ -1,14 +1,12 @@
 export type {
+  ButtonInput,
   ControllerLayout,
   DpadInput,
   GameContext,
   GameDefinition,
   GameInstance,
   GameResult,
-  KartButton,
-  KartInput,
   Player,
-  SmashInput,
   StickInput,
   TiltInput,
 } from "./types.ts";

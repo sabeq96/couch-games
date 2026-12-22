@@ -21,13 +21,6 @@ const ITEM_SYMBOL: Record<ItemKind, string> = {
   speed: "⚡",
 };
 
-const HOW = [
-  ["Tilt", "steer"],
-  ["Hold A", "gas"],
-  ["Hold B", "brake"],
-  ["X", "use item"],
-];
-
 const STYLE = `${HUD_STYLE}
 .kart-hud-view { position: absolute; box-sizing: border-box; border: calc(0.5 * var(--u)) solid var(--color); }
 .kart-hud-flash { position: absolute; inset: 0; opacity: 0; }
@@ -48,10 +41,6 @@ const STYLE = `${HUD_STYLE}
   text-align: center; font-size: 3.6em; }
 .kart-hud-banner:not(:empty) { animation: kart-pop 0.3s ease-out; }
 .kart-hud-banner.count { font-size: 6em; }
-.kart-hud-how { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid;
-  grid-template-columns: auto auto; gap: calc(0.6 * var(--u)) calc(1.4 * var(--u));
-  padding: calc(1.4 * var(--u)) calc(2.2 * var(--u)); font-size: calc(3 * var(--u)); white-space: nowrap; }
-.kart-hud-how b { color: var(--gold); text-align: right; }
 .kart-hud-overview { position: absolute; margin: calc(1.2 * var(--u)); padding: calc(0.8 * var(--u)) calc(1.4 * var(--u));
   font-size: calc(2.7 * var(--u)); }
 @keyframes kart-pop { from { scale: 0.6; } 60% { scale: 1.12; } }
@@ -144,13 +133,6 @@ export function createHud(container: HTMLElement, entrants: Array<Entrant>, race
   });
   const overview = div(hud, "toy-panel kart-hud-overview", "Overview");
   overview.style.display = "none";
-  // Once for the whole screen, where the views meet.
-  const how = div(hud, "toy-panel kart-hud-how");
-  for (const [control, does] of HOW) {
-    div(how, "", control).style.cssText = "color: var(--gold); text-align: right";
-    div(how, "", does);
-  }
-
   /** The view of a player's kart; none for a bot. */
   const viewOf = (kartId: string): View | undefined =>
     views[race.players.findIndex((k) => k.id === kartId)];
@@ -203,7 +185,6 @@ export function createHud(container: HTMLElement, entrants: Array<Entrant>, race
       }
 
       const counting = race.phase === "countdown";
-      how.style.display = counting ? "" : "none";
 
       const order = race.standings();
       race.players.forEach((k, i) => {

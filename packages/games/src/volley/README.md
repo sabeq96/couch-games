@@ -6,7 +6,7 @@ Gummy bears play two against two in a child's sandbox, for 1–4 players. Bots t
 
 - **Goal:** most points in 4 minutes. The rally in play finishes; a tie plays one more point.
 - **Teams:** by join order: left, right, left, right.
-- **Serve:** the side that lost the point serves, team mates in turn. A serves, the stick aims. It serves itself after 3 s; the first one after 6 s, while how to play is up.
+- **Serve:** the side that lost the point serves, team mates in turn. A serves, the stick aims. It serves itself after 3 s.
 - **Bump:** a ball reaching a standing player is bumped up. The first two touches go to the team mate, the third over the net.
 - **Attack:** jump and press A by the ball. The nearer the top of the jump, the faster. With the stick pulled back it is a drop shot.
 - **Block:** a player in the air at the net when the ball comes over sends it back. It counts as no one's touch.
@@ -23,7 +23,6 @@ Gummy bears play two against two in a child's sandbox, for 1–4 players. Bots t
 ## Features
 
 - **Match.** As a player I want a 4 minute match of two against two on one shared screen, so that the whole couch plays at once.
-- **How to play.** As a player I want the controls on screen before the first serve, each with what it does, so that I can start without being told.
 - **Serve.** As a player I want to serve with A and aim with the stick, the serve going by itself if I wait, so that the game never stalls.
 - **Bump.** As a player I want to play the ball just by standing under it, steering it with the stick, so that I can rally from the first minute.
 - **Move and jump.** As a player I want to walk with the stick and jump with B, so that I can get to the ball and meet it high.
@@ -61,7 +60,7 @@ Layout `stick-aim`, read in `VolleyMatch.input`. The aim drag is ignored.
 | Rules, pure | `match.ts` (clock, serve, step order, score, events, input), `court.ts`, `ball.ts`, `player.ts` (walking, jumping, diving), `touch.ts`, `attack.ts` (spike, drop shot, block, dive reach), `hooks.ts` (hot ball, final rush, super spike and odd ball numbers), `crab.ts`, `pace.ts` (slow motion)                    |
 | Bots        | `bots.ts`, through the same input as players                                                                                                                                                                                                                                                                          |
 | Drawing     | `render.ts`, `scene.ts` (the sandbox: court, net, things round it, light and weather), `models.ts` (STL files), `playerModel.ts` (the gummy bear and its poses), `playersView.ts` (players, ball, shadows, landing ring, crab), `camera.ts`, `fx.ts` (glow and trail), `hud.ts`; `drawn.ts` blends the last two steps |
-| Wiring      | `index.ts`; `preview.ts` (four bots for the dev app); `sound.ts` (song and effects, not played by the game yet)                                                                                                                                                                                                       |
+| Wiring      | `index.ts`, `menu.ts` (the manual and box on the menu); `preview.ts` (four bots for the dev app); `sound.ts` (song and effects, not played by the game yet)                                                                                                                                                           |
 
 The rules run in fixed steps, so a match can be replayed in a test.
 

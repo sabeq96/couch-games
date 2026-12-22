@@ -4,11 +4,6 @@ import { PIRATES } from "./ship.ts";
 
 const NEARLY = 0.8; // share of the bar from which a card pulses
 const GO = 0.8; // s "Go!" stays
-const HOW = [
-  ["Stick", "sail"],
-  ["Drag A", "aim and fire"],
-  ["Hold B", "ram"],
-];
 
 // Painted planks: dark wood, brass and sailcloth.
 const STYLE = `${HUD_STYLE}
@@ -27,12 +22,8 @@ const STYLE = `${HUD_STYLE}
 .pirates-chest.held { display: block; }
 .pirates-bar { height: calc(1.9 * var(--u)); margin-top: calc(0.6 * var(--u)); border-radius: 9em; overflow: hidden; background: #1d110b; }
 .pirates-fill { height: 100%; background: var(--color); transform-origin: left; transform: scaleX(0); }
-.pirates-middle { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); display: grid; justify-items: center;
-  gap: calc(1.5 * var(--u)); }
+.pirates-middle { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); }
 .pirates-count { font-size: calc(17 * var(--u)); line-height: 0.9; }
-.pirates-how { display: grid; grid-template-columns: auto auto; gap: calc(0.7 * var(--u)) calc(1.4 * var(--u));
-  padding: calc(1.4 * var(--u)) calc(2.2 * var(--u)); font-size: calc(3.2 * var(--u)); white-space: nowrap; }
-.pirates-how b { color: var(--gold); text-align: right; }
 .pirates-calm * { animation: none !important; }
 `;
 
@@ -75,11 +66,6 @@ export function createHud(
   // The middle of the sea is empty at the start, so this covers no ship.
   const middle = add(root, "div", "pirates-middle");
   const count = add(middle, "div", "toy-big pirates-count");
-  const how = add(middle, "div", "toy-panel pirates-how");
-  for (const [control, does] of HOW) {
-    add(how, "b", "", control);
-    add(how, "span", "", does);
-  }
 
   return {
     update() {
@@ -94,7 +80,6 @@ export function createHud(
       const text = counting ? String(left) : match.time < GO ? "Go!" : "";
       if (count.textContent !== text) {
         count.textContent = text;
-        how.style.display = counting ? "" : "none";
       }
     },
     dispose() {

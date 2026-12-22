@@ -3,6 +3,7 @@ import { whenLoaded } from "../stl.ts";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import { createHud } from "./hud.ts";
+import { menu } from "./menu.ts";
 import { VolleyMatch } from "./match.ts";
 import { MODELS } from "./models.ts";
 import { createPacer } from "./pace.ts";
@@ -79,6 +80,7 @@ export const volley: GameDefinition = {
   minPlayers: 1,
   maxPlayers: 4,
   controller: "stick-aim",
+  ...menu,
   create(ctx): GameInstance {
     const game = whenLoaded(MODELS.load(), () => start(ctx));
     return {

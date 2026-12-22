@@ -3,6 +3,7 @@ import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import { pickConditions } from "./conditions.ts";
 import { createHud } from "./hud.ts";
+import { menu } from "./menu.ts";
 import { placeLabels } from "./labels.ts";
 import { MODELS } from "./models.ts";
 import type { View } from "./picture.ts";
@@ -120,6 +121,7 @@ export const kart: GameDefinition = {
   minPlayers: 1,
   maxPlayers: 4,
   controller: "tilt-abx",
+  ...menu,
   create(ctx): GameInstance {
     const game = whenLoaded(MODELS.load(), () => start(ctx));
     return {

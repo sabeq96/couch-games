@@ -11,7 +11,7 @@ The contract between the launcher and a game, the list of games, and the games. 
 
 ### The contract
 
-`types.ts` holds the contract, `index.ts` the list of games, and `colors.ts` the player colours. A game exports a `GameDefinition` and gets everything through `create(ctx)`: a container to draw in, its players, and `end(result)`. It takes plain-data input (`input(playerId, data)`), and tears down in `stop()`.
+`types.ts` holds the contract, `index.ts` the list of games, and `colors.ts` the player colours. A game exports a `GameDefinition` and gets everything through `create(ctx)`: a container to draw in, its players, and `end(result)`. It also says what the menu shows of it: its `manual` and its `box`. It takes plain-data input (`input(playerId, data)`), and tears down in `stop()`.
 
 The contract also names the controller layouts and what they send:
 
@@ -29,6 +29,7 @@ The contract also names the controller layouts and what they send:
 - Its rules are pure TypeScript modules with unit tests. Three.js is a thin drawing layer over them.
 - Rules report what happened as plain events, which the drawing takes each frame to drive effects.
 - Input comes from outside, so a game ignores what it does not understand.
+- How to play is its `manual`, in `menu.ts`: the game draws no instructions over its picture.
 
 ### Models
 
@@ -52,7 +53,7 @@ A game's `preview.ts` shows its whole world with bots playing in it, to look aro
 
 ### Adding a game
 
-1. Make `src/<game>/` with an `index.ts` that exports its `GameDefinition`, using an existing layout.
+1. Make `src/<game>/` with an `index.ts` that exports its `GameDefinition`, using an existing layout, and a `menu.ts` with its manual and box.
 2. Add it to the list in `src/index.ts`.
 3. Give it a `sound.ts` and a `preview.ts`, and add them to the lists in `src/sound/index.ts` and `src/previews.ts`. If it has models, add them to the list in `src/assetList.ts`.
 4. Give it a `README.md` with its features, controls, code layout and words, and link it above.
@@ -63,6 +64,8 @@ Nothing else in the repo should need to change.
 
 | Term                | Meaning                                                                                                                                                |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Game definition** | A game's registration: `id`, `name`, `minPlayers`, `maxPlayers`, `controller` and `create(ctx)`.                                                       |
+| **Game definition** | A game's registration: `id`, `name`, `minPlayers`, `maxPlayers`, `controller`, `manual`, `box` and `create(ctx)`.                                      |
+| **Manual**          | A game's how to play as plain text, three panels split by an empty line: Controls, The game, Things.                                                   |
+| **Box**             | How a game looks on the menu's shelf: a colour and a printed pattern.                                                                                  |
 | **Preview**         | A game's whole world with bots playing in it, for looking around in the dev app.                                                                       |
 | **Bot**             | A competitor a game drives itself, through the same input as a player. Bots appear in the result with a name, because the launcher does not know them. |

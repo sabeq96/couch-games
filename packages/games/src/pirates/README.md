@@ -50,7 +50,7 @@ Layout `stick-aim`, read in `PirateMatch.input`.
 | Drawing: the rest  | `render.ts`, `camera.ts`, `fx.ts` (shots, spray, the whale), `hud.ts`                                                                                                                     |
 | Models             | `models.ts` loads `../assets/<asset>/`: an STL file per part and `colors.json`, in mm, up is z, the front toward -y, the water at z = 0                                                   |
 | Sound              | `sound.ts`                                                                                                                                                                                |
-| Wiring             | `index.ts` (the game), `preview.ts` (the dev app's view)                                                                                                                                  |
+| Wiring             | `index.ts` (the game), `menu.ts` (the manual and box on the menu), `preview.ts` (the dev app's view)                                                                                      |
 
 The rules run in fixed steps with a random source passed in, so a match can be replayed in a test. Drawing runs up to a step behind and blends the last two (`drawn.ts`). A ship is a circle in the rules, and so is an island: its model is stretched until its shore is that circle.
 

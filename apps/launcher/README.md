@@ -4,7 +4,9 @@ The web app on the laptop or TV. It opens the room, shows the menus and the Summ
 
 ## Features
 
-- **Mouse control.** As a person at the laptop I want to click games, Play again, Back to games and Quit so that I can use the launcher without a phone.
+- **Toy shelf.** As a player I want the games standing as toy boxes on a shelf, the picked one pulled out, so that choosing feels like getting a toy down.
+- **Manual.** As a player I want the picked game's controls, goal and things unfolded under the shelf, so that everyone can read them before we start.
+- **Mouse control.** As a person at the laptop I want to click a box to read it, Start, Play again, Back to games and Quit so that I can use the launcher without a phone.
 - **Keyboard control.** As a developer I want arrows / Enter / Esc to mirror D-pad / A / B so that I can test without a phone.
 - **See who plays.** As a player I want players beyond the highlighted game's `maxPlayers` greyed out on Home so that I know who will sit out.
 - **Summary.** As a player I want a summary with the winner and scores, and Play again (A) / Back to games (B), so that we can continue or pick another game.
@@ -16,11 +18,12 @@ The web app on the laptop or TV. It opens the room, shows the menus and the Summ
 | `room.ts`     | Who is in the room: join order, leader, colour slots, rejoining. Pure, no network.                                         |
 | `session.ts`  | The state behind the screens. Takes phone messages and menu input, starts and ends games, and tells each phone its layout. |
 | `keyboard.ts` | Turns keys into menu input.                                                                                                |
+| `components/` | What the screens are made of: Home's `GameBox` and `Leaflet`, the QR and players, the pad buttons.                         |
 | `screens/`    | Home, Game and Summary. `GameScreen` gives the game its container and players.                                             |
 
 ### Screen flow
 
-Home -> Game -> Summary. A on Home starts the highlighted game once it has `minPlayers`. From Summary: Play again (A) restarts the same game, Back to games (B) returns to Home. Quit during a game returns to Home without a summary.
+Home -> Game -> Summary. On Home the D-pad moves along the shelf and A starts the highlighted game once it has `minPlayers`. Its box and manual come from its definition, so a new game needs nothing here. From Summary: Play again (A) restarts the same game, Back to games (B) returns to Home. Quit during a game returns to Home without a summary.
 
 ### What phones get
 

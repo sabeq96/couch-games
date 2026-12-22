@@ -4,15 +4,7 @@ import { CARDS } from "./camera.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
 import { SUMO } from "./sumo.ts";
 
-const NEWS = { lines: 3, time: 3.2 }; // most at once, s each stays
 const WINNER_AFTER = 0.7; // s: first the end, then the name
-const OPENING = "Most knockouts wins";
-
-const HOW = [
-  ["Stick", "walk"],
-  ["Tap A", "slap"],
-  ["Hold A", "dash"],
-];
 
 // The cards must stay within the height the camera leaves free for them.
 const STYLE = `${HUD_STYLE}
@@ -31,29 +23,12 @@ const STYLE = `${HUD_STYLE}
 .sumo-points.new { animation: sumo-pop 0.6s ease-out; }
 @keyframes sumo-pop { 0% { transform: scale(3); } 60% { transform: scale(0.85); } 100% { transform: scale(1); } }
 
-.sumo-call { position: absolute; top: calc(12.6 * var(--u)); left: 50%; transform: translateX(-50%); white-space: nowrap;
-  padding: calc(0.8 * var(--u)) calc(2.4 * var(--u)); font-size: calc(3.8 * var(--u)); border-radius: 9em; overflow: hidden; }
-.sumo-call.show { animation: sumo-in 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
-@keyframes sumo-in { from { transform: translateX(-50%) scale(0.4); } }
-.sumo-fuse { position: absolute; left: 0; bottom: 0; height: calc(0.9 * var(--u)); width: 100%; background: var(--gold);
-  transform-origin: left; }
-
-/* The call sits above the wrestlers and how to play below them, so everyone can find themselves. */
 .sumo-middle { position: absolute; inset: 0; white-space: nowrap; }
 .sumo-middle > * { position: absolute; left: 50%; translate: -50% -50%; }
 .sumo-big { top: 24%; font-size: calc(7 * var(--u)); color: var(--color, var(--cream)); }
 .sumo-big.show { animation: sumo-grow 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
 @keyframes sumo-grow { from { transform: scale(0.4); } }
 .sumo-count { top: 48%; font-size: calc(17 * var(--u)); line-height: 0.9; }
-.sumo-how { top: 86%; display: grid; grid-template-columns: auto auto; gap: calc(0.7 * var(--u)) calc(1.4 * var(--u));
-  padding: calc(1.4 * var(--u)) calc(2.2 * var(--u)); font-size: calc(3.2 * var(--u)); }
-.sumo-how b { color: var(--gold); text-align: right; }
-
-.sumo-news { position: absolute; left: calc(2.2 * var(--u)); bottom: calc(2.4 * var(--u)); display: flex; flex-direction: column;
-  align-items: flex-start; gap: calc(0.9 * var(--u)); font-size: calc(2.8 * var(--u)); }
-.sumo-line { display: flex; align-items: center; gap: calc(0.8 * var(--u)); padding: calc(0.4 * var(--u)) calc(1.2 * var(--u));
-  border-radius: 9em; }
-.sumo-line .dyed { background: var(--color); color: var(--on-color); border-radius: 9em; padding: 0 calc(1 * var(--u)); }
 `;
 
 export interface SumoHud {
@@ -68,15 +43,6 @@ function div(parent: HTMLElement, className: string, text = ""): HTMLElement {
   el.textContent = text;
   parent.append(el);
   return el;
-}
-
-/** Fills an element with a player's colour; the writing on it is wood or cream, whichever reads better. */
-function dye(el: HTMLElement, color: string): void {
-  const [r, g, b] = [1, 3, 5].map((i) => (Number.parseInt(color.slice(i, i + 2), 16) / 255) ** 2.2);
-  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  el.classList.add("dyed");
-  el.style.setProperty("--color", color);
-  el.style.setProperty("--on-color", light > 0.2 ? PALETTE.wood : PALETTE.cream);
 }
 
 /** Drawn as HTML over the 3D picture. `people` = ids that are not bots, `calm` = nothing swells. */
@@ -102,22 +68,11 @@ export function createHud(
   });
 
   const clock = div(root, "toy-panel sumo-clock");
-  const news = div(root, "sumo-news");
-  const lines: Array<{ el: HTMLElement; left: number }> = [];
-  const call = div(root, "toy-panel sumo-call");
-  // The middle of the screen: calls, the countdown and how to play.
+  // The middle of the screen: the countdown and the winner.
   const middle = div(root, "sumo-middle");
   const big = div(middle, "toy-big sumo-big");
   const count = div(middle, "toy-big sumo-count");
-  const how = div(middle, "toy-panel sumo-how");
-  for (const [control, does] of HOW) {
-    const key = document.createElement("b");
-    key.textContent = control;
-    const what = document.createElement("span");
-    what.textContent = does;
-    how.append(key, what);
-  }
-  big.style.display = count.style.display = how.style.display = "none";
+  big.style.display = count.style.display = "none";
 
   // Sizes are read only when they may have changed, never in the middle of a frame.
   const measure = () => {
@@ -134,49 +89,7 @@ export function createHud(
   observer.observe(root);
   measure();
 
-  const tell = (e: Extract<SumoEvent, { type: "out" }>) => {
-    const el = div(news, "toy-panel sumo-line");
-    const name = (id: string) => dye(div(el, "", nameOf(id)), who.get(id)!.color);
-    if (e.by === null) {
-      name(e.id);
-      div(el, "", "fell off");
-    } else {
-      name(e.by);
-      div(el, "", "knocked out");
-      name(e.id);
-    }
-    lines.push({ el, left: NEWS.time });
-    while (lines.length > NEWS.lines) {
-      lines.shift()!.el.remove();
-    }
-  };
-
-  /** Shows one warning under the cards until it changes. */
-  let shownCall = "";
-  let fuse: HTMLElement | null = null;
-  const announce = (text: string, color?: string, burns = false) => {
-    if (text === shownCall) {
-      return;
-    }
-    // A number counting down in the same sentence is not a new announcement.
-    const same = text.replaceAll(/\d/g, "") === shownCall.replaceAll(/\d/g, "") && text !== "";
-    shownCall = text;
-    call.style.display = text === "" ? "none" : "";
-    if (same && fuse) {
-      call.firstChild!.textContent = text;
-      return;
-    }
-    call.className = "toy-panel sumo-call";
-    call.textContent = text;
-    call.style.setProperty("--color", color ?? PALETTE.wood);
-    fuse = burns ? div(call, "sumo-fuse") : null;
-    void call.offsetWidth; // restarts the animation
-    call.classList.add("show");
-  };
-  announce("");
-  call.style.display = "none";
-
-  /** The same, big in the middle: what starts and ends the match. */
+  /** Big in the middle: who won. */
   let shownBig = "";
   const shout = (text: string, color?: string) => {
     if (text === shownBig) {
@@ -192,30 +105,15 @@ export function createHud(
   };
 
   let winner: string | null = null;
-  const updateCall = () => {
-    const { phase, cracking } = match;
-    if (phase === "countdown") {
-      shout(OPENING);
-      announce("");
-    } else if (phase === "final" || phase === "over") {
-      if (sinceWin > WINNER_AFTER) {
-        shout(
-          winner ? `${nameOf(winner)} wins` : "A tie",
-          winner ? who.get(winner)!.color : undefined,
-        );
-      }
-      announce("");
-    } else {
+  const updateWinner = () => {
+    const over = match.phase === "final" || match.phase === "over";
+    if (!over) {
       shout("");
-      if (match.lid.tilt) {
-        announce("The pizza tips!", PALETTE.gold);
-      } else if (cracking) {
-        const left = SUMO.platform.dropAt - match.time;
-        announce(`The cat takes a slice in ${Math.max(1, Math.ceil(left))}`, PALETTE.brick, true);
-        fuse!.style.transform = `scaleX(${Math.max(0, left / SUMO.platform.warning).toFixed(3)})`;
-      } else {
-        announce(match.sudden ? "Sudden death: next knockout wins" : "", PALETTE.brick);
-      }
+    } else if (sinceWin > WINNER_AFTER) {
+      shout(
+        winner ? `${nameOf(winner)} wins` : "A tie",
+        winner ? who.get(winner)!.color : undefined,
+      );
     }
   };
 
@@ -254,7 +152,6 @@ export function createHud(
       count.textContent = text;
       count.style.display = text === "" ? "none" : "";
     }
-    how.style.display = match.phase === "countdown" ? "" : "none";
     if (text !== "") {
       count.style.transform = calm ? "" : `scale(${size.toFixed(3)})`;
       count.style.opacity = opacity.toFixed(3);
@@ -266,23 +163,13 @@ export function createHud(
       sinceWin += real;
       sinceFight += real;
       for (const e of events) {
-        if (e.type === "out") {
-          tell(e);
-        } else if (e.type === "win") {
+        if (e.type === "win") {
           sinceWin = 0;
           winner = e.id;
         } else if (e.type === "fight") {
           sinceFight = 0;
         }
       }
-      for (const line of lines) {
-        line.left -= real;
-        line.el.style.opacity = Math.max(0, Math.min(1, line.left / 0.4)).toFixed(2);
-      }
-      while (lines.length > 0 && lines[0].left <= 0) {
-        lines.shift()!.el.remove();
-      }
-
       match.wrestlers.forEach((w, i) => {
         const card = cards[i];
         card.el.classList.toggle("out", w.mode === "out");
@@ -295,7 +182,7 @@ export function createHud(
           card.points.classList.add("new");
         }
       });
-      updateCall();
+      updateWinner();
       updateClock();
       updateCount();
     },

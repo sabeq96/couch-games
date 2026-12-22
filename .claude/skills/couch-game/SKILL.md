@@ -51,4 +51,11 @@ Build on your own and show the finished game, not test builds. Ask before pushin
 - [ ] **3D assets:** reuse `packages/games/src/assets/` first. One private 3D Builds artifact per asset, a change is a new version; no weapons or projectiles. Export each part with the type's `cli.mjs` (`--stl`, `--body`), thin it with `import("in.stl", simplify: 0.15 mm)` and export again (the page's export is too heavy). STL per part and `colors.json`; mm, z up, front -y. Note the link in `docs/asset-links.md`.
 - [ ] **Dev page:** the preview with bots, sounds and models show up.
 - [ ] **Polish:** something to see and hear for every event, `DESIGN.md` checklist at TV size, README, `npm run ready`, version bump.
+- [ ] **Play it yourself,** every way that gets you closer to how it feels:
+  - many bot matches: length, balance, a winning move that dominates, dead stretches;
+  - the dev preview in the built-in browser: the players' camera, screenshots at TV size, slow and pause for motion and effects;
+  - the real launcher with gamepad tabs joined, or the gamepad in the iOS Simulator, sending input as a player would;
+  - a fresh agent that sees only screenshots and says what is confusing or unpolished.
+
+  Fix what you find and play again. You cannot hear it or hold the phone, so say that at hand over.
 - [ ] **Hand over:** how to run it, what changed from the design, what you could not judge.

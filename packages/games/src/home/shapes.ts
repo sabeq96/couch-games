@@ -1,4 +1,4 @@
-// Shapes built in code: the pizza, its stand and the kitchen round them.
+// Coloured shapes built in code, for what a game draws without a model.
 import { BufferGeometry, Color, Float32BufferAttribute } from "three";
 
 export type Point = readonly [x: number, y: number, z: number];

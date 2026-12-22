@@ -14,7 +14,7 @@ const CORNERS = [
   [1, -1],
   [1, 1],
 ];
-const HIGH = 8; // m: no ball goes higher
+const HIGH = 6; // m: a match of bots sends no ball higher
 
 describe("VolleyCamera", () => {
   it.each(SCREENS)("shows the court, the run round it and a high ball at %s", (_name, w, h) => {

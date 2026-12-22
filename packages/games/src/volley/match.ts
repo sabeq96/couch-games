@@ -459,7 +459,7 @@ export class VolleyMatch {
       return;
     }
     this.untilOdd = this.oddAfter();
-    this.kind = this.random() < 0.5 ? "balloon" : "coconut";
+    this.kind = this.random() < 0.5 ? "balloon" : "potato";
     this.driftWay = this.random() < 0.5 ? -1 : 1;
     this.events.push({ type: "odd", kind: this.kind });
   }

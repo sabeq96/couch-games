@@ -9,11 +9,11 @@ const FRAME = { side: 0.96, bottom: -0.94, top: 1 - 2 * CARDS };
 const VIEW = {
   fov: 32,
   /** Angle above the sand: low enough that height reads, high enough that depth does. */
-  pitch: (42 * Math.PI) / 180,
+  pitch: (48 * Math.PI) / 180,
   near: 1,
   far: 400,
-  /** m up a ball still has to be in the picture. */
-  high: 8,
+  /** m up a ball still has to be in the picture; with bots none goes higher. */
+  high: 6,
 };
 
 const COS = Math.cos(VIEW.pitch);
@@ -28,6 +28,7 @@ const SEEN = [
   [X, 2, Z],
   [X, 0, -Z],
   [X, 2, -Z],
+  [COURT.halfLength, 0, Z + 1], // the front of the sandbox
   [COURT.halfLength, VIEW.high, COURT.halfWidth],
   [COURT.halfLength, VIEW.high, -COURT.halfWidth],
 ];

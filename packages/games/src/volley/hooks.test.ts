@@ -317,8 +317,8 @@ function feedOdd(m: VolleyMatch, id: string): void {
 describe("odd balls", () => {
   it.each([
     [0, 4, "balloon"],
-    [0.5, 5, "coconut"],
-    [0.999, 6, "coconut"],
+    [0.5, 5, "potato"],
+    [0.999, 6, "potato"],
   ])("come with random %s after %s points, for one rally each", (random, every, kind) => {
     const m = new VolleyMatch(["a", "b", "c", "d"], () => random);
     for (let round = 0; round < 2; round++) {
@@ -336,7 +336,7 @@ describe("odd balls", () => {
   it("have their own weight and drift", () => {
     for (const [random, kind] of [
       [0, "balloon"],
-      [0.5, "coconut"],
+      [0.5, "potato"],
     ] as const) {
       const { ball } = odd(random);
       expect(ball.gravity).toBeCloseTo(BALL.gravity * ODD[kind].gravity);
@@ -350,7 +350,7 @@ describe("odd balls", () => {
     expect(at.z).toBeCloseTo(to.z);
   });
 
-  it("float when a balloon and drop fast when a coconut", () => {
+  it("float when a balloon and drop fast when a potato", () => {
     const plain = served(new VolleyMatch(["a", "b"], () => 0.5)).at.time;
     expect(served(odd(0)).at.time).toBeGreaterThan(plain * 1.2);
     expect(served(odd(0.5)).at.time).toBeLessThan(plain * 0.85);

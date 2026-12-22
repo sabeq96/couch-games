@@ -16,7 +16,7 @@ import { createLights, toyMaterial } from "../look.ts";
 import type { Conditions, Time, Weather } from "../home/conditions.ts";
 import { lightOf } from "../home/light.ts";
 import { COUNTER } from "./counter.ts";
-import { Shapes } from "./shapes.ts";
+import { Shapes } from "../home/shapes.ts";
 
 export interface Kitchen {
   /** The sun through the window; the stage sets what its shadow covers. */

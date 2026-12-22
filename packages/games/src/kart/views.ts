@@ -102,3 +102,8 @@ export function createOverviewCamera(): PerspectiveCamera {
   camera.lookAt(cx, 0, cy + span * 0.05);
   return camera;
 }
+
+export function setAspect(camera: PerspectiveCamera, rect: Rect): void {
+  camera.aspect = rect.w / Math.max(1, rect.h);
+  camera.updateProjectionMatrix();
+}

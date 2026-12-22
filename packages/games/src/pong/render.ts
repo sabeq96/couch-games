@@ -22,6 +22,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import type { FreeCamera } from "../freeCamera.ts";
 import { COURT, S, WALL_COLOR, buildArena, glow, toWorldX, toWorldZ } from "./arena.ts";
 import { Sparks, Trail } from "./fx.ts";
 import type { MatchEvent, PongMatch, Side } from "./rules.ts";
@@ -70,11 +71,13 @@ function drawable(
   return "geometry" in o && "material" in o;
 }
 
-// Renders the match as a 3D neon arena into `container`, sized to it.
+// Renders the match as a 3D neon arena into `container`, sized to it. With `free` there is one view,
+// from wherever that camera is, instead of one per player.
 export function createPongRenderer(
   container: HTMLElement,
   match: PongMatch,
   colors: Record<Side, string>,
+  free?: FreeCamera,
 ): PongRenderer {
   const canvas = document.createElement("canvas");
   canvas.style.display = "block";
@@ -89,7 +92,8 @@ export function createPongRenderer(
 
   const scene = new Scene();
   const arena = buildArena(scene, colors);
-  const views = (["left", "right"] as const).map((side) => ({
+  const ends: Array<Side> = free ? ["left"] : ["left", "right"];
+  const views = ends.map((side) => ({
     camera: new PerspectiveCamera(CAMERA.fov, 1, 0.1, 200),
     // From the court's centre back toward this player's end.
     direction: new Vector3(
@@ -171,7 +175,7 @@ export function createPongRenderer(
   let width = 1; // of the whole canvas
   let height = 1;
   const fit = ({ camera, direction, base }: (typeof views)[number]) => {
-    const w = width / 2;
+    const w = width / views.length;
     let distance = 10;
     let shift = 0; // vertical view offset in NDC
     const p = new Vector3();
@@ -202,8 +206,11 @@ export function createPongRenderer(
     height = Math.max(1, container.clientHeight);
     renderer.setSize(width, height, false);
     composer.setPixelRatio(renderer.getPixelRatio());
-    composer.setSize(width / 2, height);
+    composer.setSize(width / views.length, height);
     views.forEach(fit);
+    if (free) {
+      views[0].camera.clearViewOffset();
+    }
   };
   const observer = new ResizeObserver(resize);
   observer.observe(container);
@@ -312,9 +319,11 @@ export function createPongRenderer(
       renderer.setScissorTest(true);
       views.forEach(({ camera, base }, i) => {
         camera.position.copy(base).add(offset);
+        free?.move(camera);
         renderPass.camera = camera;
-        renderer.setViewport((i * width) / 2, 0, width / 2, height);
-        renderer.setScissor((i * width) / 2, 0, width / 2, height);
+        const w = width / views.length;
+        renderer.setViewport(i * w, 0, w, height);
+        renderer.setScissor(i * w, 0, w, height);
         composer.render(dt);
       });
     },

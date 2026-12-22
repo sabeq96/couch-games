@@ -1,19 +1,13 @@
-import { Scene } from "three";
-import type { PerspectiveCamera } from "three";
 import type { GameDefinition, GameInstance } from "../types.ts";
-import { createActors } from "./actors.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import { pickConditions } from "./conditions.ts";
-import { createEffects } from "./effects.ts";
 import { createHud } from "./hud.ts";
 import { placeLabels } from "./labels.ts";
 import type { View } from "./picture.ts";
-import { createPicture } from "./picture.ts";
 import { RACE, Race } from "./race.ts";
-import { createSkids } from "./skids.ts";
-import type { Rect, ViewLayout } from "./views.ts";
-import { ChaseCamera, createOverviewCamera, viewRects } from "./views.ts";
-import { buildWorld } from "./world.ts";
+import { createRaceScene } from "./raceScene.ts";
+import type { ViewLayout } from "./views.ts";
+import { ChaseCamera, createOverviewCamera, setAspect, viewRects } from "./views.ts";
 
 const MAX_DT = 1 / 20; // s; a stalled tab resumes without a huge step
 const END_DELAY = 2000; // ms the finished race stays visible
@@ -37,19 +31,13 @@ export const kart: GameDefinition = {
       botIds,
     );
     const driveBots = createBots(race, botIds);
-    const conditions = pickConditions(Math.random);
-    const scene = new Scene();
-    const picture = createPicture(ctx.container, scene);
-    const world = buildWorld(scene, conditions);
-    const actors = createActors(
-      scene,
+    const drawn = createRaceScene(
+      ctx.container,
       race,
       entrants.map((p) => p.color),
-      conditions.time,
-      world.air,
+      pickConditions(Math.random),
     );
-    const effects = createEffects(scene, race, conditions, world.air);
-    const skids = createSkids(scene, race);
+    const { picture, world } = drawn;
     const chases = race.players.map(() => new ChaseCamera());
     const overview = createOverviewCamera();
     const hud = createHud(ctx.container, entrants, race);
@@ -105,10 +93,7 @@ export const kart: GameDefinition = {
       if (events.some((e) => e.type === "end") && endTimer === undefined) {
         endTimer = setTimeout(() => ctx.end(result()), END_DELAY);
       }
-      const poses = actors.sync(dt);
-      effects.update(events, poses, dt);
-      skids.update(poses.map((p) => p.lift));
-      world.update(dt);
+      const poses = drawn.update(events, dt);
 
       race.players.forEach((k, i) => {
         chases[i].follow(k.pos, k.heading, dt, poses[i].lift);
@@ -126,18 +111,9 @@ export const kart: GameDefinition = {
         cancelAnimationFrame(frame);
         clearTimeout(endTimer);
         observer.disconnect();
-        actors.dispose();
-        effects.dispose();
-        skids.dispose();
         hud.dispose();
-        world.dispose();
-        picture.dispose();
+        drawn.dispose();
       },
     };
   },
 };
-
-function setAspect(camera: PerspectiveCamera, rect: Rect): void {
-  camera.aspect = rect.w / Math.max(1, rect.h);
-  camera.updateProjectionMatrix();
-}

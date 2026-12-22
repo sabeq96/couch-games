@@ -5,7 +5,7 @@ defineProps<{ button: "a" | "b" }>();
 
 <template>
   <span
-    class="inline-flex size-14 shrink-0 items-center justify-center rounded-full text-2xl font-bold shadow-[inset_0_-5px_0_rgb(0_0_0/0.28)]"
+    class="inline-flex size-14 shrink-0 items-center justify-center rounded-full text-2xl font-black shadow-[inset_0_-5px_0_rgb(0_0_0/0.28)]"
     :class="
       button === 'a' ? 'bg-primary text-primary-content' : 'bg-secondary text-secondary-content'
     "

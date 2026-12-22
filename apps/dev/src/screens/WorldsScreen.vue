@@ -127,16 +127,16 @@ select {
   font-size: 16px;
   min-height: 44px;
   padding: 0 10px;
-  color: var(--ink);
-  background: var(--deep);
+  color: var(--cream);
+  background: var(--wood);
   border: 0;
-  border-radius: 12px;
+  border-radius: 999px;
 }
 .world {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: #000;
+  background: var(--page);
   cursor: grab;
 }
 .world:active {

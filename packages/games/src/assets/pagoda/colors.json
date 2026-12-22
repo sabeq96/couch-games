@@ -1,7 +1,7 @@
 {
-  "wall": "#7a2a2c",
-  "roof": "#4a5a9a",
-  "ridge": "#a9a4c4",
-  "glow_window": "#ffb255",
-  "glow_finial": "#e0a84a"
+  "wall": "#c4503a",
+  "roof": "#4a7fb0",
+  "ridge": "#f4ead0",
+  "glow_window": "#ffd66b",
+  "glow_finial": "#f2c230"
 }

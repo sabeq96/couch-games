@@ -9,7 +9,7 @@ import {
   Quaternion,
   Vector3,
 } from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Setting } from "./conditions.ts";
 import { MODELS } from "./models.ts";
 import type { PickupKind } from "./pickups.ts";
@@ -26,7 +26,12 @@ interface Placing {
   size?: Vec3 | number;
   /** Light it gives off, as a multiple of its colour. */
   glow?: number;
+  /** Visible facets: for rock only. */
+  flat?: boolean;
 }
+
+/** Faces that meet at less than this are shaded as one smooth surface. */
+const CREASE = Math.PI / 4;
 
 /** Collects coloured primitives into one geometry, so a whole object or scene is one draw call. */
 class Kit {
@@ -37,8 +42,8 @@ class Kit {
     color: string | ((normal: Vector3) => string),
     how: Placing = {},
   ): this {
-    const { at = [0, 0, 0], turn = [0, 0, 0], size = 1, glow = 0 } = how;
-    const part = shape.index ? shape.toNonIndexed() : shape.clone();
+    const { at = [0, 0, 0], turn = [0, 0, 0], size = 1, glow = 0, flat = false } = how;
+    let part = shape.index ? shape.toNonIndexed() : shape.clone();
     shape.dispose();
     for (const name of Object.keys(part.attributes)) {
       if (name !== "position") {
@@ -53,7 +58,11 @@ class Kit {
         scale,
       ),
     );
-    part.computeVertexNormals(); // unindexed, so these are the faces' own
+    if (flat) {
+      part.computeVertexNormals(); // unindexed, so these are the faces' own
+    } else {
+      part = toCreasedNormals(part, CREASE);
+    }
     const normals = part.getAttribute("normal");
     const colors: Array<number> = [];
     const c = new Color();
@@ -81,7 +90,11 @@ class Kit {
     for (const [name, part] of MODELS.get(asset)) {
       const color = name in colors ? colors[name] : part.color;
       if (color !== null) {
-        this.add(part.geometry.clone(), color, { ...placing, glow: glows[name] ?? 0 });
+        this.add(part.geometry.clone(), color, {
+          ...placing,
+          glow: glows[name] ?? 0,
+          flat: name === "rock",
+        });
       }
     }
     return this;
@@ -100,7 +113,7 @@ class Kit {
 
 /** A standing taiko, as wide as the rules say, its foot at y = 0. */
 export function drumGeometry(): BufferGeometry {
-  return new Kit().model("drum", { glows: { glow_studs: 0.15 } }).build();
+  return new Kit().model("drum", { glows: { glow_studs: 0.1 } }).build();
 }
 
 // --- Pickups --------------------------------------------------------------------------------------
@@ -110,14 +123,14 @@ export const PICKUPS: Record<PickupKind, { beam: string; build: () => BufferGeom
   /** Rice ball: a feast that makes him huge. */
   giant: {
     beam: "#ffb52e",
-    build: () => new Kit().model("pickup_giant", { glows: { glow_rice: 0.25 } }).build(),
+    build: () => new Kit().model("pickup_giant", { glows: { glow_rice: 0.1 } }).build(),
   },
   /** Rings round a ball: a blast going outward. */
   shockwave: {
     beam: "#a56bff",
     build: () =>
       new Kit()
-        .model("pickup_shockwave", { glows: { glow_core: 1.1, glow_ring: 0.9, glow_ring2: 0.9 } })
+        .model("pickup_shockwave", { glows: { glow_core: 0.5, glow_ring: 0.35, glow_ring2: 0.35 } })
         .build(),
   },
   spikes: {
@@ -127,7 +140,7 @@ export const PICKUPS: Record<PickupKind, { beam: string; build: () => BufferGeom
   ice: {
     beam: "#35d0ff",
     build: () =>
-      new Kit().model("pickup_ice", { glows: { glow_ice: 0.9, glow_core: 1.1 } }).build(),
+      new Kit().model("pickup_ice", { glows: { glow_ice: 0.3, glow_core: 0.5 } }).build(),
   },
 };
 
@@ -183,7 +196,7 @@ function torii(kit: Kit, [x, y, z]: Vec3, half: number, red: string, snow: strin
     at: [x, y, z],
     size: half / 2.5,
     colors: { post: red, snow },
-    glows: { glow_plaque: 0.3 },
+    glows: { glow_plaque: 0.15 },
   });
 }
 
@@ -201,16 +214,16 @@ function stoneLantern(stone: string, flame: string, snow: string | null): Buffer
   return new Kit()
     .model("stone_lantern", {
       colors: { stone, glow_flame: flame, snow },
-      glows: { glow_flame: 2.4 },
+      glows: { glow_flame: 1 },
     })
     .build();
 }
 
 function sunset(random: Random): Scenery {
   const kit = new Kit();
-  const rock = "#7a4656";
-  const moss = "#8a5a52";
-  torii(kit, [0, -1.1, -17.5], 6.6, "#d8351c", null);
+  const rock = "#c4806c";
+  const moss = "#80ad4a";
+  torii(kit, [0, -1.1, -17.5], 6.6, "#cc4a34", null);
   const spots: Array<Spot> = [];
   const lamps: Array<Spot> = [];
   const place = (x: number, y: number, z: number, wide: number, trees: number, lamp: boolean) => {
@@ -238,15 +251,15 @@ function sunset(random: Random): Scenery {
   return {
     fixed: kit.build(),
     repeats: [
-      { geometry: leafTree("#c4483f", "#6e2240"), spots, sway: false },
-      { geometry: stoneLantern("#8d7480", "#ffb04a", null), spots: lamps, sway: false },
+      { geometry: leafTree("#f08a3c", "#d9603c"), spots, sway: false },
+      { geometry: stoneLantern("#d8c2b0", "#ffc864", null), spots: lamps, sway: false },
     ],
   };
 }
 
 /** Paper lantern hanging from y = 0. */
 function paperLantern(): BufferGeometry {
-  return new Kit().model("paper_lantern", { glows: { glow_paper: 2, glow_band: 1.3 } }).build();
+  return new Kit().model("paper_lantern", { glows: { glow_paper: 0.8, glow_band: 0.5 } }).build();
 }
 
 /** Thin rod between two points. */
@@ -257,7 +270,7 @@ function beam(kit: Kit, from: Vector3, to: Vector3, thick: number, color: string
     new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), way.normalize()),
   );
   const mid = from.clone().add(to).multiplyScalar(0.5);
-  kit.add(new CylinderGeometry(thick, thick, long, 4), color, {
+  kit.add(new CylinderGeometry(thick, thick, long, 6), color, {
     at: [mid.x, mid.y, mid.z],
     turn: [turn.x, turn.y, turn.z],
   });
@@ -269,7 +282,7 @@ function pagoda(kit: Kit, [x, y, z]: Vec3, wide: number, turn: number): void {
     at: [x, y, z],
     turn: [0, turn, 0],
     size: (wide * 2.2) / 9,
-    glows: { glow_window: 1.5, glow_finial: 0.4 },
+    glows: { glow_window: 0.9, glow_finial: 0.2 },
   });
 }
 
@@ -292,8 +305,8 @@ function lanterns(random: Random): Scenery {
   const hung: Array<Spot> = [];
   posts.forEach(([x, y, z], i) => {
     const tall = y - BASE;
-    kit.add(new CylinderGeometry(0.13, 0.2, tall, 7), "#7c2f2a", { at: [x, BASE + tall / 2, z] });
-    kit.add(new ConeGeometry(0.32, 0.35, 7), "#e0a84a", { at: [x, y + 0.15, z], glow: 0.3 });
+    kit.add(new CylinderGeometry(0.13, 0.2, tall, 7), "#b0503a", { at: [x, BASE + tall / 2, z] });
+    kit.add(new ConeGeometry(0.32, 0.35, 7), "#f2c230", { at: [x, y + 0.15, z], glow: 0.2 });
     const next = posts[i + 1];
     if (!next) {
       return;
@@ -308,7 +321,7 @@ function lanterns(random: Random): Scenery {
     };
     const links = 10;
     for (let k = 0; k < links; k++) {
-      beam(kit, at(k / links), at((k + 1) / links), 0.025, "#c98a50");
+      beam(kit, at(k / links), at((k + 1) / links), 0.06, "#d2a66b");
     }
     for (let k = 0; k < count; k++) {
       const p = at((k + 0.5) / count);
@@ -339,7 +352,7 @@ function snow(random: Random): Scenery {
   const trees: Array<Spot> = [];
   const lamps: Array<Spot> = [];
   const place = (x: number, y: number, z: number, wide: number, count: number, lamp: boolean) => {
-    islet(kit, [x, y, z], wide, "#f1f7ff", "#5a6c8c", random);
+    islet(kit, [x, y, z], wide, "#f4f9ff", "#8a9ccc", random);
     for (let i = 0; i < count; i++) {
       const a = (i / count) * 6.28 + random();
       const r = wide * 0.55;
@@ -359,12 +372,12 @@ function snow(random: Random): Scenery {
   place(18, -3.8, -8, 2.7, 4, true);
   place(17.2, -5, 3, 2, 3, false);
   place(-15.5, -4.4, -15.5, 1.8, 2, false);
-  torii(kit, [11.5, -0.6, -17.5], 2.6, "#d8351c", "#f4f9ff");
+  torii(kit, [11.5, -0.6, -17.5], 2.6, "#cc4a34", "#f4f9ff");
   return {
     fixed: kit.build(),
     repeats: [
-      { geometry: pine("#f4f9ff", "#2f5a5c"), spots: trees, sway: false },
-      { geometry: stoneLantern("#a9b6c8", "#ffb04a", "#f4f9ff"), spots: lamps, sway: false },
+      { geometry: pine("#f4f9ff", "#4f8a62"), spots: trees, sway: false },
+      { geometry: stoneLantern("#c4d0e4", "#ffc864", "#f4f9ff"), spots: lamps, sway: false },
     ],
   };
 }

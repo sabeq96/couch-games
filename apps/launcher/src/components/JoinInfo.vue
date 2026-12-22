@@ -32,19 +32,19 @@ watchEffect(async () => {
       v-if="qr"
       :src="qr"
       alt="Scan to join"
-      class="aspect-square w-[min(20rem,35vh)] shrink-0 rounded-box bg-white p-2"
+      class="aspect-square w-[min(20rem,35vh)] shrink-0 rounded-box bg-white p-2 shadow-(--toy-shadow)"
     />
-    <p class="font-mono text-8xl font-bold tracking-widest">
+    <p class="text-8xl font-black tracking-widest text-primary tabular-nums">
       {{ code || "----" }}
     </p>
     <!-- Players wrap into rows and the list scrolls last, so the screen never grows past its height. -->
     <ul
-      class="mt-2 flex min-h-0 w-full flex-wrap content-start justify-center gap-2 overflow-y-auto"
+      class="mt-2 flex min-h-0 w-full flex-wrap content-start justify-center gap-3 overflow-y-auto pb-1.5"
     >
       <li
         v-for="(player, index) in players"
         :key="player.id"
-        class="flex items-center gap-2 rounded-box border-2 bg-base-300 px-4 py-2 text-2xl"
+        class="flex items-center gap-2 rounded-full border-4 bg-base-200 px-4 py-1.5 text-2xl font-extrabold shadow-(--toy-shadow)"
         :style="{ borderColor: playerColor(player.slot) }"
         :class="{ 'opacity-40': player.connId === null || (seats !== undefined && index >= seats) }"
       >

@@ -1,6 +1,7 @@
 import { Color, DynamicDrawUsage, Float32BufferAttribute, Mesh, MeshBasicMaterial } from "three";
 import { BufferGeometry } from "three";
 import type { Scene } from "three";
+import { PALETTE } from "@couch/theme";
 import type { Kart } from "./kart.ts";
 import { KART, grounded } from "./kart.ts";
 import { OVER_GROUND } from "./mesh.ts";
@@ -33,7 +34,7 @@ export function createSkids(scene: Scene, race: Race): Skids {
   positions.setUsage(DynamicDrawUsage);
   geometry.setAttribute("position", positions);
   const material = new MeshBasicMaterial({
-    color: new Color("#08080a"),
+    color: new Color(PALETTE.wood),
     transparent: true,
     opacity: 0.34,
     depthWrite: false,

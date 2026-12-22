@@ -17,7 +17,7 @@ const tape = shallowRef(sounds.find((s) => s.id === player.playing) ?? sounds[0]
 const engines = sounds.filter((s) => s.engine);
 const speed = ref(0);
 
-const colorOf = (id: string) => `var(--${id}, var(--menu))`;
+const colorOf = (id: string) => `var(--${id}, var(--gold))`;
 
 function put(sound: (typeof sounds)[number]) {
   tape.value = sound;
@@ -106,10 +106,10 @@ section {
   display: grid;
   gap: 16px;
   padding: clamp(14px, 2.2vw, 24px);
-  background: var(--shell);
-  color: var(--dark);
+  background: var(--linen);
+  color: var(--wood);
   border-radius: 26px;
-  box-shadow: 0 12px 0 var(--deep);
+  box-shadow: 0 12px 0 rgb(0 0 0 / 0.28);
 }
 .keys {
   display: flex;
@@ -119,17 +119,17 @@ section {
 }
 .play {
   min-width: 110px;
-  background: var(--hot);
-  color: #2b0f08;
-  font-weight: 700;
+  background: var(--gold);
+  color: var(--wood);
+  font-weight: 900;
 }
 .faster {
-  background: var(--dark);
-  color: var(--shell);
+  background: var(--wood);
+  color: var(--cream);
 }
 .faster[aria-pressed="true"] {
-  background: var(--menu);
-  color: var(--dark);
+  background: var(--gold);
+  color: var(--wood);
 }
 .faster:disabled {
   opacity: 0.4;
@@ -151,11 +151,11 @@ section {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #a98f6d;
+  background: var(--timber);
   transition: background 0.25s;
 }
 .lights i.lit {
-  background: var(--hot);
+  background: var(--brick);
   transition: none;
 }
 .tapes {
@@ -176,7 +176,7 @@ section {
 }
 .tapes small {
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 600;
 }
 .mini {
   display: flex;
@@ -191,11 +191,11 @@ section {
   content: "";
   width: 12px;
   height: 12px;
-  border: 3px solid var(--dark);
+  border: 3px solid var(--wood);
   border-radius: 50%;
 }
 .effects {
-  background: var(--deep);
+  background: var(--teal);
 }
 .mix {
   display: flex;
@@ -213,7 +213,7 @@ input {
   width: 100%;
   height: 40px;
   margin: 0;
-  accent-color: var(--hot);
+  accent-color: var(--gold);
 }
 .sets {
   display: grid;
@@ -231,7 +231,7 @@ h3 {
 }
 .pads button {
   padding: 8px 6px;
-  color: #2a1814;
+  color: var(--wood);
 }
 .pads button:active {
   transform: translateY(3px);

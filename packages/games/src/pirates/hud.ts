@@ -1,3 +1,4 @@
+import { HUD_STYLE } from "../hudKit.ts";
 import type { PirateEvent, PirateMatch } from "./match.ts";
 import { PIRATES } from "./ship.ts";
 
@@ -9,22 +10,17 @@ const HOW = [
   ["Hold B", "ram"],
 ];
 
-// Painted planks: dark wood, brass and sailcloth. Sizes follow the smaller side of the screen.
-const STYLE = `
-.pirates-hud { --u: min(1vh, 0.62vw); --wood: #3b2418; --cloth: #fff3d6; --brass: #f2c230; position: absolute; inset: 0;
-  pointer-events: none; overflow: hidden; color: var(--cloth); font-weight: 800; line-height: 1.1;
-  font-family: "Arial Rounded MT Bold", ui-rounded, "Nunito", system-ui, sans-serif; }
+// Painted planks: dark wood, brass and sailcloth.
+const STYLE = `${HUD_STYLE}
 .pirates-cards { position: absolute; top: calc(1.4 * var(--u)); left: 50%; transform: translateX(-50%); display: flex;
   justify-content: center; gap: calc(1 * var(--u)); width: calc(100% - 184px); }
-.pirates-card { flex: 0 1 calc(27 * var(--u)); min-width: 0; box-sizing: border-box; padding: calc(0.9 * var(--u)) calc(1.1 * var(--u));
-  border-radius: calc(1.4 * var(--u)); background: var(--wood); border: calc(0.5 * var(--u)) solid var(--color);
-  box-shadow: 0 calc(0.6 * var(--u)) 0 rgb(0 0 0 / 0.3); }
+.pirates-card { flex: 0 1 calc(27 * var(--u)); min-width: 0; padding: calc(0.9 * var(--u)) calc(1.1 * var(--u)); }
 .pirates-card.nearly { animation: pirates-pulse 0.8s ease-in-out infinite alternate; }
-@keyframes pirates-pulse { to { box-shadow: 0 0 0 calc(0.8 * var(--u)) var(--brass); } }
+@keyframes pirates-pulse { to { box-shadow: 0 0 0 calc(0.8 * var(--u)) var(--gold); } }
 .pirates-top { display: flex; align-items: flex-end; gap: calc(0.5 * var(--u)); height: calc(3.6 * var(--u)); }
 .pirates-name { flex: 1; min-width: 0; font-size: calc(2.9 * var(--u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pirates-chest { flex: none; display: none; box-sizing: border-box; border: calc(0.35 * var(--u)) solid var(--brass);
-  background: linear-gradient(#a8432f 40%, var(--brass) 40% 52%, #a8432f 52%); border-radius: 30% 30% 10% 10%; }
+.pirates-chest { flex: none; display: none; box-sizing: border-box; border: calc(0.35 * var(--u)) solid var(--gold);
+  background: linear-gradient(#a8432f 40%, var(--gold) 40% 52%, #a8432f 52%); border-radius: 30% 30% 10% 10%; }
 .pirates-chest.small { width: calc(1.9 * var(--u)); height: calc(1.6 * var(--u)); }
 .pirates-chest.medium { width: calc(2.8 * var(--u)); height: calc(2.4 * var(--u)); }
 .pirates-chest.big { width: calc(3.9 * var(--u)); height: calc(3.4 * var(--u)); }
@@ -33,12 +29,10 @@ const STYLE = `
 .pirates-fill { height: 100%; background: var(--color); transform-origin: left; transform: scaleX(0); }
 .pirates-middle { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); display: grid; justify-items: center;
   gap: calc(1.5 * var(--u)); }
-.pirates-count { font-size: calc(17 * var(--u)); line-height: 0.9; -webkit-text-stroke: calc(1.6 * var(--u)) var(--wood);
-  paint-order: stroke fill; }
+.pirates-count { font-size: calc(17 * var(--u)); line-height: 0.9; }
 .pirates-how { display: grid; grid-template-columns: auto auto; gap: calc(0.7 * var(--u)) calc(1.4 * var(--u));
-  padding: calc(1.4 * var(--u)) calc(2.2 * var(--u)); font-size: calc(3.2 * var(--u)); white-space: nowrap;
-  background: var(--wood); border-radius: calc(1.6 * var(--u)); }
-.pirates-how b { color: var(--brass); text-align: right; }
+  padding: calc(1.4 * var(--u)) calc(2.2 * var(--u)); font-size: calc(3.2 * var(--u)); white-space: nowrap; }
+.pirates-how b { color: var(--gold); text-align: right; }
 .pirates-calm * { animation: none !important; }
 `;
 
@@ -62,12 +56,12 @@ export function createHud(
   entrants: ReadonlyArray<{ id: string; name: string; color: string }>,
   calm: boolean,
 ): PirateHud {
-  const root = add(container, "div", "pirates-hud");
+  const root = add(container, "div", "toy-hud pirates-hud");
   root.classList.toggle("pirates-calm", calm);
   add(root, "style", "", STYLE);
   const row = add(root, "div", "pirates-cards");
   const cards = entrants.map(({ id, name, color }) => {
-    const card = add(row, "div", "pirates-card");
+    const card = add(row, "div", "toy-panel pirates-card");
     card.style.setProperty("--color", color);
     const top = add(card, "div", "pirates-top");
     add(top, "div", "pirates-name", name);
@@ -80,8 +74,8 @@ export function createHud(
   });
   // The middle of the sea is empty at the start, so this covers no ship.
   const middle = add(root, "div", "pirates-middle");
-  const count = add(middle, "div", "pirates-count");
-  const how = add(middle, "div", "pirates-how");
+  const count = add(middle, "div", "toy-big pirates-count");
+  const how = add(middle, "div", "toy-panel pirates-how");
   for (const [control, does] of HOW) {
     add(how, "b", "", control);
     add(how, "span", "", does);

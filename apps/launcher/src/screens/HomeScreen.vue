@@ -13,20 +13,20 @@ const focused = computed(() => games[props.session.state.focus]);
 <template>
   <div class="flex h-screen gap-8 p-10">
     <section class="flex flex-1 flex-col gap-6">
-      <h1 class="text-7xl font-bold">Couch Games</h1>
+      <h1 class="toy-title text-7xl">Couch Games</h1>
       <div class="grid grid-cols-2 gap-6">
         <button
           v-for="(game, index) in games"
           :key="game.id"
-          class="card bg-base-100 text-left shadow-xl"
+          class="card toy-block text-left transition-[translate,box-shadow] motion-reduce:transition-none"
           :class="{
-            'ring-4 ring-primary': session.state.focus === index,
+            focused: session.state.focus === index,
             'opacity-50': !session.canStart(game.id),
           }"
           @click="session.start(game.id)"
         >
           <div class="card-body">
-            <h2 class="card-title text-4xl">
+            <h2 class="card-title text-4xl font-black">
               {{ game.name }}
               <PadButton
                 v-if="session.state.focus === index && session.canStart(game.id)"
@@ -39,7 +39,7 @@ const focused = computed(() => games[props.session.state.focus]);
         </button>
       </div>
     </section>
-    <aside class="flex min-h-0 w-96 flex-col rounded-box bg-base-100 p-6">
+    <aside class="toy-block flex min-h-0 w-96 flex-col p-6">
       <JoinInfo
         :code="code"
         :players="session.room.players"

@@ -1,3 +1,5 @@
+import { PALETTE } from "@couch/theme";
+import { HUD_STYLE } from "../hudKit.ts";
 import { RINGS } from "./arena.ts";
 import { CARDS } from "./camera.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
@@ -10,53 +12,49 @@ const CORE = RINGS[3];
 const CRUMBLE_CALL = 3; // s
 const RING_NAMES = ["Outer ring", "Next ring", "Next ring"];
 
-// The rail above the cards takes 1.5 of the height the camera leaves free for them.
-// Everything hangs like the split cloth curtains (noren) at a tournament: plain dyed cloth, ink,
-// paper white. The big number on a card is its points: one for each round won.
-const STYLE = `
-.sumo-hud { --ink: #17131f; --indigo: #1d2447; --paper: #fff8e8; --red: #d5321f; --u: min(1vh, 0.75vw);
-  position: absolute; inset: 0; pointer-events: none; overflow: hidden; color: var(--paper);
-  font-family: "Arial Rounded MT Bold", ui-rounded, "Hiragino Maru Gothic ProN", "Nunito", system-ui, sans-serif;
-  font-weight: 800; line-height: 1.1; }
-.sumo-hud .cloth { background: var(--cloth); color: var(--on-cloth); }
-.sumo-cards { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: flex;
-  gap: calc(0.7 * var(--u)); padding: calc(1.5 * var(--u)) calc(1.4 * var(--u)) 0; max-width: calc(100% - 184px);
-  box-sizing: border-box; }
-.sumo-cards::before { content: ""; position: absolute; top: calc(0.7 * var(--u)); left: 0; right: 0;
-  height: calc(1.1 * var(--u)); border-radius: 9em; background: #6b3f24; box-shadow: 0 0.2vh 0 #2f1a12; }
-.sumo-card { position: relative; flex: 0 1 calc(25 * var(--u)); width: calc(25 * var(--u)); min-width: 0; box-sizing: border-box;
-  height: calc(${(100 * CARDS - 1.5).toFixed(1)} * var(--u)); padding: calc(0.9 * var(--u)) calc(0.9 * var(--u)) 0; text-align: center;
-  border-radius: 0 0 calc(0.7 * var(--u)) calc(0.7 * var(--u)); box-shadow: 0 calc(0.5 * var(--u)) 0 rgba(23,19,31,0.45);
-  transform-origin: top; transition: background 0.35s; }
-.sumo-card.out { background: color-mix(in srgb, var(--cloth) 30%, #3a3540);
-  color: #e9e2ea; }
+const HOW = [
+  ["Stick", "walk"],
+  ["Hold A", "dig in"],
+  ["Let go", "roll"],
+];
+
+// The cards must stay within the height the camera leaves free for them.
+const STYLE = `${HUD_STYLE}
+.sumo-cards { position: absolute; top: calc(1 * var(--u)); left: 50%; transform: translateX(-50%); display: flex;
+  justify-content: center; gap: calc(1 * var(--u)); width: calc(100% - 184px); }
+.sumo-card { flex: 0 1 calc(25 * var(--u)); min-width: 0; height: calc(${(100 * CARDS - 1.6).toFixed(1)} * var(--u));
+  padding: 0 calc(0.9 * var(--u)); display: flex; flex-direction: column; justify-content: center; text-align: center; }
+.sumo-card > * { transition: opacity 0.35s; }
+.sumo-card.out > * { opacity: 0.45; }
 .sumo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sumo-card .sumo-name { font-size: calc(3.2 * var(--u)); line-height: calc(3.6 * var(--u)); }
-.sumo-points { font-size: calc(4.6 * var(--u)); line-height: calc(4.6 * var(--u)); }
+.sumo-card .sumo-name { font-size: calc(2.9 * var(--u)); line-height: calc(3.4 * var(--u)); }
+.sumo-points { font-size: calc(4.2 * var(--u)); line-height: calc(4.2 * var(--u)); color: var(--gold); }
 .sumo-points.new { animation: sumo-pop 0.6s ease-out; }
 @keyframes sumo-pop { 0% { transform: scale(3); } 60% { transform: scale(0.85); } 100% { transform: scale(1); } }
 
-.sumo-call { position: absolute; top: calc(12.4 * var(--u)); left: 50%; transform: translateX(-50%); white-space: nowrap;
-  padding: calc(0.9 * var(--u)) calc(2.6 * var(--u)); font-size: calc(4.4 * var(--u)); border-radius: calc(0.8 * var(--u));
-  box-shadow: 0 calc(0.6 * var(--u)) 0 rgba(23,19,31,0.45); overflow: hidden; }
-.sumo-call.big { font-size: calc(7 * var(--u)); }
-.sumo-call.show { animation: sumo-unroll 0.28s ease-out; }
-@keyframes sumo-unroll { from { clip-path: inset(0 50% 0 50%); } to { clip-path: inset(0 0 0 0); } }
-.sumo-fuse { position: absolute; left: 0; bottom: 0; height: calc(0.7 * var(--u)); width: 100%; background: var(--paper);
+.sumo-call { position: absolute; top: calc(12.6 * var(--u)); left: 50%; transform: translateX(-50%); white-space: nowrap;
+  padding: calc(0.8 * var(--u)) calc(2.4 * var(--u)); font-size: calc(3.8 * var(--u)); border-radius: 9em; overflow: hidden; }
+.sumo-call.show { animation: sumo-in 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes sumo-in { from { transform: translateX(-50%) scale(0.4); } }
+.sumo-fuse { position: absolute; left: 0; bottom: 0; height: calc(0.9 * var(--u)); width: 100%; background: var(--gold);
   transform-origin: left; }
 
-.sumo-count { position: absolute; left: 50%; top: 48%; width: calc(15 * var(--u)); height: calc(15 * var(--u));
-  margin: calc(-7.5 * var(--u)); border-radius: 50%; background: var(--red); display: grid; place-items: center;
-  font-size: calc(12 * var(--u)); line-height: 1; box-shadow: 0 0 0 calc(0.9 * var(--u)) var(--paper); }
-.sumo-count.go { font-size: calc(7 * var(--u)); }
+/* The call sits above the wrestlers and how to play below them, so everyone can find themselves. */
+.sumo-middle { position: absolute; inset: 0; white-space: nowrap; }
+.sumo-middle > * { position: absolute; left: 50%; translate: -50% -50%; }
+.sumo-big { top: 24%; font-size: calc(7 * var(--u)); color: var(--color, var(--cream)); }
+.sumo-big.show { animation: sumo-grow 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes sumo-grow { from { transform: scale(0.4); } }
+.sumo-count { top: 48%; font-size: calc(17 * var(--u)); line-height: 0.9; }
+.sumo-how { top: 86%; display: grid; grid-template-columns: auto auto; gap: calc(0.7 * var(--u)) calc(1.4 * var(--u));
+  padding: calc(1.4 * var(--u)) calc(2.2 * var(--u)); font-size: calc(3.2 * var(--u)); }
+.sumo-how b { color: var(--gold); text-align: right; }
 
 .sumo-news { position: absolute; left: calc(2.2 * var(--u)); bottom: calc(2.4 * var(--u)); display: flex; flex-direction: column;
-  align-items: flex-start; gap: calc(0.9 * var(--u)); font-size: calc(3 * var(--u)); }
-.sumo-line { background: var(--indigo); border-radius: calc(0.8 * var(--u)); padding: calc(0.7 * var(--u)) calc(1.1 * var(--u));
-  white-space: nowrap; display: flex; align-items: center; gap: 0.4em; box-shadow: 0 calc(0.4 * var(--u)) 0 rgba(23,19,31,0.45); }
-.sumo-line .cloth { padding: 0.1em 0.4em; border-radius: calc(0.5 * var(--u)); }
-
-@media (prefers-reduced-motion: reduce) { .sumo-hud * { animation: none !important; transition: none !important; } }
+  align-items: flex-start; gap: calc(0.9 * var(--u)); font-size: calc(2.8 * var(--u)); }
+.sumo-line { display: flex; align-items: center; gap: calc(0.8 * var(--u)); padding: calc(0.4 * var(--u)) calc(1.2 * var(--u));
+  border-radius: 9em; }
+.sumo-line .dyed { background: var(--color); color: var(--on-color); border-radius: 9em; padding: 0 calc(1 * var(--u)); }
 `;
 
 export interface SumoHud {
@@ -73,17 +71,14 @@ function div(parent: HTMLElement, className: string, text = ""): HTMLElement {
   return el;
 }
 
-/** Dyes an element; the writing on it is ink or paper, whichever reads better. */
+/** Fills an element with a player's colour; the writing on it is wood or cream, whichever reads better. */
 function dye(el: HTMLElement, color: string): void {
   const [r, g, b] = [1, 3, 5].map((i) => (Number.parseInt(color.slice(i, i + 2), 16) / 255) ** 2.2);
   const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  el.classList.add("cloth");
-  el.style.setProperty("--cloth", color);
-  el.style.setProperty("--on-cloth", light > 0.2 ? "#17131f" : "#ffffff");
+  el.classList.add("dyed");
+  el.style.setProperty("--color", color);
+  el.style.setProperty("--on-color", light > 0.2 ? PALETTE.wood : PALETTE.cream);
 }
-
-const RED = "#d5321f";
-const INDIGO = "#1d2447";
 
 /** Drawn as HTML over the 3D picture. `people` = ids that are not bots, `calm` = nothing swells. */
 export function createHud(
@@ -93,26 +88,37 @@ export function createHud(
   people: Array<string>,
   calm: boolean,
 ): SumoHud {
-  const root = div(container, "sumo-hud");
+  const root = div(container, "toy-hud sumo-hud");
   const style = document.createElement("style");
   style.textContent = STYLE;
   root.append(style);
   const who = new Map(entrants.map((e) => [e.id, e]));
   const nameOf = (id: string) => who.get(id)!.name;
 
-  const count = div(root, "sumo-count");
-
   const cardRow = div(root, "sumo-cards");
   const cards = entrants.map((e) => {
-    const el = div(cardRow, "sumo-card");
-    dye(el, e.color);
+    const el = div(cardRow, "toy-panel sumo-card");
+    el.style.setProperty("--color", e.color);
     const name = div(el, "sumo-name", e.name);
     return { el, name, points: div(el, "sumo-points", "0"), won: 0 };
   });
 
   const news = div(root, "sumo-news");
   const lines: Array<{ el: HTMLElement; left: number }> = [];
-  const call = div(root, "sumo-call");
+  const call = div(root, "toy-panel sumo-call");
+  // The middle of the screen: calls, the countdown and how to play.
+  const middle = div(root, "sumo-middle");
+  const big = div(middle, "toy-big sumo-big");
+  const count = div(middle, "toy-big sumo-count");
+  const how = div(middle, "toy-panel sumo-how");
+  for (const [control, does] of HOW) {
+    const key = document.createElement("b");
+    key.textContent = control;
+    const what = document.createElement("span");
+    what.textContent = does;
+    how.append(key, what);
+  }
+  big.style.display = count.style.display = how.style.display = "none";
 
   // Sizes are read only when they may have changed, never in the middle of a frame.
   const measure = () => {
@@ -130,7 +136,7 @@ export function createHud(
   measure();
 
   const tell = (e: Extract<SumoEvent, { type: "out" }>) => {
-    const el = div(news, "sumo-line");
+    const el = div(news, "toy-panel sumo-line");
     const name = (id: string) => dye(div(el, "", nameOf(id)), who.get(id)!.color);
     if (e.by === null) {
       name(e.id);
@@ -146,10 +152,10 @@ export function createHud(
     }
   };
 
-  /** Shows one announcement until it changes. */
+  /** Shows one warning under the cards until it changes. */
   let shownCall = "";
   let fuse: HTMLElement | null = null;
-  const announce = (text: string, color = INDIGO, big = false, burns = false) => {
+  const announce = (text: string, color?: string, burns = false) => {
     if (text === shownCall) {
       return;
     }
@@ -161,16 +167,30 @@ export function createHud(
       call.firstChild!.textContent = text;
       return;
     }
-    call.className = "sumo-call";
+    call.className = "toy-panel sumo-call";
     call.textContent = text;
-    dye(call, color);
-    call.classList.toggle("big", big);
+    call.style.setProperty("--color", color ?? PALETTE.wood);
     fuse = burns ? div(call, "sumo-fuse") : null;
     void call.offsetWidth; // restarts the animation
     call.classList.add("show");
   };
   announce("");
   call.style.display = "none";
+
+  /** The same, big in the middle: what starts and ends a round. */
+  let shownBig = "";
+  const shout = (text: string, color?: string) => {
+    if (text === shownBig) {
+      return;
+    }
+    shownBig = text;
+    big.style.display = text === "" ? "none" : "";
+    big.className = "toy-big sumo-big";
+    big.textContent = text;
+    big.style.setProperty("--color", color ?? PALETTE.cream);
+    void big.offsetWidth; // restarts the animation
+    big.classList.add("show");
+  };
 
   const nearlyWon = () => {
     const close = entrants.filter((e) => match.wins.get(e.id) === SUMO.wins - 1);
@@ -184,34 +204,36 @@ export function createHud(
   let crumbling = 0;
   const updateCall = (real: number) => {
     const { phase, cracking } = match;
+    let banner = "";
+    let title = "";
+    let color: string | undefined;
+    let burns = false;
     if (phase === "countdown") {
       crumbling = 0;
-      announce(
-        match.round === 1 ? "Last one standing wins" : nearlyWon() || `Round ${match.round}`,
-      );
+      title = match.round === 1 ? "Last one standing wins" : nearlyWon() || `Round ${match.round}`;
     } else if (phase === "fight" && cracking !== null) {
       const left = SUMO.platform.drops[cracking] - match.time;
-      announce(
-        `${RING_NAMES[cracking]} falls in ${Math.max(1, Math.ceil(left))}`,
-        RED,
-        false,
-        true,
-      );
-      fuse!.style.transform = `scaleX(${Math.max(0, left / SUMO.platform.warning).toFixed(3)})`;
+      banner = `${RING_NAMES[cracking]} falls in ${Math.max(1, Math.ceil(left))}`;
+      color = PALETTE.brick;
+      burns = true;
     } else if (phase === "fight" && match.radius < CORE && crumbling < CRUMBLE_CALL) {
       crumbling += real;
-      announce("The floor is crumbling", RED);
+      banner = "The floor is crumbling";
+      color = PALETTE.brick;
     } else if (phase === "fight" && paceOf(match, people, Infinity) > 1) {
-      announce("Only bots left: speeding up");
+      banner = "Only bots left: speeding up";
     } else if (phase === "roundEnd" && sinceWin > WINNER_AFTER) {
       const winner = match.wrestlers.find((w) => w.mode !== "out");
-      if (!winner) {
-        announce("Nobody wins this round", INDIGO, true);
-        return;
-      }
-      announce(`${nameOf(winner.id)} wins the round`, who.get(winner.id)!.color, true);
-    } else {
+      title = winner ? `${nameOf(winner.id)} wins the round` : "Nobody wins this round";
+      shout(title, winner && who.get(winner.id)!.color);
       announce("");
+      return;
+    }
+    shout(title);
+    announce(banner, color, burns);
+    if (burns) {
+      const left = SUMO.platform.drops[cracking!] - match.time;
+      fuse!.style.transform = `scaleX(${Math.max(0, left / SUMO.platform.warning).toFixed(3)})`;
     }
   };
 
@@ -237,9 +259,9 @@ export function createHud(
     if (text !== shownCount) {
       shownCount = text;
       count.textContent = text;
-      count.classList.toggle("go", text === "Go!");
       count.style.display = text === "" ? "none" : "";
     }
+    how.style.display = match.phase === "countdown" ? "" : "none";
     if (text !== "") {
       count.style.transform = calm ? "" : `scale(${size.toFixed(3)})`;
       count.style.opacity = opacity.toFixed(3);

@@ -1,0 +1,15 @@
+{
+  "name": "@couch/theme",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The look every screen shares",
+  "type": "module",
+  "exports": {
+    ".": "./src/tokens.ts",
+    "./theme.css": "./theme.css",
+    "./base.css": "./base.css"
+  },
+  "dependencies": {
+    "@fontsource/nunito": "^5.3.1"
+  }
+}

@@ -64,7 +64,9 @@ onUnmounted(() => {
     <GameScreen v-else-if="session.state.screen === 'game'" :session="session" />
     <SummaryScreen v-else :session="session" />
     <div v-if="toast" class="toast toast-top toast-center">
-      <div class="alert alert-error text-xl">{{ toast }}</div>
+      <div class="alert alert-error rounded-full text-xl font-extrabold shadow-(--toy-shadow)">
+        {{ toast }}
+      </div>
     </div>
     <VersionTag />
   </main>

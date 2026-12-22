@@ -11,13 +11,15 @@ How the workspaces fit together. How each one works inside is in its own README.
 | [`apps/dev`](apps/dev/README.md)             | `@couch/dev`      | Looking at and listening to what the games are made of. Vue app at `/couch-games/dev/`. |
 | [`packages/net`](packages/net/README.md)     | `@couch/net`      | The connection between them and the messages on it.                                     |
 | [`packages/games`](packages/games/README.md) | `@couch/games`    | The game contract, the list of games and the games themselves.                          |
+| [`packages/theme`](packages/theme/README.md) | `@couch/theme`    | The look every screen shares: the values of `DESIGN.md` as code.                        |
 
 ## Boundaries
 
 - `launcher` depends on `net` and `games`.
 - `gamepad` depends on `net`, plus type-only imports from `games` (layout names and input shapes; erased at build).
 - `dev` depends on `games`, and nothing depends on `dev`.
-- `net` and `games` import nothing from the repo. Games never see PeerJS, the room or Vue.
+- `launcher`, `gamepad`, `dev` and `games` depend on `theme`, which depends on nothing.
+- `net` imports nothing from the repo, and `games` only `theme`. Games never see PeerJS, the room or Vue.
 - **The pad does not know the game.** It shows the layout it is asked for and sends what is pressed, tilted or let go. All it hears about a game is its layout and that one is running.
 - **The launcher does not know the rules.** It passes input to the game untouched and gets back only a result.
 - **`net` does not know what it carries.** Input is `unknown` to it.
@@ -38,11 +40,11 @@ GitHub Actions (`actions/setup-node`, `npm ci`, `npx vp`) on push to `main` buil
 
 ## Where things are written
 
-| Level     | Where                                                                  | What belongs there                                                                                    |
-| --------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Repo      | `ARCHITECTURE.md`, `FEATURES.md`, `GLOSSARY.md`                        | What needs more than one workspace: boundaries, features and words they share. No game is named here. |
-| Workspace | `README.md` in `apps/*` and `packages/*`                               | Its own features, how it works inside, and its own words.                                             |
-| Game      | `README.md` in [`packages/games/src/<game>`](packages/games/README.md) | Its features, its controls, how its code is laid out, and its words.                                  |
+| Level     | Where                                                                  | What belongs there                                                                                              |
+| --------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Repo      | `ARCHITECTURE.md`, `FEATURES.md`, `GLOSSARY.md`, `DESIGN.md`           | What needs more than one workspace: boundaries, features, words and the look they share. No game is named here. |
+| Workspace | `README.md` in `apps/*` and `packages/*`                               | Its own features, how it works inside, and its own words.                                                       |
+| Game      | `README.md` in [`packages/games/src/<game>`](packages/games/README.md) | Its features, its controls, how its code is laid out, and its words.                                            |
 
 - Write a thing once, at the lowest level that owns it. The level above links to it and does not repeat it.
 - A README may use words from the levels above it, never from a neighbour: a game's README does not mention another game.

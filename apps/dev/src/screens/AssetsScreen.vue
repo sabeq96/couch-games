@@ -179,14 +179,14 @@ input[type="search"] {
   font: inherit;
   min-height: 44px;
   padding: 0 12px;
-  color: var(--ink);
-  background: var(--deep);
+  color: var(--cream);
+  background: var(--wood);
   border: 0;
   border-radius: 12px;
 }
 .count {
   font-size: 14px;
-  color: var(--soft);
+  color: var(--linen);
 }
 .grid {
   display: grid;
@@ -200,6 +200,7 @@ input[type="search"] {
 }
 .card {
   display: grid;
+  border-radius: 20px;
   justify-items: center;
   gap: 4px;
   padding: 8px;
@@ -215,7 +216,7 @@ aside {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--deep);
+  background: var(--wood);
 }
 .view {
   flex: 1;
@@ -255,7 +256,7 @@ label {
   border-radius: 4px;
 }
 code {
-  color: var(--soft);
+  color: var(--linen);
 }
 @media (max-width: 800px) {
   .screen {

@@ -1,5 +1,6 @@
-import { NeutralToneMapping, PCFShadowMap, Scene, WebGLRenderer } from "three";
+import { Scene, WebGLRenderer } from "three";
 import type { FreeCamera } from "../freeCamera.ts";
+import { setupRenderer } from "../look.ts";
 import { createAim } from "./aim.ts";
 import { createCamera } from "./camera.ts";
 import { drawnAt } from "./drawn.ts";
@@ -43,10 +44,7 @@ export function createRenderer(
 
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-  renderer.toneMapping = NeutralToneMapping;
-  renderer.toneMappingExposure = 1.2;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFShadowMap;
+  setupRenderer(renderer);
 
   const scene = new Scene();
   const world = createWorld(scene, match, setting);

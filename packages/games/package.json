@@ -21,6 +21,7 @@
     "prepublishOnly": "vp run build"
   },
   "dependencies": {
+    "@couch/theme": "^0.0.0",
     "three": "^0.187.0",
     "tone": "^15.1.22"
   },

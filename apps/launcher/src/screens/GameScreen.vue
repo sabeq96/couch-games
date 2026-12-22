@@ -28,7 +28,12 @@ function quit() {
 </script>
 
 <template>
-  <div ref="container" class="fixed inset-0 bg-black">
-    <button class="btn btn-sm btn-ghost absolute right-3 top-3 z-10" @click="quit">Quit</button>
+  <div ref="container" class="fixed inset-0 bg-base-200">
+    <button
+      class="btn btn-sm btn-neutral absolute top-3 right-3 z-10 rounded-full font-extrabold"
+      @click="quit"
+    >
+      Quit
+    </button>
   </div>
 </template>

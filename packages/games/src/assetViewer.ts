@@ -1,11 +1,8 @@
 import {
   Box3,
-  DirectionalLight,
   GridHelper,
   Group,
-  HemisphereLight,
   Mesh,
-  MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
   Sphere,
@@ -14,6 +11,7 @@ import {
 } from "three";
 import type { LoadedAsset } from "./assetList.ts";
 import { createFreeCamera } from "./freeCamera.ts";
+import { createLights, setupRenderer, toyMaterial } from "./look.ts";
 import type { FreeCamera } from "./freeCamera.ts";
 import { SCALE } from "./stl.ts";
 
@@ -23,9 +21,9 @@ const FROM = new Vector3(0.6, 0.45, 1).normalize(); // its front faces +z
 
 function stage() {
   const scene = new Scene();
-  const sun = new DirectionalLight("#ffffff", 2);
+  const { sun, sky } = createLights();
   sun.position.set(3, 6, 4);
-  scene.add(new HemisphereLight("#ffffff", "#5a6a6a", 1.6), sun);
+  scene.add(sky, sun);
   return scene;
 }
 
@@ -34,7 +32,7 @@ function assemble({ parts }: LoadedAsset) {
   const group = new Group();
   const meshes = new Map(
     parts.map((p) => {
-      const mesh = new Mesh(p.geometry, new MeshStandardMaterial({ color: p.color }));
+      const mesh = new Mesh(p.geometry, toyMaterial({ color: p.color }));
       group.add(mesh);
       return [p.name, mesh] as const;
     }),
@@ -59,6 +57,7 @@ const away = RADIUS / Math.sin((FOV * Math.PI) / 360);
 /** Draws still pictures of assets, all with one renderer. */
 export function createThumbnailer(size: number) {
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });
+  setupRenderer(renderer);
   renderer.setSize(size, size, false);
   const camera = new PerspectiveCamera(FOV, 1, 0.5, away * 3);
   camera.position.copy(FROM).multiplyScalar(away);
@@ -92,6 +91,7 @@ export interface AssetViewer {
 /** One asset on a floor grid in `container`, to turn and zoom. */
 export function createAssetViewer(container: HTMLElement): AssetViewer {
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });
+  setupRenderer(renderer);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.domElement.style.display = "block";
   container.append(renderer.domElement);

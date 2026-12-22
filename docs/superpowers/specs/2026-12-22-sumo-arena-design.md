@@ -7,7 +7,7 @@ A third game: fast, funny, whole-couch chaos. Low-poly sumo wrestlers shove each
 ## Goals
 
 - 1–6 players on one shared camera; bots fill the ring to four wrestlers, so it can be played alone.
-- Readable depth from one stick and one button: ram, dig in, fake, bank shot.
+- Readable depth from a D-pad and one button: ram, dig in, fake, bank shot.
 - Pretty: lighting, shaders and motion make up for low-poly models.
 - Replayable: no two matches feel the same (see Replayability).
 - Measured balance: headless bot matches check round length and who wins, not just taste.
@@ -25,7 +25,7 @@ Sound, phone vibration, online play, imported models or textures, choosing the a
 
 ## Approaches
 
-- **Controls: thumb stick + one Dash button (user's choice)** over tilting in every direction (no clear level position, slow to reverse, tapping jolts it) and tilt-to-steer (left/right feels swapped on a shared camera).
+- **Controls: D-pad + A (user's choice, after first trying a thumb stick and a Dash button)**, the plain pad every game can use, over tilting in every direction (no clear level position, slow to reverse, tapping jolts it) and tilt-to-steer (left/right feels swapped on a shared camera).
 - **Physics: circles in 2D with hand-written shoves (my call)** over a physics library: the feel depends on exact, tunable, testable rules, and the other games work this way.
 - **Models: code-built primitives with procedural animation (my call)** over imported rigged models: matches the project, no assets to license.
 
@@ -33,8 +33,8 @@ Sound, phone vibration, online play, imported models or textures, choosing the a
 
 | Mode | How | Behaviour |
 |---|---|---|
-| Walk | Stick | Slow heavy waddle, good grip |
-| Charge | Hold Dash | Squat, nearly still, turns toward the stick; hard to shove **from the front only** |
+| Walk | D-pad, eight directions | Slow heavy waddle, good grip |
+| Charge | Hold A | Squat, nearly still, turns where he is steered; hard to shove **from the front only** |
 | Roll | Release | Tucks into a ball, launches where he faces; longer hold = faster; can't steer; bounces |
 | Recover | Roll runs out | 0.45 s standing up, open to a hit |
 | Dizzy | Held over 1.5 s | 1.2 s stagger, easy to shove |
@@ -59,29 +59,28 @@ Shoves: faster hits harder. A front-on charge sends the attacker back. A hit fro
 - **Drum layouts** change every round, never the same twice running, including one that slowly turns.
 - **Settings** picked per match: sunset temple, lantern-lit night, snowy peak. Look only.
 - **Bots** with different temperaments: bully, turtle, trickster.
-- **Awards** after the match: e.g. most knockouts, most drum bounces, most falls without help.
 
 ## Look
 
 - Floating stone-and-wood ring with straw-rope rim, above a sea of clouds, with a setting around it (torii gate, lanterns, peaks).
-- Wrestler: huge belly, short legs, topknot, thick belt (mawashi) in the player colour; ground ring in the player colour with a pointer for facing; name above.
+- Wrestler: huge belly, short legs, topknot, thick belt (mawashi) in the player colour; ground ring in the player colour with a pointer for facing. Names and points are on the cards at the top; no names over the wrestlers and no end screen of its own (user's choice), the launcher's Summary follows.
 - Shaders: rim light on wrestlers, animated cloud sea and gradient sky, cracks that glow before a ring falls, charge glow, shockwave ripple, ice sheen. Soft shadows, filmic tone mapping, restrained bloom.
 - Motion: belly wobble, waddle, squash on impact, dust, sparks, camera shake, slow motion on the last knockout.
-- Colour is never the only cue: names and pointer always show.
+- Colour is never the only cue: names on the cards and the pointer always show.
 
 ## Phone
 
-New layout `stick`: the left half is a stick that appears under the thumb, the right half is Dash. Works held sideways or upright. Up on the stick is up on the TV.
+The plain `dpad` layout: the D-pad walks, A charges and rolls, B does nothing. Up is up on the TV. The pad knows nothing about sumo and shows no hints; `pad.ts` gives its buttons their meaning.
 
 ## Constraints
 
-- Everything lives in `packages/games/src/sumo/`. Outside it: the registry, the layout type and input type, one gamepad layout and its registration.
+- Everything lives in `packages/games/src/sumo/`. Outside it: the registry, the layout type and input type, press and release on the `dpad` layout.
 - Rules are pure TypeScript with unit tests, seeded randomness and a fixed step.
 - 60 fps on a typical laptop with six wrestlers: one shadow light, instancing, pixel ratio at most 1.5.
 
 ## Tuned in play
 
-The values live in `SUMO` (`sumo.ts`). Changed after seeing the first playable version: wrestlers and drums about 30% bigger on the same platform, because they looked too small from a sofa; shorter rolls, because 42% of falls were wrestlers rolling off on their own (now 34% with four bots). Playing against simulated beginners then led to bots who aim worse and, until the first ring falls, go for each other first and never two at one person (a beginner among three bots won 6% of rounds, now about 19%; just standing in the middle won 38%, now 24%, since bots no longer spare whoever stands still), and to drums that no longer add speed.
+The values live in `SUMO` (`sumo.ts`). Changed after seeing the first playable version: wrestlers and drums about 30% bigger on the same platform, because they looked too small from a sofa; shorter rolls, because 42% of falls were wrestlers rolling off on their own (now 34% with four bots). Playing against simulated beginners then led to bots who aim worse and, until the first ring falls, go for each other first and never two at one person (a beginner among three bots won 6% of rounds, now about 19%; just standing in the middle won 38%, now 24%, since bots no longer spare whoever stands still), and to drums that no longer add speed. The D-pad aims more coarsely than the thumb stick did, so turtles and tricksters now aim a little wider, and tricksters rest longer: a beginner wins about 15% and a regular player about 20% of rounds against three of them.
 
 ## Success checks
 

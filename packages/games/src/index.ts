@@ -1,5 +1,6 @@
 export type {
   ControllerLayout,
+  Direction,
   DpadInput,
   GameContext,
   GameDefinition,
@@ -9,7 +10,6 @@ export type {
   KartInput,
   Player,
   SmashInput,
-  StickInput,
   TiltInput,
 } from "./types.ts";
 

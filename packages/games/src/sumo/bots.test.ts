@@ -76,13 +76,13 @@ function habits(temper: Temper) {
   for (let seed = 1; seed <= 60; seed++) {
     const { match, play, ids } = field(seed, 4, [], [temper, "bully", "bully", "bully"]);
     const me = match.wrestlers[0];
-    play(() => {
+    play((events) => {
+      drums += events.filter((e) => e.type === "drum" && e.id === ids[0]).length;
       if (match.phase === "fight" && me.mode !== "out") {
         distance += fromCentre(me);
         frames++;
       }
     });
-    drums += match.stats.get(ids[0])!.drums;
   }
   return { drums, distance: distance / frames };
 }
@@ -168,7 +168,7 @@ describe("bot players", () => {
 });
 
 describe("bots", () => {
-  it("send only what a phone could send", () => {
+  it("only walk and dash, like a player", () => {
     const { match, play, ids } = field(1);
     const send = match.input.bind(match);
     const sent: Array<{ id: string; data: unknown }> = [];
@@ -199,7 +199,7 @@ describe("bots", () => {
   it("leave a cracking ring", () => {
     let warned = 0;
     let left = 0;
-    for (let seed = 1; seed <= 300; seed++) {
+    for (let seed = 1; seed <= 400; seed++) {
       const { match, play } = field(seed);
       let onRing: Array<string> = [];
       play((events) => {

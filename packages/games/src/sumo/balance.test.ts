@@ -88,9 +88,12 @@ describe("200 rounds between four bots", () => {
 
 const BEGINNERS = 300;
 
+const EIGHTH = Math.PI / 4; // rad between two directions of a D-pad
+
 /**
  * Plays `id` like somebody new to the game: walks at whoever is nearest as seen 0.35 s ago, rolls
- * every second or so up to 0.25 rad wide, has some sense of the edge and never aims through a drum.
+ * every second or so up to 0.25 rad wide, has some sense of the edge, never aims through a drum
+ * and has the eight directions of a D-pad.
  */
 function beginner(match: SumoMatch, id: string, random: () => number): () => void {
   const me = match.wrestlers.find((w) => w.id === id)!;
@@ -143,7 +146,8 @@ function beginner(match: SumoMatch, id: string, random: () => number): () => voi
         heading = home;
       }
     }
-    match.input(id, { stick: { x: Math.cos(heading), y: Math.sin(heading) } });
+    const aimed = Math.round(heading / EIGHTH) * EIGHTH;
+    match.input(id, { stick: { x: Math.cos(aimed), y: Math.sin(aimed) } });
     match.input(id, { button: "dash", down: dash });
   };
 }

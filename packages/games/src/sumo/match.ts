@@ -106,9 +106,7 @@ export class SumoMatch {
   constructor(ids: Array<string>, random: () => number = Math.random) {
     this.random = random;
     this.wrestlers = ids.map(newWrestler);
-    this.stats = new Map(
-      ids.map((id) => [id, { knockouts: 0, drums: 0, selfOuts: 0, pickups: 0, blocked: 0 }]),
-    );
+    this.stats = new Map(ids.map((id) => [id, { knockouts: 0 }]));
     this.wins = new Map(ids.map((id) => [id, 0]));
     this.startRound(null);
   }
@@ -410,9 +408,6 @@ export class SumoMatch {
   }
 
   private hit(by: Wrestler, to: Wrestler, pos: Vec2, speed: number, blocked: boolean): void {
-    if (blocked) {
-      this.stats.get(to.id)!.blocked++;
-    }
     const force = Math.min(1, speed / SUMO.launch.max);
     this.events.push({ type: "hit", by: by.id, to: to.id, pos, force, blocked });
   }
@@ -441,7 +436,6 @@ export class SumoMatch {
           w.vel.x *= SUMO.drum.bounce;
           w.vel.y *= SUMO.drum.bounce;
           capSpeed(w);
-          this.stats.get(w.id)!.drums++;
           const pos = { x: d.pos.x + nx * d.radius, y: d.pos.y + ny * d.radius };
           this.events.push({ type: "drum", id: w.id, drum, pos });
         }
@@ -530,7 +524,6 @@ export class SumoMatch {
   }
 
   private take(w: Wrestler, { kind, pos }: Pickup): void {
-    this.stats.get(w.id)!.pickups++;
     this.events.push({ type: "pickup", id: w.id, kind, pos });
     if (kind === "giant") {
       w.giant = SUMO.giant.time;
@@ -583,9 +576,7 @@ export class SumoMatch {
     // Someone alone in the match plays on until he falls.
     const over = left.length === 0 || (left.length === 1 && this.wrestlers.length > 1);
     for (const w of outs) {
-      if (w.touchedBy === null) {
-        this.stats.get(w.id)!.selfOuts++;
-      } else {
+      if (w.touchedBy !== null) {
         this.stats.get(w.touchedBy)!.knockouts++;
       }
       this.events.push({ type: "out", id: w.id, by: w.touchedBy, pos: { ...w.pos }, last: over });

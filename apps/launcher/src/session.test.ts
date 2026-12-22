@@ -1,8 +1,11 @@
 import { computed } from "vue";
-import { describe, expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import type { GameDefinition, GameInstance } from "@couch/games";
 import type { HostMessage } from "@couch/net";
 import { createSession } from "./session.ts";
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 
 function setup(maxPlayers = 2) {
   const sent: Array<{ connId: string; msg: HostMessage }> = [];
@@ -24,7 +27,7 @@ function setup(maxPlayers = 2) {
   const last = (connId: string, type: HostMessage["type"]) =>
     sent.filter((s) => s.connId === connId && s.msg.type === type).at(-1)?.msg;
   const press = (connId: string, button: "a" | "b") =>
-    session.handleMessage(connId, { type: "input", data: { button } });
+    session.handleMessage(connId, { type: "input", data: { button, down: true } });
   const toGame = () => {
     press("c1", "a");
     session.attachGame(instance);
@@ -71,7 +74,15 @@ describe("session", () => {
     join("c2", "B");
     press("c2", "a");
     expect(session.state.screen).toBe("home");
-    for (const data of [null, "a", { button: "x" }, { dpad: "diag" }, {}, 5]) {
+    for (const data of [
+      null,
+      "a",
+      { button: "x", down: true },
+      { button: "a" },
+      { dpad: "diag", down: true },
+      {},
+      5,
+    ]) {
       session.handleMessage("c1", { type: "input", data });
     }
     expect(session.state.screen).toBe("home");
@@ -193,13 +204,27 @@ describe("session", () => {
     join("c2", "B");
     toGame();
     session.finish({ scores: [] });
+    vi.advanceTimersByTime(1000);
     press("c1", "a");
     expect(session.state.screen).toBe("game");
     expect(session.state.gameId).toBe("g");
     session.attachGame({ input: vi.fn(), stop: vi.fn() });
     session.finish({ scores: [] });
+    vi.advanceTimersByTime(1000);
     press("c1", "b");
     expect(session.state.screen).toBe("home");
+  });
+
+  test("a press meant for the game does not skip the summary", () => {
+    const { session, join, toGame, press } = setup();
+    join("c1", "A");
+    join("c2", "B");
+    toGame();
+    session.finish({ scores: [] });
+    vi.advanceTimersByTime(900);
+    press("c1", "a");
+    press("c1", "b");
+    expect(session.state.screen).toBe("summary");
   });
 
   test("play again does nothing when too few players are left", () => {
@@ -209,6 +234,7 @@ describe("session", () => {
     toGame();
     session.handleDisconnect("c2");
     session.finish({ scores: [] });
+    vi.advanceTimersByTime(1000);
     press("c1", "a");
     expect(session.state.screen).toBe("summary");
   });
@@ -216,12 +242,19 @@ describe("session", () => {
   test("home focus moves and clamps", () => {
     const { session, join, press } = setup();
     join("c1", "A");
-    session.menu({ dpad: "down" });
-    session.menu({ dpad: "up" });
-    session.menu({ dpad: "up" });
+    session.menu({ dpad: "down", down: true });
+    session.menu({ dpad: "up", down: true });
+    session.menu({ dpad: "up", down: true });
     expect(session.state.focus).toBe(0);
     press("c1", "a");
     expect(session.state.focus).toBe(0);
+  });
+
+  test("letting go of a button does nothing in the menu", () => {
+    const { session, join } = setup();
+    join("c1", "A");
+    session.handleMessage("c1", { type: "input", data: { button: "a", down: false } });
+    expect(session.state.screen).toBe("home");
   });
 
   test("leader disconnect mid-game and rejoin reclaims slot and leadership", () => {

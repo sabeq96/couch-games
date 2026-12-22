@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { createRenderer, nextTick } from "vue";
+import { createRenderer } from "vue";
 import { sendInput } from "../session.ts";
-import StickLayout from "./StickLayout.vue";
+import DpadLayout from "./DpadLayout.vue";
 
 vi.mock("../session.ts", () => ({ sendInput: vi.fn() }));
 
@@ -43,25 +43,25 @@ interface Touch {
   preventDefault: () => void;
   currentTarget: {
     setPointerCapture: () => void;
-    getBoundingClientRect: () => { left: number; top: number };
+    getBoundingClientRect: () => { left: number; top: number; width: number; height: number };
   };
 }
 const isHandler = (value: unknown): value is (event: Touch) => void => typeof value === "function";
 
-/** Puts finger `pointerId` down on a half, or moves it there. */
-function touch(root: Fake, pad: string, type: string, pointerId: number, x: number) {
-  const half = all(root).find((el) => el.props.get("data-pad") === pad)!;
-  const handler = half.props.get(type);
+/** Puts finger `pointerId` down on a part of the pad, or moves it there. */
+function touch(root: Fake, pad: string, type: string, pointerId: number, x = 100, y = 100) {
+  const part = all(root).find((el) => el.props.get("data-pad") === pad)!;
+  const handler = part.props.get(type);
   expect(isHandler(handler)).toBe(true);
   if (isHandler(handler)) {
     handler({
       pointerId,
       clientX: x,
-      clientY: 0,
+      clientY: y,
       preventDefault: () => {},
       currentTarget: {
         setPointerCapture: () => {},
-        getBoundingClientRect: () => ({ left: 0, top: 0 }),
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 200 }),
       },
     });
   }
@@ -72,12 +72,6 @@ let page: EventTarget & { visibilityState: string };
 let screen: EventTarget;
 let unmount: () => void;
 
-/** How Dash looks. */
-const shown = () =>
-  all(root)
-    .find((el) => el.props.has("data-phase"))!
-    .props.get("data-phase");
-
 beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(sendInput).mockClear();
@@ -86,12 +80,11 @@ beforeEach(() => {
   vi.stubGlobal("window", screen);
   vi.stubGlobal("document", page);
   root = fake();
-  const app = renderer.createApp(StickLayout);
+  const app = renderer.createApp(DpadLayout);
   app.mount(root);
   unmount = () => app.unmount();
-  touch(root, "stick", "onPointerdown", 1, 0);
-  touch(root, "stick", "onPointermove", 1, 64);
-  touch(root, "dash", "onPointerdown", 2, 0);
+  touch(root, "dpad", "onPointerdown", 1, 100, 20);
+  touch(root, "a", "onPointerdown", 2);
 });
 
 afterEach(() => {
@@ -99,8 +92,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const HELD = [[{ stick: { x: 1, y: 0 } }], [{ button: "dash", down: true }]];
-const RELEASED = [[{ stick: { x: 0, y: 0 } }], [{ button: "dash", down: false }]];
+const HELD = [[{ dpad: "up", down: true }], [{ button: "a", down: true }]];
+const RELEASED = [[{ dpad: "up", down: false }], [{ button: "a", down: false }]];
 
 it.each([
   ["loses focus", () => screen.dispatchEvent(new Event("blur"))],
@@ -112,7 +105,7 @@ it.each([
     },
   ],
   ["goes away", () => unmount()],
-])("lets go of stick and Dash once when the page %s", (_name, leave) => {
+])("lets go of the D-pad and A once when the page %s", (_name, leave) => {
   const { calls } = vi.mocked(sendInput).mock;
   expect(calls).toEqual(HELD);
   leave();
@@ -120,14 +113,18 @@ it.each([
   expect(calls).toEqual([...HELD, ...RELEASED]);
 });
 
-it("shows Dash only as idle or pressed, however long it is held", async () => {
-  expect(shown()).toBe("pressed");
-  // The wrestler may start charging long after the press, so the phone cannot tell how far he is.
-  vi.advanceTimersByTime(5000);
-  expect(shown()).toBe("pressed");
-  screen.dispatchEvent(new Event("blur"));
-  await nextTick();
-  expect(shown()).toBe("idle");
+it("slides from one direction to the next through the diagonal, never letting go of both", () => {
+  const { calls } = vi.mocked(sendInput).mock;
+  calls.length = 0;
+  touch(root, "dpad", "onPointermove", 1, 180, 20);
+  touch(root, "dpad", "onPointermove", 1, 180, 100);
+  touch(root, "dpad", "onPointermove", 9, 20, 100); // another finger
+  touch(root, "dpad", "onPointerup", 1);
+  expect(calls).toEqual([
+    [{ dpad: "right", down: true }],
+    [{ dpad: "up", down: false }],
+    [{ dpad: "right", down: false }],
+  ]);
 });
 
 it("keeps both held when the page only becomes visible", () => {

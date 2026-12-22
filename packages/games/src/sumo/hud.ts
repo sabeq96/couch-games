@@ -1,23 +1,18 @@
-import { awards } from "./awards.ts";
 import { RINGS } from "./arena.ts";
 import { CARDS } from "./camera.ts";
 import type { SumoEvent, SumoMatch } from "./match.ts";
 import { paceOf } from "./pace.ts";
-import type { Spot } from "./render.ts";
 import { SUMO } from "./sumo.ts";
-import { newTag, placeTags } from "./tags.ts";
 
 const NEWS = { lines: 3, time: 3.2 }; // most at once, s each stays
 const WINNER_AFTER = 0.7; // s: first the last fall, then the name
 const CORE = RINGS[3];
 const CRUMBLE_CALL = 3; // s
 const RING_NAMES = ["Outer ring", "Next ring", "Next ring"];
-/** m a wrestler is wide and tall on the screen, to keep other people's names off him. */
-const BODY = { half: 0.89 * SUMO.radius, tall: 2.11 * SUMO.radius };
 
 // The rail above the cards takes 1.5 of the height the camera leaves free for them.
 // Everything hangs like the split cloth curtains (noren) at a tournament: plain dyed cloth, ink,
-// paper white. Won rounds are white stars, as in real sumo: a white disc for each win.
+// paper white. The big number on a card is its points: one for each round won.
 const STYLE = `
 .sumo-hud { --ink: #17131f; --indigo: #1d2447; --paper: #fff8e8; --red: #d5321f; --u: min(1vh, 0.75vw);
   position: absolute; inset: 0; pointer-events: none; overflow: hidden; color: var(--paper);
@@ -32,23 +27,14 @@ const STYLE = `
 .sumo-card { position: relative; flex: 0 1 calc(25 * var(--u)); width: calc(25 * var(--u)); min-width: 0; box-sizing: border-box;
   height: calc(${(100 * CARDS - 1.5).toFixed(1)} * var(--u)); padding: calc(0.9 * var(--u)) calc(0.9 * var(--u)) 0; text-align: center;
   border-radius: 0 0 calc(0.7 * var(--u)) calc(0.7 * var(--u)); box-shadow: 0 calc(0.5 * var(--u)) 0 rgba(23,19,31,0.45);
-  transform-origin: top; transition: height 0.35s ease-in, background 0.35s; }
-.sumo-card.out { height: calc(5.4 * var(--u)); background: color-mix(in srgb, var(--cloth) 30%, #3a3540);
+  transform-origin: top; transition: background 0.35s; }
+.sumo-card.out { background: color-mix(in srgb, var(--cloth) 30%, #3a3540);
   color: #e9e2ea; }
 .sumo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sumo-card .sumo-name { font-size: calc(3.2 * var(--u)); line-height: calc(3.6 * var(--u)); }
-.sumo-stars { display: flex; justify-content: center; gap: calc(0.7 * var(--u)); margin-top: calc(0.6 * var(--u));
-  transition: opacity 0.2s; }
-.sumo-card.out .sumo-stars { opacity: 0; }
-.sumo-star { width: calc(2.4 * var(--u)); height: calc(2.4 * var(--u)); border-radius: 50%; box-sizing: border-box;
-  background: rgba(23,19,31,0.3); }
-.sumo-star.won { background: #fff; border: calc(0.4 * var(--u)) solid var(--ink); }
-.sumo-star.new { animation: sumo-pop 0.6s ease-out; }
+.sumo-points { font-size: calc(4.6 * var(--u)); line-height: calc(4.6 * var(--u)); }
+.sumo-points.new { animation: sumo-pop 0.6s ease-out; }
 @keyframes sumo-pop { 0% { transform: scale(3); } 60% { transform: scale(0.85); } 100% { transform: scale(1); } }
-
-.sumo-tag { position: absolute; left: 0; top: 0; max-width: calc(24 * var(--u)); box-sizing: border-box;
-  padding: calc(0.25 * var(--u)) calc(0.9 * var(--u)); border-radius: calc(0.6 * var(--u)); font-size: calc(2.6 * var(--u));
-  box-shadow: 0 0 0 calc(0.3 * var(--u)) var(--ink); transition: opacity 0.15s; will-change: transform; }
 
 .sumo-call { position: absolute; top: calc(12.4 * var(--u)); left: 50%; transform: translateX(-50%); white-space: nowrap;
   padding: calc(0.9 * var(--u)) calc(2.6 * var(--u)); font-size: calc(4.4 * var(--u)); border-radius: calc(0.8 * var(--u));
@@ -70,29 +56,12 @@ const STYLE = `
   white-space: nowrap; display: flex; align-items: center; gap: 0.4em; box-shadow: 0 calc(0.4 * var(--u)) 0 rgba(23,19,31,0.45); }
 .sumo-line .cloth { padding: 0.1em 0.4em; border-radius: calc(0.5 * var(--u)); }
 
-.sumo-final { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(23,19,31,0.5); }
-.sumo-board { display: grid; justify-items: center; }
-.sumo-title { position: relative; z-index: 1; margin: 0 calc(3 * var(--u)); padding: calc(1.6 * var(--u)) calc(5 * var(--u)); font-size: calc(8 * var(--u));
-  border-radius: calc(1 * var(--u)); box-shadow: 0 calc(0.8 * var(--u)) 0 var(--ink); }
-.sumo-sheet { width: 100%; box-sizing: border-box; justify-content: space-between; margin-top: calc(-2 * var(--u)); padding: calc(5 * var(--u)) calc(4 * var(--u)) calc(3 * var(--u)); background: var(--indigo);
-  border-radius: calc(1 * var(--u)); display: grid; grid-template-columns: auto minmax(calc(24 * var(--u)), auto) auto auto auto;
-  align-items: center; column-gap: calc(2.6 * var(--u)); row-gap: calc(1.4 * var(--u)); font-size: calc(3.4 * var(--u));
-  box-shadow: 0 0 0 calc(0.5 * var(--u)) var(--paper); animation: sumo-drop 0.45s ease-out; }
-@keyframes sumo-drop { from { clip-path: inset(0 -2vh 100% -2vh); } to { clip-path: inset(0 -2vh -2vh -2vh); } }
-.sumo-sheet .cloth { padding: calc(0.8 * var(--u)) calc(1.4 * var(--u)); border-radius: calc(0.7 * var(--u)); }
-.sumo-sheet .sumo-stars { margin: 0; }
-.sumo-sheet .sumo-star { background: rgba(255,248,232,0.2); }
-.sumo-sheet .sumo-star.won { background: #fff; }
-.sumo-award { background: var(--paper); color: var(--ink); font-size: calc(2.7 * var(--u)); border-radius: calc(0.7 * var(--u));
-  padding: calc(0.6 * var(--u)) calc(1.2 * var(--u)); margin: calc(0.3 * var(--u)) 0; }
 @media (prefers-reduced-motion: reduce) { .sumo-hud * { animation: none !important; transition: none !important; } }
 `;
 
 export interface SumoHud {
   /** `real` seconds, not match time. */
-  update(events: Array<SumoEvent>, spots: ReadonlyArray<Spot>, real: number): void;
-  /** Covers the game with the final standings. */
-  standings(): void;
+  update(events: Array<SumoEvent>, real: number): void;
   dispose(): void;
 }
 
@@ -131,28 +100,14 @@ export function createHud(
   const who = new Map(entrants.map((e) => [e.id, e]));
   const nameOf = (id: string) => who.get(id)!.name;
 
-  const stars = (parent: HTMLElement, won: number) => {
-    const row = div(parent, "sumo-stars");
-    return Array.from({ length: SUMO.wins }, (_, i) =>
-      div(row, i < won ? "sumo-star won" : "sumo-star"),
-    );
-  };
-
-  const count = div(root, "sumo-count"); // first, so no name is ever under it
-  const tagLayer = div(root, "");
-  const tagEls = entrants.map((e) => {
-    const el = div(tagLayer, "sumo-tag sumo-name", e.name);
-    dye(el, e.color);
-    return el;
-  });
-  const tags = entrants.map(newTag);
+  const count = div(root, "sumo-count");
 
   const cardRow = div(root, "sumo-cards");
   const cards = entrants.map((e) => {
     const el = div(cardRow, "sumo-card");
     dye(el, e.color);
     const name = div(el, "sumo-name", e.name);
-    return { el, name, stars: stars(el, 0), won: 0 };
+    return { el, name, points: div(el, "sumo-points", "0"), won: 0 };
   });
 
   const news = div(root, "sumo-news");
@@ -160,13 +115,7 @@ export function createHud(
   const call = div(root, "sumo-call");
 
   // Sizes are read only when they may have changed, never in the middle of a frame.
-  let ceiling = 0;
   const measure = () => {
-    tags.forEach((t, i) => {
-      t.w = tagEls[i].offsetWidth;
-      t.h = tagEls[i].offsetHeight;
-    });
-    ceiling = cardRow.offsetHeight + 8;
     // On a narrow screen a long name is written smaller rather than cut off.
     for (const { name } of cards) {
       name.style.fontSize = "";
@@ -260,9 +209,7 @@ export function createHud(
         announce("Nobody wins this round", INDIGO, true);
         return;
       }
-      const whole = match.wins.get(winner.id)! >= SUMO.wins;
-      const text = `${nameOf(winner.id)} wins the ${whole ? "match" : "round"}`;
-      announce(text, who.get(winner.id)!.color, true);
+      announce(`${nameOf(winner.id)} wins the round`, who.get(winner.id)!.color, true);
     } else {
       announce("");
     }
@@ -299,19 +246,8 @@ export function createHud(
     }
   };
 
-  /** Whether tag `i` lies over somebody else. */
-  const covers = (i: number, spots: ReadonlyArray<Spot>): boolean => {
-    const t = tags[i];
-    const low = t.y - t.lift;
-    return spots.some((s, k) => {
-      const half = BODY.half * s.scale + t.w / 2;
-      const feet = s.y + BODY.tall * s.scale;
-      return k !== i && s.shown && Math.abs(s.x - t.x) < half && low > s.y && low - t.h < feet;
-    });
-  };
-
   return {
-    update(events, spots, real) {
+    update(events, real) {
       sinceWin += real;
       sinceFight += real;
       for (const e of events) {
@@ -337,49 +273,14 @@ export function createHud(
         const won = match.wins.get(w.id)!;
         if (won !== card.won && sinceWin > WINNER_AFTER) {
           card.won = won;
-          card.stars.forEach((s, k) => s.classList.toggle("won", k < won));
-          card.stars[won - 1].classList.add("new");
+          card.points.textContent = String(won);
+          card.points.classList.remove("new");
+          void card.points.offsetWidth; // restarts the animation
+          card.points.classList.add("new");
         }
-        const t = tags[i];
-        t.x = spots[i].x;
-        t.y = spots[i].y - 4;
-        t.shown = spots[i].shown;
-      });
-      placeTags(tags, ceiling, real);
-      tags.forEach((t, i) => {
-        const el = tagEls[i];
-        const y = t.y - t.lift - t.h;
-        el.style.transform = `translate(${(t.x - t.w / 2).toFixed(1)}px, ${y.toFixed(1)}px)`;
-        el.style.opacity = !t.shown ? "0" : covers(i, spots) ? "0.6" : "1";
       });
       updateCall(real);
       updateCount();
-    },
-
-    standings() {
-      for (const el of [tagLayer, cardRow, news, call, count]) {
-        el.remove();
-      }
-      const { scores } = match.result();
-      const best = who.get(scores[0].playerId)!;
-      const board = div(div(root, "sumo-final"), "sumo-board");
-      dye(div(board, "sumo-title", `${best.name} wins the match`), best.color);
-      const sheet = div(board, "sumo-sheet");
-      const given = awards(match);
-      scores.forEach(({ playerId, score }, i) => {
-        const { name, color } = who.get(playerId)!;
-        div(sheet, "", String(i + 1));
-        dye(div(sheet, "sumo-name", name), color);
-        stars(sheet, score);
-        const { knockouts } = match.stats.get(playerId)!;
-        div(sheet, "", `${knockouts} ${knockouts === 1 ? "knockout" : "knockouts"}`);
-        const won = div(sheet, "");
-        for (const { title, id } of given) {
-          if (id === playerId) {
-            div(won, "sumo-award", title);
-          }
-        }
-      });
     },
 
     dispose() {

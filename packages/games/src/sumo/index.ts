@@ -4,18 +4,18 @@ import { pickSetting } from "./conditions.ts";
 import { createHud } from "./hud.ts";
 import { SumoMatch } from "./match.ts";
 import { paceOf } from "./pace.ts";
+import { createPads } from "./pad.ts";
 import { createRenderer } from "./render.ts";
 
 const MAX_DT = 1 / 20; // s of real time; a stalled tab resumes without a huge step
 const FILL_TO = 4; // wrestlers; bots take the free places
-const STANDINGS = 4000; // ms the final standings stay
 
 export const sumo: GameDefinition = {
   id: "sumo",
   name: "Sumo",
   minPlayers: 1,
   maxPlayers: 6,
-  controller: "stick",
+  controller: "dpad",
   create(ctx): GameInstance {
     const setting = pickSetting(Math.random);
     const bots = botPlayers(
@@ -24,6 +24,7 @@ export const sumo: GameDefinition = {
     );
     const entrants = [...ctx.players, ...bots];
     const people = ctx.players.map((p) => p.id);
+    const readPad = createPads();
     const match = new SumoMatch(entrants.map((e) => e.id));
     const driveBots = createBots(
       match,
@@ -41,7 +42,6 @@ export const sumo: GameDefinition = {
         .scores.map((s) => ({ ...s, name: bots.find((b) => b.id === s.playerId)?.name })),
     });
 
-    let endTimer: ReturnType<typeof setTimeout> | undefined;
     let frame = 0;
     let last: number | null = null;
     let sinceLastOut = Infinity;
@@ -59,23 +59,22 @@ export const sumo: GameDefinition = {
         if (e.type === "out" && e.last) {
           sinceLastOut = 0;
         }
-        if (e.type === "end") {
-          hud.standings();
-          endTimer = setTimeout(() => ctx.end(result()), STANDINGS);
-        }
       }
       renderer.update(events, dt, real);
-      hud.update(events, renderer.spots, real);
+      hud.update(events, real);
+      if (events.some((e) => e.type === "end")) {
+        cancelAnimationFrame(frame);
+        ctx.end(result());
+      }
     };
     frame = requestAnimationFrame(loop);
 
     return {
       input(playerId, data) {
-        match.input(playerId, data);
+        match.input(playerId, readPad(playerId, data));
       },
       stop() {
         cancelAnimationFrame(frame);
-        clearTimeout(endTimer);
         hud.dispose();
         renderer.dispose();
       },

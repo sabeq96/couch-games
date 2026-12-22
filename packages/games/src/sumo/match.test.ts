@@ -362,7 +362,6 @@ describe("dash", () => {
     expect(w.mode).toBe("out");
     expect(w.height).toBeLessThan(0);
     expect(ofType(events, "out")).toMatchObject([{ id: "a", by: null, last: false }]);
-    expect(m.stats.get("a")!.selfOuts).toBe(1);
     run(m, 10);
     const height = w.height;
     run(m, 0.1);
@@ -424,7 +423,6 @@ describe("shoves", () => {
     expect(b.mode).toBe("out");
     expect(ofType(events, "out")[0]).toMatchObject({ id: "b", by: "a" });
     expect(m.stats.get("a")!.knockouts).toBe(1);
-    expect(m.stats.get("b")!.selfOuts).toBe(0);
   });
 
   it("are the same whichever wrestler comes first in the match", () => {
@@ -494,7 +492,6 @@ describe("front guard", () => {
     expect(b.mode).toBe("charge");
     expect(a.mode).toBe("recover");
     expect(a.vel.x).toBeLessThan(-SUMO.walk.speed);
-    expect(m.stats.get("b")!.blocked).toBe(1);
   });
 
   it("leaves nothing of the shove behind once he launches", () => {
@@ -553,7 +550,6 @@ describe("drums", () => {
       expect(-a.vel.x).toBeLessThanOrEqual(SUMO.maxSpeed);
       expect(ofType(events, "drum")).toHaveLength(1);
       expect(m.drums[ofType(events, "drum")[0].drum]).toEqual(drum);
-      expect(m.stats.get("a")!.drums).toBe(1);
     }
   });
 
@@ -653,11 +649,10 @@ describe("credit", () => {
     expect(m.stats.get("a")!.knockouts).toBe(1);
   });
 
-  it("goes to nobody later, and counts as falling without help", () => {
+  it("goes to nobody later", () => {
     const m = fallAfter(SUMO.credit + 0.1);
     expect(ofType(m.takeEvents(), "out")).toMatchObject([{ id: "b", by: null }]);
     expect(m.stats.get("a")!.knockouts).toBe(0);
-    expect(m.stats.get("b")!.selfOuts).toBe(1);
   });
 });
 
@@ -890,17 +885,15 @@ describe("pickups", () => {
       place(m, "b", 1.2, 0);
       m.pickups = [{ id: 90, kind: "giant", pos: { x: 0, y: 0 } }];
       m.update(STEP);
-      expect(m.stats.get("a")!.pickups).toBe(1);
-      expect(m.stats.get("b")!.pickups).toBe(0);
+      expect(ofType(m.takeEvents(), "pickup")).toMatchObject([{ id: "a", kind: "giant" }]);
     }
   });
 
-  it("are used on touch, reported and counted", () => {
+  it("are used on touch and reported", () => {
     const m = fight();
     take(m, "giant");
     expect(m.pickups).toEqual([]);
     expect(ofType(m.takeEvents(), "pickup")).toMatchObject([{ id: "a", kind: "giant" }]);
-    expect(m.stats.get("a")!.pickups).toBe(1);
   });
 
   it("giant: bigger, slower to turn and harder to shove, for a while", () => {

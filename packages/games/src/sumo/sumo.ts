@@ -45,13 +45,6 @@ export interface Moment {
 
 export interface Stats {
   knockouts: number;
-  /** Bounces off drums. */
-  drums: number;
-  /** Falls nobody gets credit for. */
-  selfOuts: number;
-  pickups: number;
-  /** Hits stopped with a front guard or spikes. */
-  blocked: number;
 }
 
 // Metres, seconds, radians. A wrestler's mass is 1; the `mass` values multiply it.

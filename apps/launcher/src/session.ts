@@ -30,11 +30,16 @@ export interface Session {
   canStart(gameId: string): boolean;
 }
 
+const SUMMARY_DEAF = 1000; // ms: a press meant for the game must not skip the Summary
+
 const DPADS = new Set(["up", "down", "left", "right"]);
 const BUTTONS = new Set(["a", "b"]);
 
 function isDpadInput(data: unknown): data is DpadInput {
   if (typeof data !== "object" || data === null) {
+    return false;
+  }
+  if (!("down" in data) || typeof data.down !== "boolean") {
     return false;
   }
   if ("dpad" in data) {
@@ -55,6 +60,7 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
   const room = reactive(new Room());
   const playing: Array<Player> = reactive([]);
   let instance: GameInstance | null = null;
+  let finishedAt = -Infinity;
 
   const currentGame = () => games.find((g) => g.id === state.gameId);
 
@@ -123,7 +129,9 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
             instance?.input(player.id, msg.data);
           }
         } else if (player === room.leader && isDpadInput(msg.data)) {
-          session.menu(msg.data);
+          if (state.screen !== "summary" || Date.now() - finishedAt >= SUMMARY_DEAF) {
+            session.menu(msg.data);
+          }
         }
       } else if (state.screen === "game" && player === room.leader) {
         session.quit();
@@ -139,6 +147,9 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
     },
 
     menu(input) {
+      if (!input.down) {
+        return; // the menu acts on the press
+      }
       const pressed = "button" in input ? input.button : input.dpad;
       if (state.screen === "home") {
         if (pressed === "up" || pressed === "down") {
@@ -200,6 +211,7 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
       }
       endGame();
       state.result = result;
+      finishedAt = Date.now();
       go("summary");
       broadcast();
     },

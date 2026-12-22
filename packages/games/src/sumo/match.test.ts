@@ -224,11 +224,8 @@ describe("walking", () => {
             const where = `ring ${dropped}, from ${start.x} ${start.y}, stick ${angle}`;
             walked++;
             expect(deepest, where).toBeLessThan(0.02);
-            // A drum's kick may throw him off; walking and being squeezed never do.
-            if (ofType(m.takeEvents(), "drum").length === 0) {
-              expect(a.mode, where).toBe("walk");
-              expect(past, where).toBeLessThan(1e-6);
-            }
+            expect(a.mode, where).toBe("walk");
+            expect(past, where).toBeLessThan(1e-6);
           }
         }
         expect(walked, `ring ${dropped}`).toBeGreaterThanOrEqual(90);
@@ -1130,6 +1127,39 @@ describe("respawn", () => {
     fell(m, "b", null);
     run(m, SUMO.match.respawn + 0.1);
     expect(get(m, "b").mode).toBe("walk");
+  });
+});
+
+describe("after the review", () => {
+  it("scores in sudden death only for those who were level", () => {
+    const m = fight(["a", "b", "c"]);
+    m.points.set("a", 5).set("b", 5).set("c", 4);
+    m.time = SUMO.match.time - STEP;
+    run(m, 0.1);
+    expect(m.sudden).toBe(true);
+    fell(m, "b", "c");
+    run(m, 0.1);
+    expect(m.points.get("c")).toBe(4);
+    expect(m.phase).toBe("fight");
+  });
+
+  it("never lets a drum put a walker over the edge by their own steps", () => {
+    const m = fight(["a", "b"], "cross");
+    const drum = m.drums.find((d) => Math.hypot(d.pos.x, d.pos.y) > 1)!;
+    // The edge is just behind a walker coming at the drum from outside.
+    const out = Math.atan2(drum.pos.y, drum.pos.x);
+    const from = Math.hypot(drum.pos.x, drum.pos.y) + drum.radius + SUMO.radius - 0.05;
+    m.radius = from + 0.55;
+    const a = place(m, "a", Math.cos(out) * from, Math.sin(out) * from, out + Math.PI);
+    place(m, "b", 0, 0.5);
+    stick(m, "a", -Math.cos(out), -Math.sin(out));
+    let furthest = 0;
+    for (let t = 0; t < 3; t += STEP) {
+      m.update(STEP);
+      furthest = Math.max(furthest, Math.hypot(a.pos.x, a.pos.y));
+    }
+    expect(a.mode).toBe("walk");
+    expect(furthest).toBeLessThanOrEqual(m.radius);
   });
 });
 

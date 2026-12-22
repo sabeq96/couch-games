@@ -644,7 +644,8 @@ export class SumoMatch {
       const before = Math.hypot(w.pos.x, w.pos.y);
       w.pos.x += dx;
       w.pos.y += dy;
-      if (!carried.has(w) && !loose(w)) {
+      // Also held: one sliding off a drum their own steps took them into.
+      if (!carried.has(w) && (!loose(w) || (w.mode !== "roll" && w.touchedBy === null))) {
         holdInside(w, Math.max(before, limits.get(w)!));
       }
     };
@@ -688,7 +689,9 @@ export class SumoMatch {
     const outs = this.solid().filter((w) => this.off(w));
     for (const w of outs) {
       setMode(w, "out");
-      if (w.touchedBy !== null && this.phase === "fight") {
+      // In sudden death only those who were level still play for points.
+      const counts = !this.sudden || (w.touchedBy !== null && this.tied.includes(w.touchedBy));
+      if (w.touchedBy !== null && this.phase === "fight" && counts) {
         this.points.set(w.touchedBy, this.points.get(w.touchedBy)! + 1);
       }
       this.events.push({ type: "out", id: w.id, by: w.touchedBy, pos: { ...w.pos } });

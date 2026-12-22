@@ -222,7 +222,8 @@ export function drive(
 
   w.pos.x += w.vel.x * dt;
   w.pos.y += w.vel.y * dt;
-  if (held || (w.mode !== "roll" && w.knocked === 0)) {
+  // Sliding with nobody to thank for it is their own walk into a drum: the edge still holds them.
+  if (held || (w.mode !== "roll" && (w.knocked === 0 || w.touchedBy === null))) {
     holdInside(w, limit);
   }
 }

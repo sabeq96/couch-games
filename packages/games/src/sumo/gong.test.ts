@@ -57,4 +57,12 @@ describe("gong", () => {
     gong.step(0.1, 11, random);
     expect(gong.pos!.x).toBeCloseTo(11 - GONG.inset);
   });
+
+  it("looks for a clear spot again when the edge falls under it", () => {
+    const gong = up();
+    const drum = { pos: { x: 11 - GONG.inset, y: 0 }, radius: 1 };
+    gong.step(0.1, 11, () => 0.25, [drum]);
+    expect(gong.pos!.x).toBeCloseTo(0);
+    expect(gong.pos!.y).toBeCloseTo(11 - GONG.inset);
+  });
 });

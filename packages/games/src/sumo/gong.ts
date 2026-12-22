@@ -62,22 +62,18 @@ export class Gong {
       return ["level"];
     }
     if (this.pos) {
-      this.pos = this.at(radius);
+      // The edge has fallen under it: it moves in, to a stretch that is clear.
+      if (Math.abs(Math.hypot(this.pos.x, this.pos.y) - (radius - GONG.inset)) > 1e-6) {
+        this.place(radius, random, taken);
+      }
       return [];
     }
     this.wait -= dt;
     if (this.wait > 0) {
       return [];
     }
-    // A few tries for a clear stretch of rim; a crowded one will do after that.
-    for (let i = 0; i < 8; i++) {
-      this.angle = 2 * Math.PI * random();
-      const p = this.at(radius);
-      if (taken.every((t) => Math.hypot(t.pos.x - p.x, t.pos.y - p.y) > t.radius + GONG.radius)) {
-        break;
-      }
-    }
-    this.pos = this.at(radius);
+    this.angle = 2 * Math.PI * random();
+    this.place(radius, random, taken);
     return ["up"];
   }
 
@@ -102,6 +98,17 @@ export class Gong {
   stop(): void {
     this.pos = this.tilt = null;
     this.wait = Infinity;
+  }
+
+  /** Stands it at its angle, or the next of a few others, whichever is clear first. */
+  private place(radius: number, random: () => number, taken: ReadonlyArray<Taken>): void {
+    const clear = (p: Vec2) =>
+      taken.every((t) => Math.hypot(t.pos.x - p.x, t.pos.y - p.y) > t.radius + GONG.radius);
+    // A crowded stretch will do after that.
+    for (let i = 0; i < 8 && !clear(this.at(radius)); i++) {
+      this.angle = 2 * Math.PI * random();
+    }
+    this.pos = this.at(radius);
   }
 
   private at(radius: number): Vec2 {

@@ -10,8 +10,8 @@ const OPENING = "Most knockouts wins";
 
 const HOW = [
   ["Stick", "walk"],
-  ["Hold A", "dig in"],
-  ["Let go", "roll"],
+  ["Tap A", "slap"],
+  ["Hold A", "dash"],
 ];
 
 // The cards must stay within the height the camera leaves free for them.

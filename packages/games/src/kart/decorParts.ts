@@ -36,47 +36,48 @@ const mix = (a: string, b: string, t: number) => new Color(a).lerp(new Color(b),
 /** A second, independent-looking 0…1 value from a tint. */
 const twist = (t: number) => (t * 7.31) % 1;
 
-const FLOWERS = ["#e8413a", "#f5d33f", "#f4f1ea", "#b45ad6", "#f08bc0", "#f08a2c"];
-const WALLS = ["#f1e6cf", "#e8d7a8", "#f4f0e8", "#d9c3a5", "#c9d6d9"];
-const CROWD = ["#e8413a", "#3fa7ff", "#ffd23f", "#f4f1ea", "#57d977", "#2a2a2e", "#f08a2c"];
-const ADOBE = ["#d9a066", "#cf8f5a", "#e2b27c"];
-const BLOCKS = ["#c9b8a6", "#a9b4c0", "#b98d78", "#d8d2c6", "#8f9bab", "#c7a27c"];
-const SHOPS = ["#c9533f", "#3f7fa8", "#d9a441", "#4f9468", "#8a5a9c"];
-const CARS = ["#d2433a", "#3f86c8", "#f0c040", "#e9ecef", "#3d9a72", "#33363d"];
+// Colours of the toy box (DESIGN.md); none of them imitates a player's.
+const FLOWERS = ["#e0803e", "#ffd66b", "#fdfaf2", "#d9939b", "#a8432f"];
+const WALLS = ["#f4ead0", "#ffe2a8", "#fdfaf2", "#f0c8b0", "#cfe8e2"];
+const CROWD = ["#a8432f", "#4a7fb0", "#ffd66b", "#f4ead0", "#80ad4a", "#d9939b", "#e0803e"];
+const ADOBE = ["#e0a86c", "#d6945e", "#eabb84"];
+const BLOCKS = ["#e8d2b8", "#bcd6dc", "#d9a08a", "#f4ead0", "#a9bcd8", "#d2a66b"];
+const SHOPS = ["#c8553c", "#4a7fb0", "#d9a520", "#5f9c86", "#d9939b"];
+const CARS = ["#a8432f", "#4a7fb0", "#d9a520", "#f4ead0", "#5f9c86", "#7a4a28"];
 const BALLOONS = [
-  ["#f0483e", "#ffe9c4"],
-  ["#ffb52e", "#3b6fd6"],
-  ["#37b79a", "#fff3d6"],
-  ["#c054d0", "#ffd23f"],
+  ["#c8553c", "#fff3d6"],
+  ["#d9a520", "#4a7fb0"],
+  ["#5f9c86", "#fff3d6"],
+  ["#d9939b", "#ffd66b"],
 ] as const;
 
 type Tint = (t: number) => Color | string;
 
 /** Parts whose colour varies from one copy to the next, by the copy's tint. */
 const TINTS: Partial<Record<Model, Record<string, Tint>>> = {
-  pine: { leaf: (t) => mix("#2a6b33", "#4a8f46", t) },
+  pine: { leaf: (t) => mix("#3f7a42", "#5f9c56", t) },
   round: {
-    leaf: (t) => (t > 0.88 ? mix("#c9772b", "#b5512a", twist(t)) : mix("#3c8430", "#68ab38", t)),
+    leaf: (t) => (t > 0.88 ? mix("#e0803e", "#c8603a", twist(t)) : mix("#4f8a42", "#80ad4a", t)),
   },
   poplar: { leaf: (t) => mix("#36792f", "#5aa03c", t) },
   birch: {
-    leaf: (t) => (t > 0.8 ? mix("#d9b83a", "#e0c75a", twist(t)) : mix("#7dab3a", "#9fc04a", t)),
+    leaf: (t) => (t > 0.8 ? mix("#d9a520", "#f2c65a", twist(t)) : mix("#80ad4a", "#a4c45a", t)),
   },
   bushy: { leaf: (t) => mix("#2c6c30", "#4d9138", t) },
   bush: { leaf: (t) => mix("#2f6a26", "#4f8d35", t) },
-  snowpine: { leaf: (t) => mix("#1f4a35", "#2f6447", t) },
+  snowpine: { leaf: (t) => mix("#3f7a5c", "#5f9c86", t) },
   scrub: { leaf: (t) => mix("#8d8a4a", "#a99a58", t) },
   palm: { leaf: (t) => mix("#3f7f3a", "#6ea044", t) },
   flowers: { tint: (t) => PICK(FLOWERS, t) },
   cactus: { tint: (t) => mix("#4c7a3a", "#6a9447", t) },
-  rock: { tint: (t) => mix("#7a7a76", "#a19b90", t) },
+  rock: { tint: (t) => mix("#a89a96", "#c0b0a0", t) },
   boulder: { tint: (t) => mix("#b06a40", "#cf9560", t) },
   haystack: { tint: (t) => mix("#d8b54a", "#bf9433", t) },
-  tyres: { tint: (t) => (t < 0.6 ? "#2a2a2e" : t < 0.8 ? "#ececec" : "#d23a2f") },
-  house: { tint: (t) => PICK(WALLS, t), tint2: (t) => mix("#a3402c", "#6b4a40", twist(t)) },
-  barn: { tint: (t) => mix("#9b2f24", "#7a2a20", t) },
+  tyres: { tint: (t) => (t < 0.6 ? "#4a3428" : t < 0.8 ? "#f4ead0" : "#c8553c") },
+  house: { tint: (t) => PICK(WALLS, t), tint2: (t) => mix("#b8503a", "#8a5444", twist(t)) },
+  barn: { tint: (t) => mix("#b0462f", "#983a2a", t) },
   mesa: {
-    tint: (t) => mix("#c0713f", "#b5623a", t),
+    tint: (t) => mix("#d07c48", "#c56c42", t),
     tint2: (t) => mix("#cf8450", "#c2703f", t),
   },
   pyramid: { tint: (t) => mix("#dcb570", "#d2a55e", t) },
@@ -95,8 +96,8 @@ const TINTS: Partial<Record<Model, Record<string, Tint>>> = {
   balloon: { tint: (t) => PICK(BALLOONS, t)[0], tint2: (t) => PICK(BALLOONS, t)[1] },
   flag: { leaf_cloth: (t) => PICK(CROWD, t) },
   // The track furniture says its colour where it is placed.
-  fence: { tint: () => "#a87a48" },
-  barrier: { tint: () => "#d5281e" },
+  fence: { tint: () => "#d2a66b" },
+  barrier: { tint: () => "#c84a32" },
 };
 
 /** Where the sails of the windmill turn, in the windmill's frame. */

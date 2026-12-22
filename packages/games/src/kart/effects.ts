@@ -70,29 +70,30 @@ const FRAGMENT = /* glsl */ `
   void main() {
     float r = length(vAt);
     float lumps = sFbm(vAt * 1.6 + vKind.y * 40.0);
-    float a = smoothstep(1.0, 0.25, r + mix(0.7, 0.15, vKind.x) * (lumps - 0.4)) * vTint.a;
+    float a = smoothstep(1.0, 0.6, r + mix(0.7, 0.15, vKind.x) * (lumps - 0.4)) * vTint.a;
     if (a < 0.004) discard;
     // Smoke is lit from above; fire is hottest in the middle.
-    float light = mix(0.75 + 0.35 * vAt.y + 0.3 * (lumps - 0.5), 1.0 + 1.6 * (1.0 - r), vKind.x);
-    gl_FragColor = vec4(vTint.rgb * light * a, a * (1.0 - vKind.x));
+    float light = mix(0.75 + 0.35 * vAt.y + 0.3 * (lumps - 0.5), 1.0 + 0.5 * (1.0 - r), vKind.x);
+    gl_FragColor = vec4(vTint.rgb * light, 1.0);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
+    // Premultiplied last: converting a faded colour to screen colours would brighten it.
+    gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - vKind.x));
   }
 `;
 
 /** Loose ground thrown up by wheels off the road. */
 const DUST: Record<Setting, string> = {
-  meadow: "#a08a5c",
-  desert: "#e6b375",
-  snow: "#f2f7ff",
-  city: "#a9a59c",
+  meadow: "#c0a070",
+  desert: "#e2b47c",
+  snow: "#f4fbff",
+  city: "#cbbfae",
 };
 
-const FIRE = [new Color("#ff9a2a").multiplyScalar(3), new Color("#ff4a12").multiplyScalar(2)];
-const FLAME = new Color("#4fb4ff").multiplyScalar(2.6);
-const SPARK = new Color("#ffd27a").multiplyScalar(5);
-const PARTY = ["#ffd23f", "#ff5fa8", "#5ad7ff", "#8dff6a"].map((c) =>
-  new Color(c).multiplyScalar(2.2),
-);
+const FIRE = [new Color("#ff8c14").multiplyScalar(1.1), new Color("#f0401c")];
+const FLAME = new Color("#2894f0");
+const SPARK = new Color("#ffd66b").multiplyScalar(1.3);
+const PARTY = ["#ffd66b", "#d9939b", "#58bccb", "#80ad4a"].map((c) => new Color(c));
 const RATE = 1 / 60; // s between the puffs each wheel, pipe or rocket gives off
 
 const spread = (reach: number) => (Math.random() - 0.5) * 2 * reach;
@@ -126,12 +127,12 @@ export function createEffects(
   { setting, time, weather }: Conditions,
   air: Air,
 ): Effects {
-  const dim = time === "night" ? 0.3 : 1;
+  const dim = time === "night" ? 0.65 : 1;
   const dull = (color: string) => new Color(color).multiplyScalar(dim);
   const dust = dull(DUST[setting]);
-  const spray = dull(setting === "snow" ? "#f2f7ff" : "#c3d2de");
-  const smoke = dull("#d9d9de");
-  const soot = dull("#3a3436");
+  const spray = dull(setting === "snow" ? "#f4fbff" : "#a9c4d4");
+  const smoke = dull("#f4ead0");
+  const soot = dull("#7a5646");
 
   const quad = new PlaneGeometry(1, 1);
   const geometry = new InstancedBufferGeometry();
@@ -179,13 +180,13 @@ export function createEffects(
       const wheel = from(k, 0, -0.9, 0.15, right);
       if (Math.abs(k.lateral) > HALF) {
         const size = [0.5, 1.9 + Math.random()] as const;
-        const look = { color: dust, alpha: 0.42, glow: 0, life: 0.7, fall: 1, drag: 2 };
+        const look = { color: dust, alpha: 0.3, glow: 0, life: 0.7, fall: 1, drag: 2 };
         add(wheel, drift(k, 0.25, 1.2, 1.8), { size, ...look });
       } else if (k.spin > 0 || (Math.abs(k.controls.tilt) > 0.75 && fast > 0.7)) {
         const look = { color: smoke, alpha: 0.24, glow: 0, life: 0.6, fall: -0.6, drag: 2 };
         add(wheel, drift(k, 0.2, 0.8, 0.8), { size: [0.4, 1.7], ...look });
       } else if (weather === "wet" && fast > 0.4) {
-        const look = { color: spray, alpha: 0.2 * fast, glow: 0, life: 0.45, fall: 5, drag: 1 };
+        const look = { color: spray, alpha: 0.22 * fast, glow: 0, life: 0.45, fall: 5, drag: 1 };
         add(wheel, drift(k, 0.35, 0.8, 2.6), { size: [0.3, 1.5], ...look });
       }
     }
@@ -193,8 +194,8 @@ export function createEffects(
       for (const right of [-0.2, 0.2]) {
         const pipe = from(k, lift, -1.6, 0.48, right);
         const hot = Math.random() < 0.5 ? FLAME : FIRE[0];
-        const look = { color: hot, alpha: 0.75, glow: 1, life: 0.16, fall: 0, drag: 0 };
-        add(pipe, drift(k, 0.72, 0.4, 0.2), { size: [0.62, 0.1], ...look });
+        const look = { color: hot, alpha: 0.95, glow: 0.3, life: 0.16, fall: 0, drag: 0 };
+        add(pipe, drift(k, 0.72, 0.4, 0.2), { size: [0.85, 0.2], ...look });
       }
     }
   };
@@ -222,7 +223,7 @@ export function createEffects(
       at,
       n,
       9,
-      { size: [0.16, 0.05], alpha: 1, glow: 1, life: 0.55, fall: 16, drag: 0.5 },
+      { size: [0.22, 0.07], alpha: 1, glow: 0.2, life: 0.55, fall: 16, drag: 0.5 },
       colors,
     );
 
@@ -242,7 +243,7 @@ export function createEffects(
       sparks(at, 12, [PARTY[0]]);
     } else if (e.type === "hit") {
       const big = e.by === "bomb" ? 1 : 0.6;
-      const heat = { alpha: 0.9, glow: 1, life: 0.5, fall: -2, drag: 4 };
+      const heat = { alpha: 0.95, glow: 0.3, life: 0.5, fall: -2, drag: 4 };
       burst(at, 26 * big, 13 * big, { size: [1.4 * big, 3.2 * big], ...heat }, FIRE);
       const cloud = { alpha: 0.5, glow: 0, life: 1.5, fall: -1.5, drag: 3 };
       burst(at, 18 * big, 9 * big, { size: [1.2 * big, 4.4 * big], ...cloud }, [soot, smoke]);
@@ -265,7 +266,7 @@ export function createEffects(
             r.pos.y - Math.sin(r.heading) * 0.7,
           );
           const still = () => new Vector3(spread(0.5), 0.3, spread(0.5));
-          const hot = { color: FIRE[0], alpha: 0.9, glow: 1, life: 0.14, fall: 0, drag: 0 };
+          const hot = { color: FIRE[0], alpha: 0.95, glow: 0.3, life: 0.14, fall: 0, drag: 0 };
           add(back, still(), { size: [0.7, 0.2], ...hot });
           const grey = { color: smoke, alpha: 0.35, glow: 0, life: 0.9, fall: -0.5, drag: 1 };
           add(back.clone(), still(), { size: [0.4, 1.5], ...grey });

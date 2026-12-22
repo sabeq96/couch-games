@@ -1,4 +1,5 @@
 import { Color, DoubleSide } from "three";
+import { PALETTE } from "@couch/theme";
 import type { Lane, P3, WorldMesh } from "./mesh.ts";
 import { OVER_GROUND, SHADOW, Tris, side } from "./mesh.ts";
 import { PIT_DEPTH, RAMP, rampHeight } from "./pose.ts";
@@ -10,8 +11,8 @@ const RIM = 3; // m of ground patched around the gorge, covering the ground cut 
 const RAMP_WIDTH = FENCE.offset - 0.2; // m either side of the centre line
 const WALL_STEP = 2; // m of cliff per quad
 
-const DECK = new Color("#5a5e66");
-const PANEL = new Color("#6b7079");
+const DECK = new Color(PALETTE.timber);
+const PANEL = new Color(PALETTE.bark);
 
 /** Ground point at a track-relative place, `y` m above the terrain. */
 function onGround(along: number, lateral: number, y: number): P3 {

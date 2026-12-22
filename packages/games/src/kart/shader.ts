@@ -1,5 +1,5 @@
-import { DataTexture, LinearFilter, RedFormat, RepeatWrapping, ShaderChunk } from "three";
-import type { IUniform, MeshLambertMaterial, MeshStandardMaterial, Vector3, Color } from "three";
+import { Color, DataTexture, LinearFilter, RedFormat, RepeatWrapping, ShaderChunk } from "three";
+import type { IUniform, MeshLambertMaterial, MeshStandardMaterial, Vector3 } from "three";
 import type { Look } from "./look.ts";
 
 /** Uniforms every material of the world shares. */
@@ -31,7 +31,7 @@ export function createAir(look: Look): Air {
     surfaceTime: { value: 0 },
     noiseMap: { value: noiseTexture() },
     sunDir: { value: look.sunDir },
-    sunColor: { value: look.sun.color.clone().multiplyScalar(look.sun.intensity) },
+    sunColor: { value: new Color(look.sun.color).multiplyScalar(look.sun.strength) },
     hazeGlow: { value: look.glow },
     skyColor: { value: look.horizon },
   };
@@ -68,7 +68,7 @@ export const HAZE_COLOR = /* glsl */ `
   uniform vec3 sunColor;
   uniform vec3 hazeGlow;
   vec3 hazeAlong(vec3 ray, vec3 base) {
-    return mix(base, hazeGlow, 0.8 * pow(max(dot(ray, sunDir), 0.0), 5.0));
+    return mix(base, hazeGlow, 0.5 * pow(max(dot(ray, sunDir), 0.0), 5.0));
   }
 `;
 
@@ -76,7 +76,7 @@ const HAZE = /* glsl */ `
   #ifdef USE_FOG
     vec3 hazeRay = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);
     float hazeClear = 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
-    hazeClear *= 1.0 - 0.3 * min(vFogDepth / fogFar, 1.0);
+    hazeClear *= 1.0 - 0.12 * min(vFogDepth / fogFar, 1.0);
     gl_FragColor.rgb = mix(hazeAlong(hazeRay, fogColor), gl_FragColor.rgb, hazeClear);
   #endif
 `;
@@ -86,15 +86,6 @@ export const RIM = /* glsl */ `
   float rimEdge = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
   float rimUp = 0.55 + 0.45 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
   outgoingLight += rimEdge * rimUp * (skyColor * 0.4 + 0.02);
-`;
-
-/** For `light`: polish, mirroring a bright sky over darker land, on top of the bright edge. */
-export const GLOSS = /* glsl */ `
-  ${RIM}
-  vec3 glossRay = reflect(normalize(-vViewPosition), normal);
-  float glossUp = dot(glossRay, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-  float glossSky = smoothstep(-0.05, 0.12, glossUp) * (1.25 - 0.6 * smoothstep(0.1, 0.9, glossUp));
-  outgoingLight += (skyColor + 0.03) * glossSky * (0.02 + 0.35 * rimEdge);
 `;
 
 /**
@@ -161,9 +152,10 @@ export function shade<M extends MeshStandardMaterial | MeshLambertMaterial>(
     after("fragmentShader", "#include <roughnessmap_fragment>", chunks.roughness);
     after("fragmentShader", "#include <normal_fragment_maps>", chunks.normal);
     const opaque = "#include <opaque_fragment>";
-    swap("fragmentShader", opaque, `${chunks.light ?? ""}\n${opaque}`);
+    // The haze goes on before tone mapping, like the sky it melts into.
+    swap("fragmentShader", opaque, `${chunks.light ?? ""}\n${opaque}\n${HAZE}`);
     swap("fragmentShader", "#include <lights_fragment_begin>", LIGHTS);
-    swap("fragmentShader", "#include <fog_fragment>", HAZE);
+    swap("fragmentShader", "#include <fog_fragment>", "");
   };
   return material;
 }

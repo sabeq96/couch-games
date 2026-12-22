@@ -10,12 +10,12 @@ const DIRT = 3; // m from the road edge tinted as dirt
 export const GROUND_MARGIN = 80; // m around the track
 const GROUND_CELL = 2; // m
 
-/** Ground and verge colours of each setting. */
-export const GROUND: Record<Setting, { ground: [string, string]; verge: string }> = {
-  meadow: { ground: ["#6fa832", "#3f7f26"], verge: "#8a6a3e" },
-  desert: { ground: ["#e6b672", "#cf9656"], verge: "#b98550" },
-  snow: { ground: ["#eaf2fb", "#c6d8ee"], verge: "#aebccb" },
-  city: { ground: ["#7ba04a", "#55833a"], verge: "#a6a49c" },
+/** Ground and verge colours of each setting: calm, so the karts stand out. */
+const GROUND: Record<Setting, { ground: string; verge: string }> = {
+  meadow: { ground: "#86b154", verge: "#d2a66b" },
+  desert: { ground: "#e9c088", verge: "#cf9660" },
+  snow: { ground: "#dde9f6", verge: "#aec6e0" },
+  city: { ground: "#8cb060", verge: "#d8c8b0" },
 };
 
 /** True inside the gorge under a jump. */
@@ -27,27 +27,13 @@ function inPit(along: number, lateral: number): boolean {
 export type Paint = (x: number, y: number, lateral: number, out: Color) => Color;
 
 export function groundPaint(setting: Setting): Paint {
-  const { ground, verge } = GROUND[setting];
-  const [light, dark, edge] = [new Color(ground[0]), new Color(ground[1]), new Color(verge)];
-  return (x, y, lateral, out) => groundColor(x, y, lateral, light, dark, edge, out);
-}
-
-function groundColor(
-  x: number,
-  y: number,
-  lateral: number,
-  light: Color,
-  dark: Color,
-  verge: Color,
-  out: Color,
-): Color {
-  const n = 0.5 + 0.5 * Math.sin(x * 0.07 + Math.cos(y * 0.05) * 2) * Math.cos(y * 0.09 - x * 0.02);
-  out.copy(light).lerp(dark, n);
-  const edge = Math.abs(lateral) - HALF;
-  if (edge < DIRT) {
-    out.lerp(verge, 0.7 * (1 - Math.max(0, edge) / DIRT));
-  }
-  return out;
+  const ground = new Color(GROUND[setting].ground);
+  const verge = new Color(GROUND[setting].verge);
+  return (_x, _y, lateral, out) => {
+    // A clear band beside the road.
+    const beyond = Math.abs(lateral) - HALF - DIRT;
+    return out.copy(ground).lerp(verge, Math.max(0, Math.min(1, -beyond)));
+  };
 }
 
 /** The terrain mesh and each vertex's offset from the centre line, for colouring. */
@@ -80,7 +66,7 @@ export function buildGround(paint: Paint, surfaces: Surfaces): WorldMesh {
   // Unsigned, so it stays continuous halfway between two stretches of road.
   const lanes = laterals.flatMap((lateral) => [Math.abs(lateral), 0]);
   geometry.setAttribute("lane", new Float32BufferAttribute(lanes, 2));
-  const ground = new Mesh(geometry, surfaces.ground({ flatShading: true }));
+  const ground = new Mesh(geometry, surfaces.ground({}));
   ground.receiveShadow = true;
   // After everything standing on it, so ground hidden behind something is never shaded.
   ground.renderOrder = 1;

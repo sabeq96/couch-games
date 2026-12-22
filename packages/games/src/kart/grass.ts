@@ -14,6 +14,7 @@ import type { Paint } from "./ground.ts";
 import { landGrid } from "./ground.ts";
 import type { Air } from "./shader.ts";
 import { shade } from "./shader.ts";
+import { MOWN } from "./surface.ts";
 
 /** What grows on the ground of a setting. */
 interface Growth {
@@ -32,36 +33,36 @@ interface Growth {
 
 const GROWTH: Record<Setting, Growth> = {
   meadow: {
-    count: [11, 4],
+    count: [6, 2.5],
     from: 8.3,
     height: [0.28, 0.62],
-    tip: "#b7d94c",
+    tip: "#a8cc62",
     flowers: 0.07,
-    petals: ["#fff3e0", "#ffd23a", "#ff6a5a", "#c98bff", "#ff9ad0"],
+    petals: ["#fff3d6", "#ffd66b", "#e0803e", "#d9939b"],
   },
   desert: {
     count: [0.45, 0.25],
     from: 9.5,
     height: [0.4, 0.95],
-    tip: "#efd58a",
+    tip: "#f0d491",
     flowers: 0.04,
-    petals: ["#ff7f9a"],
+    petals: ["#d9939b"],
   },
   snow: {
     count: [0.3, 0.18],
     from: 10,
     height: [0.35, 0.8],
-    tip: "#d9c79a",
+    tip: "#e6d6ae",
     flowers: 0.05,
-    petals: ["#d8382f"],
+    petals: ["#a8432f"],
   },
   city: {
-    count: [8, 3],
+    count: [5, 2],
     from: 15.2,
     height: [0.16, 0.32],
-    tip: "#a9cf5a",
+    tip: "#a8cc62",
     flowers: 0.05,
-    petals: ["#ffffff", "#ffd23a", "#ff7f9a"],
+    petals: ["#fff3d6", "#ffd66b", "#d9939b"],
   },
 };
 
@@ -70,7 +71,7 @@ const FAR = 52; // m from the centre line where it stops
 const CHUNK = 34; // m; whole chunks out of sight are never drawn
 /** m from the camera over which tufts shrink away. */
 const FADE = { from: 38, to: 66 };
-const BLADES = 6;
+const BLADES = 5;
 
 /** One tuft: blades around the root, and a flower that only some tufts show. */
 function tuft(): InstancedBufferGeometry {
@@ -81,7 +82,7 @@ function tuft(): InstancedBufferGeometry {
     const a = i * 2.4;
     const [c, s] = [Math.cos(a), Math.sin(a)];
     const r = 0.06 + 0.1 * ((i * 0.37) % 1);
-    const w = 0.035;
+    const w = 0.07;
     const lean = 0.2 + 0.12 * (i % 3);
     const h = 0.7 + 0.3 * ((i * 0.61) % 1);
     const root = [c * r, s * r];
@@ -137,6 +138,7 @@ const VERTEX_HEAD = /* glsl */ `
   uniform vec2 fade;
   uniform float wind;
   varying vec3 vBlade;
+  ${MOWN}
   float gNoise(vec2 p) {
     vec2 i = floor(p);
     vec2 f = p - i;
@@ -157,14 +159,11 @@ const VERTEX = /* glsl */ `
   float sway = (gust - 0.25) * 0.9 + 0.12 * sin(surfaceTime * 5.0 + root.x * 3.0 + root.z * 2.0);
   transformed.xz += wind * vec2(0.8, 0.45) * sway * transformed.y;
   transformed += root;
-  // The same patches the ground is painted with, so roots melt into it.
-  float tone = 0.55 * gNoise(root.xz * 0.3) + 0.45 * gNoise(root.xz * 0.63 + 7.0);
-  float dry = smoothstep(0.52, 0.72, gNoise(root.xz * 0.07 + 11.0));
-  vec3 low = soil * (0.75 + 0.5 * tone);
-  low = mix(low, low * vec3(1.55, 1.15, 0.75), 0.6 * dry);
-  vec3 high = mix(tipColor * (0.7 + 0.6 * tone), tipColor * vec3(1.25, 1.0, 0.6), 0.5 * dry);
-  vBlade = part.y > 0.5 ? petal : mix(low * 0.62, mix(low, high, 0.75), part.x);
-  vBlade *= 1.0 + 0.3 * (gust - 0.5) * part.x;
+  // The same stripes the ground is painted with, so roots melt into it.
+  float mown = sMown(root.xz);
+  vec3 low = soil * mown;
+  vBlade = part.y > 0.5 ? petal : mix(low * 0.85, mix(low, tipColor * mown, 0.75), part.x);
+  vBlade *= 1.0 + 0.2 * (gust - 0.5) * part.x;
 `;
 
 export interface Grass {

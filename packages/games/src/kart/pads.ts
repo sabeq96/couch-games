@@ -1,13 +1,14 @@
 import { Color, MeshBasicMaterial } from "three";
+import { PALETTE } from "@couch/theme";
 import type { WorldMesh } from "./mesh.ts";
 import { OVER_GROUND, Tris, side } from "./mesh.ts";
 import { PAD, PADS } from "./track.ts";
 
-const BASE = new Color("#0b3a52");
-const GLOW = new Color("#35f0ff").multiplyScalar(1.8);
+const BASE = new Color(PALETTE.brick);
+const GLOW = new Color(PALETTE.honey);
 const ARROW = { step: 2, reach: 1, thick: 0.7, inset: 0.25 }; // m
 
-/** Boost pads: arrows pointing forward on a dark plate, unlit so they glow at night. */
+/** Boost pads: gold arrows pointing forward on a brick plate, unlit so they stay bright at night. */
 export function buildPads(): WorldMesh {
   const t = new Tris();
   for (const { along, lateral } of PADS) {

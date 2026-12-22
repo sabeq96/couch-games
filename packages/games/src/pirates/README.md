@@ -48,7 +48,7 @@ Layout `stick-aim`, read in `PirateMatch.input`.
 | Drawing: the sea   | `world.ts` with `water.ts`; colours and light of each setting in `look.ts`; `wave.ts` for the wave; `seaSigns.ts` for the current, where a wave will come from and the whale's shadow     |
 | Drawing: the ships | `shipModel.ts` (ships and chests), `marks.ts` (health, ram bar), `aim.ts`, `ramming.ts`, `treasure.ts` (light on whoever has chests)                                                      |
 | Drawing: the rest  | `render.ts`, `camera.ts`, `fx.ts` (shots, spray, the whale), `hud.ts`                                                                                                                     |
-| Models             | `models.ts` loads `models/<asset>/`: an STL file per part and `colors.json`, in mm, up is z, the front toward -y, the water at z = 0                                                      |
+| Models             | `models.ts` loads `../assets/<asset>/`: an STL file per part and `colors.json`, in mm, up is z, the front toward -y, the water at z = 0                                                   |
 | Sound              | `sound.ts`                                                                                                                                                                                |
 | Wiring             | `index.ts` (the game), `preview.ts` (the dev app's view)                                                                                                                                  |
 

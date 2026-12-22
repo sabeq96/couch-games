@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./previews": "./src/previews.ts",
+    "./assets": "./src/assetExplorer.ts",
     "./sound": "./src/sound/index.ts",
     "./package.json": "./package.json"
   },

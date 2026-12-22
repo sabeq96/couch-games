@@ -2,6 +2,14 @@
 
 Toy table tennis for two: Pong on a playset on a table in a sunny room, each player looking from behind their own paddle. What every game shares: [games](../../README.md). Shared words: [glossary](../../../../GLOSSARY.md).
 
+## Summary
+
+- **Goal:** get the ball past the other paddle. The first to 5 points wins.
+- **Move:** tilt the phone left or right. Each player looks from behind their own paddle.
+- **Spin:** a moving paddle curves the ball.
+- **Smash:** press A just before the ball arrives to send it back faster, and faster still if you time it perfectly.
+- **Speed:** the ball gets faster the longer a point lasts.
+
 ## Features
 
 - **Tilt to move paddle.** As a player I want to tilt my phone left/right so that my Pong paddle moves left/right in my view.
@@ -26,7 +34,7 @@ Layout `tilt`, read in `index.ts`.
 | ----------- | --------------------------------------------------------------------- |
 | Rules, pure | `rules.ts`: ball, paddles, spin, smash and score                      |
 | Drawing     | `render.ts` with `arena.ts` and `fx.ts` (3D), `hud.ts` (HTML over it) |
-| Models      | `models.ts` lists `models/<asset>/` (see [games](../../README.md))    |
+| Models      | `models.ts` lists `../assets/<asset>/` (see [games](../../README.md)) |
 | Sound       | `sound.ts`                                                            |
 | Wiring      | `index.ts` (the game), `preview.ts` (the dev app's view)              |
 

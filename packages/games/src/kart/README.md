@@ -2,6 +2,15 @@
 
 A three-lap kart race for 1–4 players in split screen, against bots. What every game shares: [games](../../README.md). Shared words: [glossary](../../../../GLOSSARY.md).
 
+## Summary
+
+- **Goal:** finish 3 laps first. 1–4 players race bots in split screen, on a grid of 8 karts.
+- **Drive:** tilt the phone like a steering wheel. Hold A for gas and B to brake or reverse.
+- **Items:** drive through a mystery box to get a banana, bomb, rocket, shield or speed boost, and press X to use it.
+- **Track:** boost pads on the straights, fences that bump you back, and a big jump over a gorge that you need speed to clear.
+- **Catch-up:** the further behind you are, the slightly faster you go.
+- **Settings:** meadow, desert, snow or city, by day or night, with changing weather. None of it changes how karts drive.
+
 ## Features
 
 - **Race.** As a player I want a 1–4 player kart race on one track in split screen (the whole screen for 1, side by side for 2, quarters for 3–4, with an overview of the track in the spare quarter for 3), with a 3-2-1-GO countdown and the controls shown during it, 3 laps, a card at the top left of my view with my name, held item, place and lap, a border in my colour, and banners for laps, falls, wrong way and my finish, so that I always know how I'm doing; when every player has finished, or 30 s after the first player to finish, the finishing order is the result.
@@ -43,7 +52,7 @@ Layout `tilt-abx`, read in `Race.input`.
 | Drawing: light and shaders | `look.ts` (light, sky and haze of a race, over the shared `../look.ts`), `shader.ts` (what every lit material shares), `picture.ts` (all views on one canvas)                                       |
 | Drawing: the world         | `world.ts` with `ground.ts`, `grass.ts`, `surface.ts`, `scenery.ts`, `decorParts.ts`, `edge.ts` (the rim round the world), `weather.ts` (sky and air), `jump.ts`, `pads.ts`, `mesh.ts`, `canvas.ts` |
 | Drawing: karts and effects | `actors.ts`, `kartModel.ts`, `itemModels.ts`, `effects.ts`, `skids.ts`                                                                                                                              |
-| Models                     | `models.ts` lists `models/<asset>/` (see [games](../../README.md)); only the bomb and the rocket are built in code                                                                                  |
+| Models                     | `models.ts` lists `../assets/<asset>/` (see [games](../../README.md)); only the bomb and the rocket are built in code                                                                               |
 | Views and HUD              | `views.ts`, `labels.ts`, `hud.ts`                                                                                                                                                                   |
 | Sound                      | `sound.ts`                                                                                                                                                                                          |
 | Wiring                     | `raceScene.ts` (everything drawn, without cameras and HUD), `index.ts` (the game), `preview.ts` (the dev app's view)                                                                                |

@@ -1,17 +1,9 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { expect, it } from "vite-plus/test";
-import { MODELS, roundScale, shore, toGeometry } from "./models.ts";
+import { roundScale, shore, toGeometry } from "./models.ts";
 import { ISLANDS } from "./world.ts";
 
-const folder = new URL("./models/", import.meta.url);
-
-it("lists every model with every part it has", () => {
-  expect(Object.keys(MODELS).sort()).toEqual(readdirSync(folder).sort());
-  for (const [asset, colors] of Object.entries(MODELS)) {
-    const files = readdirSync(new URL(`${asset}/`, folder)).filter((f) => f.endsWith(".stl"));
-    expect(files.map((f) => f.replace(".stl", "")).sort()).toEqual(Object.keys(colors).sort());
-  }
-});
+const folder = new URL("../assets/", import.meta.url);
 
 it.each(Object.values(ISLANDS).flat())(
   "$asset meets the water where ships bounce off it",

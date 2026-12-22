@@ -206,7 +206,7 @@ function leafTree(leaf: string, leafDark: string): BufferGeometry {
 }
 
 function pine(snowy: string, green: string): BufferGeometry {
-  return new Kit().model("pine", { colors: { snow: snowy, leaf: green } }).build();
+  return new Kit().model("frosted_pine", { colors: { snow: snowy, leaf: green } }).build();
 }
 
 /** Stone lantern with a lit window; `snow` caps it in the mountains. */

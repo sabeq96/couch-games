@@ -42,7 +42,7 @@
 - **Kart surfaces.** As a player I want the road and the ground to look like real materials (worn asphalt, puddles in the rain, drifted snow and sand, grass, pavement) so that the track isn't plain.
 - **Sumo match.** As a player I want a 1–6 player sumo match on one shared screen, where shoving everyone else off a floating platform wins the round and the first to 3 rounds wins the match, so that the whole couch plays at once and nobody is out for long.
 - **Sumo bots.** As a player I want bots with their own names and fighting styles to fill the platform to 4 wrestlers, and the round to speed up when only bots are left, so that I can play alone and nobody waits for a bot.
-- **Sumo controller.** As a player I want to walk with the D-pad, in eight directions, and do everything else with A, so that it is the same pad as in the menu and I can play without looking at my phone.
+- **Sumo controller.** As a player I want a thumb stick that appears wherever my left thumb lands and one big A button, working with the phone sideways or upright, so that I can play without looking at my phone.
 - **Sumo dash.** As a player I want to hold A to dig in and store power, and release it to roll into the others, faster the longer I held, but dizzy if I hold too long, so that timing and bluffing matter more than mashing.
 - **Sumo guard.** As a player I want a wrestler who is digging in to send back whoever hits him from the front, but to be open from behind, so that every attack has an answer.
 - **Sumo drums.** As a player I want drums that my roll bounces off at full speed so that I can fake a charge and hit someone round a corner.

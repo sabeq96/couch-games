@@ -4,7 +4,6 @@ import { pickSetting } from "./conditions.ts";
 import { createHud } from "./hud.ts";
 import { SumoMatch } from "./match.ts";
 import { paceOf } from "./pace.ts";
-import { createPads } from "./pad.ts";
 import { createRenderer } from "./render.ts";
 
 const MAX_DT = 1 / 20; // s of real time; a stalled tab resumes without a huge step
@@ -15,7 +14,7 @@ export const sumo: GameDefinition = {
   name: "Sumo",
   minPlayers: 1,
   maxPlayers: 6,
-  controller: "dpad",
+  controller: "stick",
   create(ctx): GameInstance {
     const setting = pickSetting(Math.random);
     const bots = botPlayers(
@@ -24,7 +23,6 @@ export const sumo: GameDefinition = {
     );
     const entrants = [...ctx.players, ...bots];
     const people = ctx.players.map((p) => p.id);
-    const readPad = createPads();
     const match = new SumoMatch(entrants.map((e) => e.id));
     const driveBots = createBots(
       match,
@@ -71,7 +69,7 @@ export const sumo: GameDefinition = {
 
     return {
       input(playerId, data) {
-        match.input(playerId, readPad(playerId, data));
+        match.input(playerId, data);
       },
       stop() {
         cancelAnimationFrame(frame);

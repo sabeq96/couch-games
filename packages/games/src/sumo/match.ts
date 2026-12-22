@@ -111,6 +111,7 @@ export class SumoMatch {
     this.startRound(null);
   }
 
+  /** Takes what the stick layout sends: the stick walks, A is Dash. */
   input(id: string, data: unknown): void {
     const w = this.wrestlers.find((x) => x.id === id);
     if (!w || typeof data !== "object" || data === null) {
@@ -128,7 +129,7 @@ export class SumoMatch {
       }
       return;
     }
-    if (!("button" in data) || data.button !== "dash") {
+    if (!("button" in data) || data.button !== "a") {
       return;
     }
     if (!("down" in data) || typeof data.down !== "boolean") {

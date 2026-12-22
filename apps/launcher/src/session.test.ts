@@ -27,7 +27,7 @@ function setup(maxPlayers = 2) {
   const last = (connId: string, type: HostMessage["type"]) =>
     sent.filter((s) => s.connId === connId && s.msg.type === type).at(-1)?.msg;
   const press = (connId: string, button: "a" | "b") =>
-    session.handleMessage(connId, { type: "input", data: { button, down: true } });
+    session.handleMessage(connId, { type: "input", data: { button } });
   const toGame = () => {
     press("c1", "a");
     session.attachGame(instance);
@@ -74,15 +74,7 @@ describe("session", () => {
     join("c2", "B");
     press("c2", "a");
     expect(session.state.screen).toBe("home");
-    for (const data of [
-      null,
-      "a",
-      { button: "x", down: true },
-      { button: "a" },
-      { dpad: "diag", down: true },
-      {},
-      5,
-    ]) {
+    for (const data of [null, "a", { button: "x" }, { dpad: "diag" }, {}, 5]) {
       session.handleMessage("c1", { type: "input", data });
     }
     expect(session.state.screen).toBe("home");
@@ -239,22 +231,25 @@ describe("session", () => {
     expect(session.state.screen).toBe("summary");
   });
 
+  test("late input from a game's pad does nothing in the menu", () => {
+    const { session, join } = setup();
+    join("c1", "A");
+    join("c2", "B");
+    for (const down of [true, false]) {
+      session.handleMessage("c1", { type: "input", data: { button: "a", down } });
+    }
+    expect(session.state.screen).toBe("home");
+  });
+
   test("home focus moves and clamps", () => {
     const { session, join, press } = setup();
     join("c1", "A");
-    session.menu({ dpad: "down", down: true });
-    session.menu({ dpad: "up", down: true });
-    session.menu({ dpad: "up", down: true });
+    session.menu({ dpad: "down" });
+    session.menu({ dpad: "up" });
+    session.menu({ dpad: "up" });
     expect(session.state.focus).toBe(0);
     press("c1", "a");
     expect(session.state.focus).toBe(0);
-  });
-
-  test("letting go of a button does nothing in the menu", () => {
-    const { session, join } = setup();
-    join("c1", "A");
-    session.handleMessage("c1", { type: "input", data: { button: "a", down: false } });
-    expect(session.state.screen).toBe("home");
   });
 
   test("leader disconnect mid-game and rejoin reclaims slot and leadership", () => {

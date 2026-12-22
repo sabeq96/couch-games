@@ -5,6 +5,7 @@ import type { ControllerLayout } from "@couch/games";
 import GamepadFrame from "./GamepadFrame.vue";
 import DpadLayout from "./layouts/DpadLayout.vue";
 import KartLayout from "./layouts/KartLayout.vue";
+import StickLayout from "./layouts/StickLayout.vue";
 import TiltLayout from "./layouts/TiltLayout.vue";
 import VersionTag from "./VersionTag.vue";
 import { isLeader, join, state } from "./session.ts";
@@ -13,6 +14,7 @@ const layouts: Record<ControllerLayout, Component> = {
   tilt: TiltLayout,
   dpad: DpadLayout,
   kart: KartLayout,
+  stick: StickLayout,
 };
 /** The host's layout, or null (waiting screen) for none or one this gamepad doesn't know. */
 const layout = computed(() =>

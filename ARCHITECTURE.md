@@ -14,7 +14,7 @@ Workspace names: `@couch/launcher`, `@couch/gamepad`, `@couch/net`, `@couch/game
 ### Dependency rule
 
 - `launcher` depends on `net` and `games`.
-- `gamepad` depends on `net`, plus type-only imports from `games` (`ControllerLayout`, `TiltInput`, `SmashInput`, `DpadInput`, `KartInput`; erased at build).
+- `gamepad` depends on `net`, plus type-only imports from `games` (`ControllerLayout`, `TiltInput`, `SmashInput`, `DpadInput`, `KartInput`, `StickInput`; erased at build).
 - `net` and `games` import nothing from the repo. Games never see PeerJS, the room or Vue.
 
 ## Topology
@@ -39,12 +39,12 @@ JSON over the data connection, one discriminated union per direction.
 
 The gamepad is a plain controller: it shows the layout the game asks for and sends what is pressed, tilted or let go. It never knows which game runs, what a button does in it, its rules or its state.
 
-- A layout names its controls after the pad (`A`, `D-pad`), not after what they do in a game, and shows no hints about the game. How to play belongs on the TV.
-- The game gives input its meaning, inside its own folder. Sumo's `pad.ts` turns D-pad and A into walk and dash.
+- A layout names its controls after the pad (`A`, stick, D-pad), not after what they do in a game, and shows no hints about the game. How to play belongs on the TV.
+- The game gives input its meaning, inside its own folder. In sumo, `SumoMatch.input` takes A as Dash.
 - All a phone hears about the game is its `layout` and that one is running (`room.inGame`).
 - A new game uses an existing layout. Add one only for a kind of control no layout has, and keep it usable by any game.
 
-`dpad` reports every press and release (`{ dpad: "up", down: true }`), and two directions at once for a diagonal. It lets go of everything when the page is hidden, loses focus or goes away. The launcher's menu acts on presses only, and ignores phones for the first second of the Summary, so that a press meant for the game does not skip it.
+Layouts for games report a held button's press and release (`{ button: "a", down: true }`). `stick` lets go of everything when the page is hidden, loses focus or goes away. The menu's `dpad` sends presses only, without `down`, so the menu can tell late input from a game's pad and ignore it. The launcher also ignores phones for the first second of the Summary, so that a press meant for the game does not skip it.
 
 `tilt` and `kart` are older and still break the first rule: they are named after what their buttons do in Pong and Kart.
 

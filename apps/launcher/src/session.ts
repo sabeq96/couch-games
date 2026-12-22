@@ -39,7 +39,8 @@ function isDpadInput(data: unknown): data is DpadInput {
   if (typeof data !== "object" || data === null) {
     return false;
   }
-  if (!("down" in data) || typeof data.down !== "boolean") {
+  // Only a game's pad says `down`; its last input can arrive after the game.
+  if ("down" in data) {
     return false;
   }
   if ("dpad" in data) {
@@ -147,9 +148,6 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
     },
 
     menu(input) {
-      if (!input.down) {
-        return; // the menu acts on the press
-      }
       const pressed = "button" in input ? input.button : input.dpad;
       if (state.screen === "home") {
         if (pressed === "up" || pressed === "down") {

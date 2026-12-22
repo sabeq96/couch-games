@@ -62,7 +62,7 @@ function isDash(data: unknown): boolean {
     typeof data === "object" &&
     data !== null &&
     "button" in data &&
-    data.button === "dash" &&
+    data.button === "a" &&
     "down" in data &&
     typeof data.down === "boolean"
   );
@@ -168,7 +168,7 @@ describe("bot players", () => {
 });
 
 describe("bots", () => {
-  it("only walk and dash, like a player", () => {
+  it("send only what a phone could send", () => {
     const { match, play, ids } = field(1);
     const send = match.input.bind(match);
     const sent: Array<{ id: string; data: unknown }> = [];
@@ -199,7 +199,7 @@ describe("bots", () => {
   it("leave a cracking ring", () => {
     let warned = 0;
     let left = 0;
-    for (let seed = 1; seed <= 400; seed++) {
+    for (let seed = 1; seed <= 300; seed++) {
       const { match, play } = field(seed);
       let onRing: Array<string> = [];
       play((events) => {

@@ -145,10 +145,10 @@ it("does not flip him when a launch bounces off a drum in the same frame", () =>
     y: drum.pos.y - Math.sin(heading) * gap,
   };
   w.heading = heading;
-  match.input("a", { button: "dash", down: true });
+  match.input("a", { button: "a", down: true });
   match.update(1 / 60);
   wrestlers.update(match.takeEvents(), 1 / 60);
-  match.input("a", { button: "dash", down: false });
+  match.input("a", { button: "a", down: false });
   const forward = new Vector3(1, 0, 0).transformDirection(core(scene, 0));
   const turns = Array.from({ length: 20 }, () => {
     match.update(1 / 60);

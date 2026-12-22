@@ -117,7 +117,7 @@ const STYLES: Record<Temper, Style> = {
     rest: [0.8, 2],
     hold: [0.4, 0.8],
     range: 5,
-    miss: 0.9,
+    miss: 0.8,
     wary: 3,
     guard: 0.85,
     dodge: 0.1,
@@ -125,10 +125,10 @@ const STYLES: Record<Temper, Style> = {
     whim: 4,
   },
   trickster: {
-    rest: [0.8, 2],
+    rest: [0.4, 1.4],
     hold: [0.6, 1],
     range: 7,
-    miss: 0.2,
+    miss: 0.16,
     wary: 0,
     guard: 0.1,
     dodge: 0.5,
@@ -468,7 +468,7 @@ export function createBots(
       match.input(me.id, { stick: { x: Math.cos(heading), y: Math.sin(heading) } });
       const faces = Math.abs(angleDelta(me.heading, heading)) < BOT.facing;
       const done = me.mode === "charge" && me.modeTime >= charge.hold && faces && !pretends;
-      match.input(me.id, { button: "dash", down: !done });
+      match.input(me.id, { button: "a", down: !done });
       if (done) {
         b.charge = null;
         relax(b);
@@ -480,7 +480,7 @@ export function createBots(
       b.charge = null;
       relax(b);
     }
-    match.input(me.id, { button: "dash", down: false });
+    match.input(me.id, { button: "a", down: false });
     const helpless = me.mode !== "walk" || me.knocked > 0;
     const goal = helpless ? CENTRE : within(b.goal, safe());
     const near = gap(me.pos, goal) < 0.3;
@@ -495,7 +495,7 @@ export function createBots(
   return (dt) => {
     if (match.phase !== "fight") {
       for (const b of bots) {
-        match.input(b.me.id, { button: "dash", down: false });
+        match.input(b.me.id, { button: "a", down: false });
         match.input(b.me.id, { stick: { x: 0, y: 0 } });
         if (match.phase === "countdown") {
           b.look = between(BOT.reaction);

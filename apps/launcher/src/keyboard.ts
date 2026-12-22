@@ -2,12 +2,12 @@ import type { DpadInput } from "@couch/games";
 
 const KEYS = new Map<string, DpadInput>(
   Object.entries<DpadInput>({
-    ArrowUp: { dpad: "up", down: true },
-    ArrowDown: { dpad: "down", down: true },
-    ArrowLeft: { dpad: "left", down: true },
-    ArrowRight: { dpad: "right", down: true },
-    Enter: { button: "a", down: true },
-    Escape: { button: "b", down: true },
+    ArrowUp: { dpad: "up" },
+    ArrowDown: { dpad: "down" },
+    ArrowLeft: { dpad: "left" },
+    ArrowRight: { dpad: "right" },
+    Enter: { button: "a" },
+    Escape: { button: "b" },
   }),
 );
 

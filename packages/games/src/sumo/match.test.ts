@@ -40,7 +40,7 @@ function place(m: SumoMatch, id: string, x: number, y: number, heading = 0): Wre
 
 const speed = (w: Wrestler) => Math.hypot(w.vel.x, w.vel.y);
 const fromCentre = (w: Wrestler) => Math.hypot(w.pos.x, w.pos.y);
-const dash = (m: SumoMatch, id: string, down: boolean) => m.input(id, { button: "dash", down });
+const dash = (m: SumoMatch, id: string, down: boolean) => m.input(id, { button: "a", down });
 const stick = (m: SumoMatch, id: string, x: number, y: number) => m.input(id, { stick: { x, y } });
 
 /** Charges for `held` s, then lets go. */
@@ -1047,8 +1047,8 @@ describe("input", () => {
       { stick: { x: "1", y: 0 } },
       { stick: { x: Number.NaN, y: 0 } },
       { stick: { x: 0, y: Infinity } },
-      { button: "dash" },
-      { button: "dash", down: 1 },
+      { button: "a" },
+      { button: "a", down: 1 },
       { button: "jump", down: true },
     ];
     for (const data of bad) {

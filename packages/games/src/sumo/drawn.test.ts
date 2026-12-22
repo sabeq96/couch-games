@@ -18,9 +18,9 @@ function rolling() {
   w.pos = { x: -9, y: 0 };
   w.heading = 0;
   other.pos = { x: 0, y: 9 };
-  match.input("a", { button: "dash", down: true });
+  match.input("a", { button: "a", down: true });
   w.power = 1;
-  match.input("a", { button: "dash", down: false });
+  match.input("a", { button: "a", down: false });
   match.update(SUMO.step);
   wrestlers.update(match.takeEvents(), SUMO.step);
   return { scene, match, wrestlers, w };

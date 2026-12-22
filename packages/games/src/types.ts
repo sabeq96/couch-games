@@ -1,15 +1,15 @@
-export type ControllerLayout = "tilt" | "dpad" | "kart";
+export type ControllerLayout = "tilt" | "dpad" | "kart" | "stick";
 export interface TiltInput {
   tilt: number; // -1…1
 }
 export interface SmashInput {
   button: "smash";
 }
-export type Direction = "up" | "down" | "left" | "right";
-/** `down` is false when let go. Two directions held at once are a diagonal. */
-export type DpadInput = { dpad: Direction; down: boolean } | { button: "a" | "b"; down: boolean };
+export type DpadInput = { dpad: "up" | "down" | "left" | "right" } | { button: "a" | "b" };
 export type KartButton = "gas" | "brake" | "item";
 export type KartInput = TiltInput | { button: KartButton; down: boolean };
+/** `stick` has length ≤ 1, x right and y down the TV. */
+export type StickInput = { stick: { x: number; y: number } } | { button: "a"; down: boolean };
 
 export interface Player {
   id: string;

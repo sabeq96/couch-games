@@ -529,7 +529,7 @@ describe("front guard", () => {
 });
 
 describe("drums", () => {
-  it("send a roll back faster than it came, never above the cap", () => {
+  it("send a roll back at the speed the rules say, never above the cap", () => {
     const drum = drumsAt("cross", 0).find((d) => d.pos.x === 0 && d.pos.y === 0)!;
     for (const start of [10, SUMO.maxSpeed]) {
       const m = fight(["a", "b"], "cross");
@@ -542,7 +542,8 @@ describe("drums", () => {
         before = a.vel.x;
         events.push(...run(m, STEP));
       }
-      expect(-a.vel.x).toBeGreaterThan(before);
+      const back = Math.min(SUMO.maxSpeed, before * SUMO.drum.bounce);
+      expect(Math.abs(-a.vel.x - back)).toBeLessThan(2 * SUMO.roll.drag * STEP);
       expect(-a.vel.x).toBeLessThanOrEqual(SUMO.maxSpeed);
       expect(ofType(events, "drum")).toHaveLength(1);
       expect(m.drums[ofType(events, "drum")[0].drum]).toEqual(drum);

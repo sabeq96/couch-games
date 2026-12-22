@@ -233,6 +233,36 @@ describe("bots", () => {
     expect(onMe / hits).toBeLessThan(0.5);
   });
 
+  it("go for each other before they go for a person", () => {
+    let onMe = 0;
+    let hits = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const { match, play } = field(seed, 3, ["me"]);
+      play((events) => {
+        // While all are in, an even share would be a quarter.
+        if (match.wrestlers.every((w) => w.mode !== "out")) {
+          const blows = events.filter((e) => e.type === "hit");
+          hits += blows.length;
+          onMe += blows.filter((e) => e.to === "me").length;
+        }
+      });
+    }
+    expect(hits).toBeGreaterThan(200);
+    expect(onMe / hits).toBeLessThan(0.2);
+  });
+
+  it("start no attack in the first two seconds of a round", () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      // Turtles may dig in whenever somebody walks up to them.
+      const { match, play } = field(seed, 4, [], ["bully", "trickster"]);
+      play(() => {
+        if (match.wrestlers.some((w) => w.mode === "charge")) {
+          expect(match.time).toBeGreaterThan(2);
+        }
+      }, 6);
+    }
+  });
+
   it("sometimes charge too long, but not often", () => {
     let dizzy = 0;
     let launches = 0;

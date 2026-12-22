@@ -28,24 +28,28 @@ type Range = readonly [number, number];
 
 const BOT = {
   /** Seconds between looks; it acts on what it saw one look ago. */
-  reaction: [0.2, 0.45] as Range,
-  /** rad it aims off, either way. */
+  reaction: [0.25, 0.48] as Range,
+  /** rad it expects to aim off, either way; attacks go wider, see `miss`. */
   aim: 0.16,
   /** Share of the target's movement it allows for. */
   lead: 0.7,
   /** m it keeps from the edge of the floor that will stay. */
-  margin: 1.3,
+  margin: 0.8,
   /** The same while a ring is cracking, so that a push does not put it back there. */
   clear: 2.6,
   /** s before a ring falls in which it starts no attack: it is busy getting to safety. */
   hush: 2,
   /** Share of the room to the edge it lets a roll use; above 1 a miss rolls off. */
-  care: [0.75, 1.12] as Range,
+  care: [1, 2.2] as Range,
   /** Chance to get carried away and hold Dash too long, and how long it then holds, s. */
-  carriedAway: 0.04,
+  carriedAway: 0.09,
   tooLong: 1.7,
   /** How much a metre of floor behind a target counts against a metre of distance to him. */
   edge: 1,
+  /** m further off a person counts than a bot: bots go for each other first. */
+  person: 6,
+  /** s more of prowling at the start of a round, so that everyone can find himself. */
+  peace: 2,
   /** m from which it goes for a pickup, and notices a threat. */
   pickupSight: 6,
   threatSight: 7,
@@ -68,7 +72,7 @@ const BOT = {
   /** Share of the way after a bounce it counts on: it never comes off a drum quite as planned. */
   trust: 0.7,
   /** m of room it pretends to have on the core, where nobody can attack safely. */
-  lastStand: 4.5,
+  lastStand: 8,
   /** rad off within which it lets go. */
   facing: 0.08,
   /** Seconds before it lets go that it turns from where it pretended to aim. */
@@ -84,6 +88,8 @@ interface Style {
   hold: Range;
   /** m from which it attacks. */
   range: number;
+  /** rad its attacks go wide at most, either way. */
+  miss: number;
   /** m within which anyone facing it is a threat, even just walking. */
   wary: number;
   /** Chances to dig in against a threat, else to sidestep; else it does not notice. */
@@ -100,6 +106,7 @@ const STYLES: Record<Temper, Style> = {
     rest: [0.2, 1],
     hold: [0.5, 1.05],
     range: 7,
+    miss: 0.65,
     wary: 0,
     guard: 0.1,
     dodge: 0.25,
@@ -110,6 +117,7 @@ const STYLES: Record<Temper, Style> = {
     rest: [0.8, 2],
     hold: [0.4, 0.8],
     range: 5,
+    miss: 0.8,
     wary: 3,
     guard: 0.85,
     dodge: 0.1,
@@ -120,6 +128,7 @@ const STYLES: Record<Temper, Style> = {
     rest: [0.4, 1.4],
     hold: [0.6, 1],
     range: 7,
+    miss: 0.16,
     wary: 0,
     guard: 0.1,
     dodge: 0.5,
@@ -226,6 +235,8 @@ export function createBots(
     };
   });
 
+  const isBot = (id: string) => ids.includes(id);
+
   /** Radius of the floor that will still be there in a moment. */
   const floor = () => (match.cracking === null ? match.radius : RINGS[match.cracking + 1]);
 
@@ -247,9 +258,13 @@ export function createBots(
     b.goal = { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance };
   };
 
-  /** Allows for aiming a little off, which matters most when a drum is in the way. */
+  /**
+   * Allows for aiming a little off, which matters most when a drum is in the way, and for all of it
+   * while a ring is cracking.
+   */
   const aimAlong = (b: Bot, heading: number): Aim => {
-    const rooms = [heading - BOT.aim, heading, heading + BOT.aim].map((h) =>
+    const off = match.cracking === null ? BOT.aim : STYLES[b.temper].miss;
+    const rooms = [heading - off, heading, heading + off].map((h) =>
       roomAhead(b.me.pos, h, floor(), match.drums),
     );
     const least = floor() <= CORE ? BOT.lastStand : 0;
@@ -261,7 +276,8 @@ export function createBots(
    * in it faces the threat until just before.
    */
   const point = (b: Bot, charge: Charge, aim: Aim): void => {
-    const longest = safeHold(aim.room * charge.care);
+    const care = match.cracking === null ? charge.care : Math.min(1, charge.care);
+    const longest = safeHold(aim.room * care);
     if (charge.guard) {
       charge.feint = 0;
     }
@@ -273,7 +289,7 @@ export function createBots(
     const inward = aimAlong(b, angleTo(b.me.pos, CENTRE));
     charge.heading = inward.heading;
     if (charge.guard) {
-      charge.hold = Math.max(0, Math.min(charge.wish, safeHold(inward.room * charge.care)));
+      charge.hold = Math.max(0, Math.min(charge.wish, safeHold(inward.room * care)));
       charge.feint = turnTo(inward.heading, aim.heading);
     } else {
       charge.hold = 0;
@@ -287,7 +303,7 @@ export function createBots(
       hold: 0,
       wish: between(guard ? BOT.digIn : STYLES[b.temper].hold),
       care: between(BOT.care),
-      error: either(BOT.aim),
+      error: either(guard ? BOT.aim : STYLES[b.temper].miss),
       feint: !guard && b.temper === "trickster" ? side * BOT.feint : 0,
       guard,
     };
@@ -298,20 +314,24 @@ export function createBots(
     }
   };
 
-  /** Picks someone near, but leaves anyone enough others are already after. */
+  /** Picks someone near, but leaves anyone enough others are already after: for a person, one. */
   const chooseTarget = (b: Bot): string | null => {
     const style = STYLES[b.temper];
     const inPlay = bots.filter((o) => o.me.mode !== "out").length;
     const most = Math.max(1, Math.min(2, inPlay - 1));
     const hunters = (id: string) => bots.filter((o) => o !== b && o.target === id).length;
     const others = b.seen.filter((s) => s.mode !== "out");
-    const free = others.filter((s) => hunters(s.id) < most && s.spikes === 0);
+    const free = others.filter((s) => hunters(s.id) < (isBot(s.id) ? most : 1) && s.spikes === 0);
     let best: string | null = null;
     let least = Infinity;
     for (const s of free.length > 0 ? free : others) {
       // The less floor behind him, the sooner he is off it.
       const behind = roomAhead(s.pos, angleTo(b.me.pos, s.pos), floor(), []);
-      const cost = gap(b.me.pos, s.pos) + BOT.edge * behind + random() * style.whim;
+      const cost =
+        gap(b.me.pos, s.pos) +
+        BOT.edge * behind +
+        (isBot(s.id) ? 0 : BOT.person) +
+        random() * style.whim;
       if (cost < least) {
         best = s.id;
         least = cost;
@@ -480,6 +500,7 @@ export function createBots(
           b.charge = null;
           b.dodging = 0;
           relax(b);
+          b.rest += BOT.peace;
         }
       }
       return;
@@ -601,7 +622,7 @@ function roomAhead(
 ): number {
   const bounce = bounceAhead(from, heading, drums);
   if (bounce) {
-    // The bounce adds speed, so the way after it counts for less.
+    // The bounce takes speed away, so the way after it counts for more.
     const after = roomAhead(bounce.touch, bounce.heading, floor, []);
     return bounce.way + (BOT.trust * after) / SUMO.drum.bounce ** 2;
   }

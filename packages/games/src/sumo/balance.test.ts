@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { botPlayers, createBots } from "./bots.ts";
 import type { Temper } from "./bots.ts";
 import { SumoMatch } from "./match.ts";
+import { SUMO } from "./sumo.ts";
 
 const ROUNDS = 200;
 const FRAME = 1 / 60;
@@ -84,3 +85,81 @@ describe("200 rounds between four bots", () => {
     expect(sum((r) => r.banked)).toBeGreaterThan(0);
   });
 });
+
+const BEGINNERS = 300;
+
+/**
+ * Plays `id` like somebody new to the game: walks at whoever is nearest as seen 0.35 s ago, rolls
+ * every second or so up to 0.25 rad wide, and has some sense of the edge but none of the drums.
+ */
+function beginner(match: SumoMatch, id: string, random: () => number): () => void {
+  const me = match.wrestlers.find((w) => w.id === id)!;
+  const past: Array<Array<{ x: number; y: number }>> = [];
+  let hold = 0;
+  let wait = 0.5;
+  let wide = 0;
+  return () => {
+    const others = match.wrestlers.filter((w) => w !== me && w.mode !== "out");
+    past.push(others.map((w) => ({ ...w.pos })));
+    const seen = past.length > 21 ? past.shift()! : past[0];
+    if (match.phase !== "fight" || me.mode === "out" || seen.length === 0) {
+      return;
+    }
+    const { x, y } = me.pos;
+    const off = Math.hypot(x, y);
+    const away = (p: { x: number; y: number }) => Math.hypot(p.x - x, p.y - y);
+    const rival = seen.reduce((a, b) => (away(b) < away(a) ? b : a));
+    const home = Math.atan2(-y, -x);
+    let heading =
+      off > 0.65 * match.radius && hold <= 0 ? home : Math.atan2(rival.y - y, rival.x - x);
+    let dash = false;
+    wait -= FRAME;
+    if (hold > 0) {
+      heading += wide;
+      hold -= FRAME;
+      dash = hold > 0;
+      wait = dash ? wait : 0.4 + random() * 0.8;
+    } else if (wait <= 0 && away(rival) < 6 && me.mode === "walk") {
+      const along = x * Math.cos(heading) + y * Math.sin(heading);
+      const room = Math.sqrt(Math.max(0, along ** 2 - off ** 2 + match.radius ** 2)) - along;
+      const { min, max } = SUMO.launch;
+      const fastest = Math.sqrt(2 * SUMO.roll.drag * room * 1.1);
+      hold = Math.min(0.3 + random() * 0.8, (fastest - min) / (max - min));
+      wide = (random() * 2 - 1) * 0.25;
+      dash = hold >= 0.1;
+      if (!dash) {
+        hold = 0;
+        heading = home;
+      }
+    }
+    match.input(id, { stick: { x: Math.cos(heading), y: Math.sin(heading) } });
+    match.input(id, { button: "dash", down: dash });
+  };
+}
+
+it(`give a beginner among three of them a fair chance over ${BEGINNERS} rounds`, () => {
+  let wins = 0;
+  let firstOut = 0;
+  for (let seed = 1; seed <= BEGINNERS; seed++) {
+    const random = seeded(seed * 7919);
+    const match = new SumoMatch(["me", ...IDS.slice(1)], random);
+    const drive = createBots(match, IDS.slice(1), random);
+    const play = beginner(match, "me", random);
+    let outs = 0;
+    while (match.phase !== "roundEnd" && match.time < 90) {
+      play();
+      drive(FRAME);
+      match.update(FRAME);
+      for (const e of match.takeEvents()) {
+        if (e.type === "out") {
+          firstOut += outs === 0 && e.id === "me" ? 1 : 0;
+          outs++;
+        } else if (e.type === "win") {
+          wins += e.id === "me" ? 1 : 0;
+        }
+      }
+    }
+  }
+  expect(wins / BEGINNERS).toBeGreaterThanOrEqual(0.15);
+  expect(firstOut / BEGINNERS).toBeLessThanOrEqual(0.45);
+}, 30_000);

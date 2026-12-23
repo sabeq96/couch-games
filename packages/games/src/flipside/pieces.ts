@@ -16,6 +16,7 @@ import type { Vec2 } from "./hex.ts";
 import type { FlipsideMatch } from "./match.ts";
 import { MODELS } from "./models.ts";
 import type { Asset } from "./models.ts";
+import { lineMaterial, outlined } from "./outline.ts";
 import { groundAt } from "./tiles.ts";
 
 /** Pieces are drawn this much bigger than their models, to be told apart from the sofa. */
@@ -27,6 +28,8 @@ export const PIECE: Record<Kind, Asset> = {
 };
 /** What those who belong to nobody wear. */
 const NOBODY = "#c9b48e";
+/** The line round a mercenary. */
+const FREE = "#fff3d6";
 const HOP = { high: 0.22, long: 1.1 };
 
 /** Where a thing is between its last two steps. */
@@ -38,6 +41,7 @@ export const between = (thing: { pos: Vec2; before: Vec2 }, k: number): Vec2 => 
 interface View {
   group: Group;
   body: Mesh;
+  line: Mesh;
   /** m walked, for hopping. */
   walked: number;
   last: Vec2 | null;
@@ -50,7 +54,7 @@ const flat = (color: string) =>
 export function createPieces(scene: Scene, match: FlipsideMatch, colors: Record<string, string>) {
   const root = new Group();
   scene.add(root);
-  const material = toyMaterial({ vertexColors: true, flatShading: true });
+  const material = toyMaterial({ vertexColors: true });
   const geometries = new Map<string, BufferGeometry>();
   const model = (asset: Asset, color?: string): BufferGeometry => {
     const name = asset + (color ?? "");
@@ -68,14 +72,15 @@ export function createPieces(scene: Scene, match: FlipsideMatch, colors: Record<
   const gem = new OctahedronGeometry(0.42).scale(1, 1.25, 1);
   const gemMaterial = toyMaterial({ color: "#2fd9cf", emissive: "#0f6f78", roughness: 0.3 });
 
-  const make = (geometry: BufferGeometry, scale: number): View => {
+  const make = (geometry: BufferGeometry, scale: number, color: string): View => {
     const group = new Group();
     const body = new Mesh(geometry, material);
     body.scale.setScalar(scale);
     body.castShadow = true;
     group.add(body);
     root.add(group);
-    return { group, body, walked: 0, last: null, heading: Math.PI / 2 };
+    const line = outlined(body, color, "piece");
+    return { group, body, line, walked: 0, last: null, heading: Math.PI / 2 };
   };
   /** Moves a view to where its thing is, facing where it goes. `turn` = a heading to face. */
   const place = (view: View, at: Vec2, dt: number, lift = 0, turn?: number) => {
@@ -102,7 +107,7 @@ export function createPieces(scene: Scene, match: FlipsideMatch, colors: Record<
   };
 
   const kings = match.kings.map((king) => {
-    const view = make(model("king_piece", colors[king.id]), SCALE.king);
+    const view = make(model("king_piece", colors[king.id]), SCALE.king, colors[king.id]);
     const ring = new Mesh(halo, discs[king.id]);
     ring.position.y = 0.1;
     const boat = new Mesh(model("rowing_boat"), material);
@@ -112,7 +117,11 @@ export function createPieces(scene: Scene, match: FlipsideMatch, colors: Record<
     return { king, view, ring, boat };
   });
   const wagons = match.caravans.map((caravan) => {
-    const view = make(model("caravan_wagon", colors[caravan.owner]), SCALE.wagon);
+    const view = make(
+      model("caravan_wagon", colors[caravan.owner]),
+      SCALE.wagon,
+      colors[caravan.owner],
+    );
     const gems = Array.from({ length: FLIPSIDE.caravan.load }, (_, i) => {
       const g = new Mesh(gem, gemMaterial);
       g.position.set(0, 2.6 + i * 0.8, 0);
@@ -154,6 +163,7 @@ export function createPieces(scene: Scene, match: FlipsideMatch, colors: Record<
       for (const { caravan, view, gems } of wagons) {
         view.group.visible = caravan.back === 0;
         view.body.geometry = model("caravan_wagon", colors[caravan.side]);
+        view.line.material = lineMaterial(colors[caravan.side], "piece");
         place(view, between(caravan, k), dt, 0, caravan.heading);
         gems.forEach((g, i) => {
           g.visible = i < caravan.gems;
@@ -165,7 +175,11 @@ export function createPieces(scene: Scene, match: FlipsideMatch, colors: Record<
         alive.add(unit.id);
         let view = units.get(unit.id);
         if (!view) {
-          const made = make(model(PIECE[unit.kind], colors[unit.owner]), SCALE.unit);
+          const made = make(
+            model(PIECE[unit.kind], colors[unit.owner]),
+            SCALE.unit,
+            colors[unit.owner],
+          );
           const guard = new Mesh(disc, cream);
           guard.position.y = 0.04;
           made.group.add(guard);
@@ -191,7 +205,7 @@ export function createPieces(scene: Scene, match: FlipsideMatch, colors: Record<
       for (const w of match.wanderers) {
         let view = wanderers.get(w.id);
         if (!view) {
-          const made = make(model(PIECE[w.kind], NOBODY), SCALE.unit);
+          const made = make(model(PIECE[w.kind], NOBODY), SCALE.unit, FREE);
           const sign = new Mesh(arrow, arrowMaterial);
           made.group.add(sign);
           view = { ...made, arrow: sign };

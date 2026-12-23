@@ -1,11 +1,11 @@
 // The hexes: what each looks like, turning over, who holds it, and the walls of castles.
-import { Group, Mesh, MeshBasicMaterial } from "three";
+import { Color, Group, Mesh, MeshBasicMaterial } from "three";
 import type { Scene, BufferGeometry } from "three";
 import { mergeModel } from "../home/model.ts";
 import { Shapes } from "../home/shapes.ts";
 import type { Point } from "../home/shapes.ts";
 import { toyMaterial } from "../look.ts";
-import type { PlaceKind, Tile } from "./board.ts";
+import type { Ground, PlaceKind, Tile } from "./board.ts";
 import { beyond, isHeld } from "./board.ts";
 import { FLIPSIDE } from "./config.ts";
 import { CORNER, HEADINGS, SIDE, apart } from "./hex.ts";
@@ -13,9 +13,11 @@ import type { Vec2 } from "./hex.ts";
 import type { FlipsideEvent, FlipsideMatch } from "./match.ts";
 import { MODELS } from "./models.ts";
 import type { Asset } from "./models.ts";
+import { lineMaterial, outlined } from "./outline.ts";
 
 /** m a tile is thick. Its top is at 0. */
 const THICK = 0.6;
+const FLAT = 0.12; // m, what is lower lies on the ground
 const WATER = -0.25; // m, the river's
 /** `tall`: hills are stretched, so that they read as hills from above. */
 const HILL = { tall: 2, high: 0.45, top: 1.8, foot: 2.65 };
@@ -31,6 +33,20 @@ const C = {
   back: "#4a5488",
   line: "#7480b8",
   mark: "#f4ead0",
+};
+
+/** The line round a place that is nobody's. */
+const FREE = "#fff3d6";
+/** How far the colours of plain ground go toward one, so that it stays behind what can be used. */
+const CALM_SHARE = 0.4;
+/** How much of the light and dark of its faces it shows. */
+const CALM_TONE = 0.4;
+const CALM: Partial<Record<Ground, string>> = {
+  grass: "#9cc76b",
+  hills: "#a9cf78",
+  woods: "#86b35c",
+  desert: "#e8cf98",
+  mountain: "#a5a99b",
 };
 
 const LOOKS: Record<"grass" | "hills" | "woods" | "desert" | "mountain", Array<Asset>> = {
@@ -211,6 +227,18 @@ function plainGeometry(): BufferGeometry {
   return shapes.build();
 }
 
+/** Takes the edge off a model's colours and shadows. */
+function calm(g: BufferGeometry, ground: string): BufferGeometry {
+  const color = g.getAttribute("color");
+  const [c, to] = [new Color(), new Color(ground)];
+  for (let i = 0; i < color.count; i++) {
+    c.fromBufferAttribute(color, i).lerp(to, CALM_SHARE);
+    color.setXYZ(i, c.r, c.g, c.b);
+  }
+  g.getAttribute("corner").array.fill(CALM_TONE);
+  return g;
+}
+
 /** Which model a tile shows; null for those made in code. */
 function assetOf(tile: Tile): Asset | null {
   const place = tile.place && PLACES[tile.place];
@@ -259,6 +287,19 @@ export function createTiles(
       }
       return mergeModel(MODELS.get(asset), change);
     });
+  /** What stands on a place: not its ground, nor what lies flat on that, like rails and stones. */
+  const standing = (asset: Asset) =>
+    get(`${asset} standing`, () => {
+      const whole = mergeModel(MODELS.get(asset), { ground: null, rock: null });
+      const at = whole.getAttribute("position");
+      const kept: Array<number> = [];
+      for (let i = 0; i < at.count; i += 3) {
+        if (Math.max(at.getY(i), at.getY(i + 1), at.getY(i + 2)) > THICK + FLAT) {
+          kept.push(i, i + 1, i + 2);
+        }
+      }
+      return whole.setIndex(kept);
+    });
   const mesh = (geometry: BufferGeometry, cast = true): Mesh => {
     const m = new Mesh(geometry, material);
     m.castShadow = cast;
@@ -268,12 +309,20 @@ export function createTiles(
   const back = get("back", backGeometry);
   const plain = get("plain", plainGeometry);
 
+  /** The lines round places, which take the colour of who holds them. */
+  const lines = new Map<Tile, Mesh>();
   /** The face of a tile as it is now. */
   const face = (tile: Tile): Group => {
     const group = new Group();
     const asset = assetOf(tile);
     if (asset) {
-      const m = mesh(model(asset));
+      const quiet = tile.place === null ? CALM[tile.ground] : undefined;
+      const m = mesh(
+        quiet ? get(`${asset} calm`, () => calm(model(asset).clone(), quiet)) : model(asset),
+      );
+      if (tile.place !== null && tile.place !== "hoard") {
+        lines.set(tile, outlined(m, FREE, "place", standing(asset)));
+      }
       const tall = tile.ground === "hills" && tile.place === null ? HILL.tall : 1;
       m.scale.y = tall;
       m.position.y = -THICK * tall;
@@ -352,6 +401,9 @@ export function createTiles(
     const inner = mesh(model("castle_inner_wall"));
     const outer = mesh(model("castle_outer_wall"));
     group.add(keep, inner, outer);
+    for (const part of [keep, inner, outer]) {
+      outlined(part, colors[castle.owner], "place");
+    }
     root.add(group);
     return { castle, walls: [outer, inner] };
   });
@@ -363,6 +415,7 @@ export function createTiles(
           for (const view of views) {
             if (view.tile === e.from || view.tile === e.to) {
               view.front.clear();
+              lines.delete(view.tile);
               view.front.add(face(view.tile));
               view.turn = 0;
             }
@@ -380,6 +433,10 @@ export function createTiles(
         v.reverse.visible = k < 1;
         const held = tile.place !== null && isHeld(tile.place) && k === 1;
         v.holder.visible = held && tile.owner !== null;
+        const line = lines.get(tile);
+        if (line) {
+          line.material = lineMaterial(held && tile.owner ? colors[tile.owner] : FREE, "place");
+        }
         if (tile.owner) {
           v.holder.material = ringMaterials.get(tile.owner)!;
         }

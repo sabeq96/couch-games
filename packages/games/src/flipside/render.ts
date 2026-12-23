@@ -10,6 +10,7 @@ import { CORNER, SIDE } from "./hex.ts";
 import type { Vec2 } from "./hex.ts";
 import { createMarks } from "./marks.ts";
 import type { FlipsideEvent, FlipsideMatch } from "./match.ts";
+import { createOutline } from "./outline.ts";
 import { createPieces } from "./pieces.ts";
 import { createTiles } from "./tiles.ts";
 
@@ -121,11 +122,13 @@ export function createRenderer(
   const pieces = createPieces(scene, match, colors);
   const marks = createMarks(scene, match, colors);
   const fx = createFx(scene, match, colors);
+  const outline = createOutline(renderer);
 
   const resize = () => {
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
     renderer.setSize(width, height, false);
+    outline.resize();
     view.resize(width, height);
   };
   const observer = new ResizeObserver(resize);
@@ -142,6 +145,7 @@ export function createRenderer(
       marks.update(camera);
       fx.update(events, dt);
       renderer.render(scene, camera);
+      outline.render(scene, camera);
     },
     project({ x, y }, high) {
       spot.set(x, high, y).project(camera);
@@ -149,6 +153,7 @@ export function createRenderer(
     },
     dispose() {
       observer.disconnect();
+      outline.dispose();
       fx.dispose();
       marks.dispose();
       pieces.dispose();

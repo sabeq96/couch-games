@@ -132,3 +132,4 @@ Building, workers, walls that stand up again, teams, more than four kings.
 - All water is one river, crossed by two roads with bridges. One walks only on a bridge's planks.
 - Standing on a place shows what it does.
 - Hills are drawn twice as high as their models.
+- What can be used has a thin line round it, cream or in its holder's colour, and plain ground is paler.

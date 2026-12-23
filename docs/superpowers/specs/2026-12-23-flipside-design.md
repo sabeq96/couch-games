@@ -123,3 +123,12 @@ Building, workers, walls that stand up again, teams, more than four kings.
 - Every event is seen; sound, README, manual, box and dev page are there.
 - `npm run ready` passes.
 - Not judged here: how it feels on a sofa and a real phone.
+
+## Changed while building
+
+- 91 hexes stay; at TV size they read well, so the smaller board is gone.
+- The dragon's gold takes 20 s to win, not 30: with 30, bots almost never won that way.
+- Figures carry no weapons.
+- All water is one river, crossed by two roads with bridges. One walks only on a bridge's planks.
+- Standing on a place shows what it does.
+- Hills are drawn twice as high as their models.

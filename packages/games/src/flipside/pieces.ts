@@ -19,7 +19,7 @@ import type { Asset } from "./models.ts";
 import { groundAt } from "./tiles.ts";
 
 /** Pieces are drawn this much bigger than their models, to be told apart from the sofa. */
-const SCALE = { king: 1.95, unit: 1.8, wagon: 1.5, boat: 1.8 };
+const SCALE = { king: 1.75, unit: 1.35, wagon: 1.5, boat: 1.8 };
 export const PIECE: Record<Kind, Asset> = {
   spearman: "spearman_piece",
   archer: "archer_piece",
@@ -50,7 +50,7 @@ const flat = (color: string) =>
 export function createPieces(scene: Scene, match: FlipsideMatch, colors: Record<string, string>) {
   const root = new Group();
   scene.add(root);
-  const material = toyMaterial({ vertexColors: true });
+  const material = toyMaterial({ vertexColors: true, flatShading: true });
   const geometries = new Map<string, BufferGeometry>();
   const model = (asset: Asset, color?: string): BufferGeometry => {
     const name = asset + (color ?? "");
@@ -63,8 +63,8 @@ export function createPieces(scene: Scene, match: FlipsideMatch, colors: Record<
   };
   const discs = Object.fromEntries(Object.entries(colors).map(([id, c]) => [id, flat(c)]));
   const cream = flat("#fff3d6");
-  const disc = new CircleGeometry(0.8, 24).rotateX(-Math.PI / 2);
-  const halo = new RingGeometry(1.15, 1.45, 32).rotateX(-Math.PI / 2);
+  const disc = new CircleGeometry(0.65, 24).rotateX(-Math.PI / 2);
+  const halo = new RingGeometry(1.0, 1.25, 32).rotateX(-Math.PI / 2);
   const gem = new OctahedronGeometry(0.42).scale(1, 1.25, 1);
   const gemMaterial = toyMaterial({ color: "#2fd9cf", emissive: "#0f6f78", roughness: 0.3 });
 
@@ -135,7 +135,7 @@ export function createPieces(scene: Scene, match: FlipsideMatch, colors: Record<
       }),
     }));
   const arrowMaterial = flat("#ffd66b");
-  const arrow = new OctahedronGeometry(0.36).scale(1, 1.3, 1);
+  const arrow = new OctahedronGeometry(0.26).scale(1, 1.3, 1);
   let clock = 0;
 
   return {
@@ -167,7 +167,7 @@ export function createPieces(scene: Scene, match: FlipsideMatch, colors: Record<
         if (!view) {
           const made = make(model(PIECE[unit.kind], colors[unit.owner]), SCALE.unit);
           const guard = new Mesh(disc, cream);
-          guard.position.y = 0.09;
+          guard.position.y = 0.04;
           made.group.add(guard);
           view = { ...made, guard };
           units.set(unit.id, view);
@@ -198,7 +198,7 @@ export function createPieces(scene: Scene, match: FlipsideMatch, colors: Record<
           wanderers.set(w.id, view);
         }
         view.group.visible = match.board.at(w.pos)?.faceUp ?? false;
-        view.arrow.position.y = 3.2 + Math.sin(clock * 4) * 0.15;
+        view.arrow.position.y = 2.4 + Math.sin(clock * 4) * 0.12;
         place(view, between(w, k), dt);
         hop(view);
       }

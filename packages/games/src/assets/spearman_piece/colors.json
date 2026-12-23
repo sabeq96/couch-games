@@ -1,8 +1,13 @@
 {
-  "dark": "#4a4452",
-  "wood": "#8a5a3b",
   "team": "#e0483e",
-  "cream": "#f6ecd2",
-  "skin": "#f0b48c",
-  "steel": "#aeb6c4"
+  "base": "#e6d3ab",
+  "boot": "#64452f",
+  "linen": "#f1e6cd",
+  "steel": "#c3c9d3",
+  "sand": "#d2bd94",
+  "leather": "#9c6a43",
+  "dark": "#3f3a48",
+  "iron": "#8f97a8",
+  "wood": "#e8c78f",
+  "match": "#c8443a"
 }

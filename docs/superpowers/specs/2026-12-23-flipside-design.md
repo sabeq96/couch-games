@@ -105,7 +105,7 @@ Events are things simply moving: a hex turns over, the dragon lands, the bank's 
 1. The name Flipside.
 2. The island is wide, in rows of 9 to 11 hexes, not a round hexagon: it fills a TV, so each hex is bigger.
 3. Starting numbers, to be tuned with bots.
-4. Figures carry no weapons, as the `asset-create` skill asks: pieces are told apart by shape (shield and tall pennant, hood and bow-shaped cloak, horse), and shots are small things drawn in code.
+4. Figures carry household things instead of weapons: the spearman a matchstick and shield, the rider a toothpick, the archer paper planes, which are also the shots. The player's colour is on one thing each (shield, saddle, cape) and the rim of the base; the rest is neutral. They are cut from few big flat-sided blocks and drawn with flat shading. The king is clearly bigger than the units.
 5. The phone needs a new layout: a draggable A with B and X.
 
 ## Fallback
@@ -128,7 +128,7 @@ Building, workers, walls that stand up again, teams, more than four kings.
 
 - 91 hexes stay; at TV size they read well, so the smaller board is gone.
 - The dragon's gold takes 20 s to win, not 30: with 30, bots almost never won that way.
-- Figures carry no weapons.
+- Figures carry household things, no weapons.
 - All water is one river, crossed by two roads with bridges. One walks only on a bridge's planks.
 - Standing on a place shows what it does.
 - Hills are drawn twice as high as their models.

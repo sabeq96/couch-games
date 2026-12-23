@@ -11,6 +11,7 @@ import {
 } from "three";
 import type { BufferGeometry, Scene } from "three";
 import { mergeModel } from "../home/model.ts";
+import { Shapes } from "../home/shapes.ts";
 import { toyMaterial } from "../look.ts";
 import type { FlipsideEvent, FlipsideMatch } from "./match.ts";
 import { MODELS } from "./models.ts";
@@ -18,6 +19,17 @@ import { MODELS } from "./models.ts";
 const MOST = 400;
 const FLIGHT = 0.28; // s a shot takes
 const LANDING = { time: 1.6, from: 26 }; // the dragon
+
+/** What archers throw: a folded dart, its nose to +z. */
+function paperPlane(): BufferGeometry {
+  const shapes = new Shapes();
+  const white = "#ffffff";
+  for (const side of [-1, 1]) {
+    shapes.triangle([0, 0, 0.6], [side * 0.06, 0.06, -0.5], [side * 0.45, 0.12, -0.5], white);
+    shapes.triangle([0, 0, 0.6], [side * 0.06, 0.06, -0.5], [0, -0.22, -0.5], white);
+  }
+  return shapes.build();
+}
 
 interface Puff {
   pos: Vector3;
@@ -39,7 +51,8 @@ export function createFx(scene: Scene, match: FlipsideMatch, colors: Record<stri
   const puffs: Array<Puff> = [];
   const stick = new BoxGeometry(0.12, 0.12, 1);
   const shots: Array<{ mesh: Mesh; from: Vector3; to: Vector3; age: number; high: number }> = [];
-  const wood = toyMaterial({ color: "#f6ecd2" });
+  const plane = paperPlane();
+  const paper = toyMaterial({ color: "#fffaf0", side: 2 });
   const iron = toyMaterial({ color: "#5a5262" });
 
   let dragon: Mesh | null = null;
@@ -78,7 +91,7 @@ export function createFx(scene: Scene, match: FlipsideMatch, colors: Record<stri
         puff(e.tile.at, "#f4ead0", 10, { speed: 6, up: 1.5, size: 0.3 });
         break;
       case "shot": {
-        const m = new Mesh(stick, e.castle ? iron : wood);
+        const m = new Mesh(e.castle ? stick : plane, e.castle ? iron : paper);
         m.scale.setScalar(e.castle ? 1.8 : 1);
         scene.add(m);
         shots.push({
@@ -223,8 +236,8 @@ export function createFx(scene: Scene, match: FlipsideMatch, colors: Record<stri
       }
       mesh.dispose();
       dragonShape?.dispose();
-      [ball, stick].forEach((g) => g.dispose());
-      [material, wood, iron, dragonMaterial].forEach((m) => m.dispose());
+      [ball, stick, plane].forEach((g) => g.dispose());
+      [material, paper, iron, dragonMaterial].forEach((m) => m.dispose());
     },
   };
 }

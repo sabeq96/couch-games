@@ -29,6 +29,7 @@ export function createMarks(scene: Scene, match: FlipsideMatch, colors: Record<s
     share: number,
     camera: Camera,
     material: MeshBasicMaterial,
+    high = 0.3,
   ) => {
     let b = bars[used];
     if (!b) {
@@ -46,9 +47,9 @@ export function createMarks(scene: Scene, match: FlipsideMatch, colors: Record<s
     b.group.visible = true;
     b.group.position.set(x, y, z);
     b.group.quaternion.copy(camera.quaternion);
-    b.back.scale.set(wide + 0.2, 0.5, 1);
+    b.back.scale.set(wide + 0.2, high + 0.2, 1);
     b.fill.material = material;
-    b.fill.scale.set(Math.max(0.01, wide * share), 0.3, 1);
+    b.fill.scale.set(Math.max(0.01, wide * share), high, 1);
     b.fill.position.x = (-wide * (1 - share)) / 2;
   };
 
@@ -73,8 +74,8 @@ export function createMarks(scene: Scene, match: FlipsideMatch, colors: Record<s
         const share = unit.health / FLIPSIDE.unit.health;
         if (share < 0.99) {
           const at = between(unit, k);
-          const y = groundAt(match.board.at(at), at) + 2.9;
-          bar(at.x, y, at.y, 1.2, Math.max(0, share), camera, fills[unit.owner]);
+          const y = groundAt(match.board.at(at), at) + 2.3;
+          bar(at.x, y, at.y, 0.9, Math.max(0, share), camera, fills[unit.owner], 0.16);
         }
       }
       for (const c of match.caravans) {

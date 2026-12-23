@@ -20,7 +20,7 @@ export function drawPortraits(
   sun.position.set(3, 6, 6);
   scene.add(sun, sky);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 40);
-  const material = toyMaterial({ vertexColors: true });
+  const material = toyMaterial({ vertexColors: true, flatShading: true });
   const middle = new Vector3();
   const size = new Vector3();
   const pictures = new Map(

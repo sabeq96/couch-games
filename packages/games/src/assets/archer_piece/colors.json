@@ -1,9 +1,16 @@
 {
-  "wood": "#8a5a3b",
   "team": "#e0483e",
-  "tunic": "#4f9a4a",
-  "skin": "#f0b48c",
-  "dark": "#4a4452",
-  "gold": "#f2c230",
-  "feather": "#f6ecd2"
+  "base": "#e6d3ab",
+  "boot": "#64452f",
+  "sand": "#d2bd94",
+  "leather": "#9c6a43",
+  "moss": "#6f8557",
+  "steel": "#c3c9d3",
+  "sage": "#93a873",
+  "linen": "#f1e6cd",
+  "skin": "#f2bd95",
+  "dark": "#3f3a48",
+  "hair": "#d98a3d",
+  "paper": "#fbf7ea",
+  "crease": "#c9d3e2"
 }

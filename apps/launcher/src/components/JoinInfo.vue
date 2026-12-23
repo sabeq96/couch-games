@@ -28,6 +28,9 @@ watchEffect(async () => {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col items-center gap-4">
+    <p class="text-center text-xl font-extrabold text-balance">
+      Join the same <span class="whitespace-nowrap">Wi-Fi</span>, then scan with your phone's camera
+    </p>
     <img
       v-if="qr"
       :src="qr"

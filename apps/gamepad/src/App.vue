@@ -7,7 +7,11 @@ import DpadLayout from "./layouts/DpadLayout.vue";
 import StickAbxLayout from "./layouts/StickAbxLayout.vue";
 import StickAimLayout from "./layouts/StickAimLayout.vue";
 import StickLayout from "./layouts/StickLayout.vue";
+import InfoButton from "./install/InfoButton.vue";
+import InstallDialog from "./install/InstallDialog.vue";
 import VersionTag from "./VersionTag.vue";
+import TurnSideways from "./rotate/TurnSideways.vue";
+import { useUpright } from "./rotate/useUpright.ts";
 import { isLeader, join, state } from "./session.ts";
 
 const layouts: Record<ControllerLayout, Component> = {
@@ -30,6 +34,10 @@ const name = ref(state.name);
 // A leader who is not playing still needs the frame for Quit.
 const showQuit = computed(() => isLeader.value && state.room?.inGame === true);
 
+// Games are played sideways. Taking the layout away also lets go of whatever was held.
+const upright = useUpright();
+const askToTurn = computed(() => upright.value && state.room?.inGame === true);
+
 function submit() {
   const trimmed = name.value.trim();
   if (trimmed) {
@@ -39,7 +47,7 @@ function submit() {
 </script>
 
 <template>
-  <main class="min-h-screen bg-base-200 text-base-content">
+  <main class="min-h-dvh bg-base-200 text-base-content">
     <form
       v-if="state.status !== 'joined'"
       class="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-5 p-6"
@@ -92,8 +100,19 @@ function submit() {
       </p>
     </component>
     <GamepadFrame v-else>
-      <component :is="layout" />
+      <TurnSideways v-if="askToTurn" />
+      <component :is="layout" v-else />
     </GamepadFrame>
+    <!-- The leader's menu has the i button in its frame: a corner would cover a key. -->
+    <InfoButton
+      v-if="state.status !== 'joined' || (layout === null && !showQuit)"
+      class="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))]"
+    />
+    <!-- Never over a game's controls. -->
+    <InstallDialog
+      v-if="state.status !== 'joined' || layout === null || !state.room?.inGame"
+      :code="code"
+    />
     <div v-if="state.toast" class="toast toast-top toast-center">
       <div class="alert alert-error rounded-full text-xl font-extrabold shadow-(--toy-shadow)">
         {{ state.toast }}

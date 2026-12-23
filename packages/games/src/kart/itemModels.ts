@@ -1,17 +1,4 @@
-import {
-  BoxGeometry,
-  CatmullRomCurve3,
-  Color,
-  ConeGeometry,
-  CylinderGeometry,
-  Float32BufferAttribute,
-  LatheGeometry,
-  SphereGeometry,
-  TubeGeometry,
-  Vector2,
-  Vector3,
-} from "three";
-import type { BufferGeometry } from "three";
+import { BufferGeometry, Color, ConeGeometry, Float32BufferAttribute, SphereGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { MODELS } from "./models.ts";
 
@@ -46,60 +33,32 @@ export function bananaGeometry(): BufferGeometry {
   return merge(parts);
 }
 
-/** A round bomb with a brass collar and a bent fuse; stands on y = 0. Vertex coloured. */
-export function bombGeometry(): BufferGeometry {
-  const fuse = new CatmullRomCurve3([
-    new Vector3(0, 0.98, 0),
-    new Vector3(0.02, 1.12, 0),
-    new Vector3(0.14, 1.22, 0),
-  ]);
+/** A tied water balloon sitting on the road: pale teal with a knot. Vertex coloured. */
+export function balloonGeometry(): BufferGeometry {
   return merge([
-    paint(new SphereGeometry(0.48, 24, 18).translate(0, 0.48, 0), "#20222c"),
-    paint(new CylinderGeometry(0.15, 0.17, 0.14, 14).translate(0, 0.96, 0), "#c9973f"),
-    paint(new TubeGeometry(fuse, 6, 0.035, 6), "#e8d9b0"),
+    paint(new SphereGeometry(0.62, 24, 18).scale(1, 0.92, 1).translate(0, 0.56, 0), "#6fc4c0"),
+    paint(new ConeGeometry(0.14, 0.24, 12).rotateX(Math.PI).translate(0, 1.22, 0), "#4f9e9b"),
+    paint(new SphereGeometry(0.09, 10, 8).translate(0, 1.36, 0), "#4f9e9b"),
   ]);
 }
 
-/** Tip of the bomb's fuse. */
-export const FUSE_TIP = new Vector3(0.16, 1.24, 0);
-
-/** A round body along +x from its [radius, x] outline. */
-const lathe = (points: Array<[number, number]>) =>
-  new LatheGeometry(
-    points.map(([r, x]) => new Vector2(r, x)),
-    18,
-  ).rotateZ(-Math.PI / 2);
-
-/** A stubby rocket flying along +x: white body, red nose and fins, a steel nozzle. Vertex coloured. */
-export function rocketGeometry(): BufferGeometry {
-  const body = lathe([
-    [0.13, -0.6],
-    [0.24, -0.3],
-    [0.27, 0.1],
-    [0.22, 0.42],
-  ]);
-  const nose = lathe([
-    [0.22, 0.42],
-    [0.14, 0.66],
-    [0.001, 0.86],
-  ]);
-  const fins = [0, 1, 2].map((k) =>
-    paint(
-      new BoxGeometry(0.36, 0.34, 0.05).translate(-0.48, 0.3, 0).rotateX((k * 2 * Math.PI) / 3),
-      "#e0352b",
-    ),
+/** A folded paper plane flying along +x. Vertex coloured; draw both sides. */
+export function planeGeometry(): BufferGeometry {
+  const nose = [1.3, 0, 0];
+  const keel = [-0.9, -0.35, 0];
+  const spine = [-0.9, 0.05, 0];
+  const folds: Array<[Array<Array<number>>, string]> = [
+    [[nose, spine, [-1, 0.22, 0.95]], "#fdfaf2"],
+    [[nose, [-1, 0.22, -0.95], spine], "#fdfaf2"],
+    [[nose, keel, spine], "#d9d2c0"],
+  ];
+  return merge(
+    folds.map(([corners, color]) => {
+      const g = new BufferGeometry();
+      g.setAttribute("position", new Float32BufferAttribute(corners.flat(), 3));
+      g.setAttribute("uv", new Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+      g.computeVertexNormals();
+      return paint(g, color);
+    }),
   );
-  return merge([
-    paint(body, "#f4f4f6"),
-    paint(nose, "#e0352b"),
-    paint(
-      new CylinderGeometry(0.275, 0.275, 0.09, 18).rotateZ(Math.PI / 2).translate(0.1, 0, 0),
-      "#2f6fd0",
-    ),
-    paint(
-      new ConeGeometry(0.2, 0.22, 14, 1, true).rotateZ(-Math.PI / 2).translate(-0.64, 0, 0),
-      "#5b606a",
-    ),
-    ...fins,
-  ]);
 }

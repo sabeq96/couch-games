@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { KART, driveKart, newKart } from "./kart.ts";
+import { DRIFT, KART, driveKart, newKart } from "./kart.ts";
 import type { Kart } from "./kart.ts";
 
 const DT = 1 / 60;
@@ -61,30 +61,30 @@ describe("driveKart speed", () => {
 });
 
 describe("driveKart steering", () => {
-  it("ignores tilt inside the dead zone", () => {
+  it("ignores a stick barely pushed, inside the dead zone", () => {
     const k = kartAt(10);
-    k.controls.tilt = 0.05;
+    k.controls.steer = 0.05;
     driveKart(k, 0.1, false);
     expect(k.heading).toBe(0);
   });
 
-  it("tilt 1 at speed 10 increases heading", () => {
+  it("steer 1 at speed 10 increases heading", () => {
     const k = kartAt(10);
-    k.controls.tilt = 1;
+    k.controls.steer = 1;
     driveKart(k, 0.1, false);
     expect(k.heading).toBeGreaterThan(0);
   });
 
   it("does not turn at speed 0", () => {
     const k = kartAt(0);
-    k.controls.tilt = 1;
+    k.controls.steer = 1;
     driveKart(k, 0.1, false);
     expect(k.heading).toBe(0);
   });
 
-  it("reversing with tilt 1 decreases heading", () => {
+  it("reversing with steer 1 decreases heading", () => {
     const k = kartAt(-5);
-    k.controls.tilt = 1;
+    k.controls.steer = 1;
     driveKart(k, 0.1, false);
     expect(k.heading).toBeLessThan(0);
   });
@@ -93,7 +93,7 @@ describe("driveKart steering", () => {
     const fast = kartAt(KART.maxSpeed);
     const slow = kartAt(6);
     for (const k of [fast, slow]) {
-      k.controls.tilt = 1;
+      k.controls.steer = 1;
       driveKart(k, DT, false);
     }
     // Heading change per second at each speed.
@@ -102,11 +102,80 @@ describe("driveKart steering", () => {
   });
 });
 
+/** A kart at speed with the gas held and the stick at `steer`, after `seconds`. */
+function turning(steer: number, speed = KART.maxSpeed, seconds = 0.5): Kart {
+  const k = kartAt(speed);
+  k.controls = { steer, gas: true, brake: false };
+  run(k, seconds);
+  return k;
+}
+
+describe("driveKart drifting", () => {
+  it("drifts to the side the stick is pushed past the threshold at speed", () => {
+    expect(turning(1).drift).toBe(1);
+    expect(turning(-1).drift).toBe(-1);
+  });
+
+  it("does not drift on a gentler turn or when slow", () => {
+    expect(turning(DRIFT.on - 0.05).drift).toBe(0);
+    const slow = kartAt(DRIFT.speed - 6);
+    slow.controls = { steer: 1, gas: false, brake: false };
+    driveKart(slow, DT, false);
+    expect(slow.drift).toBe(0);
+  });
+
+  it("holds the drift while the stick stays over, and ends it when eased back", () => {
+    const k = turning(1);
+    k.controls.steer = DRIFT.off + 0.05;
+    run(k, 0.2);
+    expect(k.drift).toBe(1);
+    k.controls.steer = DRIFT.off - 0.05;
+    run(k, 0.5);
+    expect(k.drift).toBe(0);
+    expect(k.slip).toBe(0);
+  });
+
+  it("ends the drift when the stick goes over to the other side", () => {
+    const k = turning(1);
+    k.controls.steer = -0.7;
+    driveKart(k, DT, false);
+    expect(k.drift).toBe(0);
+  });
+
+  it("turns harder than gripping would and slides outward of where it points", () => {
+    const k = turning(1);
+    const before = { ...k.pos };
+    const heading = k.heading;
+    driveKart(k, DT, false);
+    expect(k.heading - heading).toBeCloseTo(KART.turnHigh * DRIFT.turn * DT);
+    expect(k.slip).toBeCloseTo(DRIFT.slip);
+    const course = Math.atan2(k.pos.y - before.y, k.pos.x - before.x);
+    expect(k.heading - course).toBeCloseTo(DRIFT.slip);
+  });
+
+  it("stops drifting when spun out", () => {
+    const k = turning(1);
+    k.spin = 1;
+    run(k, 0.3);
+    expect(k.drift).toBe(0);
+    expect(k.slip).toBe(0);
+  });
+
+  it("keeps the same course through a jump", () => {
+    const k = turning(1);
+    k.air = 0.5;
+    const slip = k.slip;
+    k.controls.steer = 0;
+    run(k, 0.25);
+    expect(k.slip).toBe(slip);
+  });
+});
+
 describe("driveKart effects", () => {
   it("spin ignores gas and slows the kart", () => {
     const k = kartAt(20);
     k.controls.gas = true;
-    k.controls.tilt = 1;
+    k.controls.steer = 1;
     k.spin = 0.5;
     driveKart(k, 0.1, false);
     expect(k.speed).toBeCloseTo(20 - KART.spinDrag * 0.1);
@@ -141,7 +210,7 @@ describe("driveKart in the air", () => {
   it("keeps speed and heading, still moves, and counts air down", () => {
     const k = kartAt(20);
     k.air = 0.5;
-    k.controls = { tilt: 1, gas: true, brake: false };
+    k.controls = { steer: 1, gas: true, brake: false };
     run(k, 0.25);
     expect(k.speed).toBe(20);
     expect(k.heading).toBe(0);

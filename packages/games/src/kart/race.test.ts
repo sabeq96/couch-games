@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vite-plus/test";
-import { RACE, Race } from "./race.ts";
+import { CAT, RACE, Race } from "./race.ts";
 import type { ItemKind, Kart } from "./kart.ts";
 import { BLAST, JUMP, KART } from "./kart.ts";
 import { ITEM } from "./items.ts";
 import {
+  BRIDGE,
   CHECKPOINTS,
   FENCE,
-  JUMPS,
   PAD,
   PADS,
+  PAW,
+  SHORTCUT,
   TRACK,
   TRACK_LENGTH,
+  cutAlong,
+  cutPointAt,
   locate,
   offset,
   pointAt,
@@ -39,7 +43,7 @@ function teleport(race: Race, k: Kart, along: number): void {
   race.update(0.01);
 }
 
-/** Teleports into each checkpoint in order (half way in, clear of the jump hole), starting after the start line. */
+/** Teleports into each checkpoint in order (half way in), starting after the start line. */
 function visit(race: Race, k: Kart, checkpoints: Array<number>): void {
   for (const c of checkpoints) {
     teleport(race, k, (c + 0.5) * SEG);
@@ -140,21 +144,23 @@ describe("Race countdown", () => {
 });
 
 describe("Race input", () => {
-  it("sets tilt clamped and gas/brake flags", () => {
+  it("steers by the stick's x, clamped, and sets the gas/brake flags", () => {
     const race = started();
-    race.input("a", { tilt: 3 });
+    race.input("a", { stick: { x: 3, y: -1 } });
     race.input("a", { button: "b", down: true });
-    expect(kart(race, "a").controls).toEqual({ tilt: 1, gas: false, brake: true });
+    expect(kart(race, "a").controls).toEqual({ steer: 1, gas: false, brake: true });
   });
 
   it("ignores unknown ids and malformed data without throwing", () => {
     const race = started();
     const before = structuredClone(race.karts.map((k) => k.controls));
     expect(() => {
-      race.input("nobody", { tilt: 1 });
+      race.input("nobody", { stick: { x: 1, y: 0 } });
       race.input("a", null);
       race.input("a", { button: "x" });
-      race.input("a", { tilt: "left" });
+      race.input("a", { stick: { x: "left", y: 0 } });
+      race.input("a", { stick: null });
+      race.input("a", { aim: { x: 1, y: 0 } });
       race.input("a", { button: "a", down: "yes" });
       race.input("a", { button: "x", down: true });
     }).not.toThrow();
@@ -295,9 +301,8 @@ describe("Race collisions", () => {
     for (const side of [1, -1]) {
       const race = started();
       const a = kart(race, "a");
-      const { pos, heading } = pointAt(660);
-      a.pos = { x: pos.x, y: pos.y };
-      a.heading = heading + (side * Math.PI) / 2;
+      place(a, 830);
+      a.heading += (side * Math.PI) / 2;
       race.input("a", { button: "a", down: true });
       const bumps = [];
       for (let i = 0; i < 120; i++) {
@@ -320,13 +325,13 @@ describe("Race collisions", () => {
   it("nothing on the verge stops a kart: scenery is not solid", () => {
     const race = started();
     const a = kart(race, "a");
-    const { pos, heading } = pointAt(660);
+    const { pos, heading } = pointAt(830);
     const verge = TRACK.width / 2 + 1.5;
+    place(a, 830);
     a.pos = {
       x: pos.x + Math.cos(heading + Math.PI / 2) * verge,
       y: pos.y + Math.sin(heading + Math.PI / 2) * verge,
     };
-    a.heading = heading;
     race.input("a", { button: "a", down: true });
     race.update(2);
     expect(race.takeEvents().filter((e) => e.type === "bump")).toEqual([]);
@@ -341,6 +346,14 @@ function place(k: Kart, along: number, speed = 0): void {
   k.pos = { x: pos.x, y: pos.y };
   k.heading = heading;
   k.speed = speed;
+  k.along = (along + TRACK_LENGTH) % TRACK_LENGTH;
+  k.cut = null;
+}
+
+/** Puts a kart `d` metres along the shortcut board, moving at `speed`. */
+function onBoard(k: Kart, d: number, speed = 0): void {
+  const { pos, heading } = cutPointAt(d);
+  Object.assign(k, { pos: { ...pos }, heading, speed, along: cutAlong(d), cut: d });
 }
 
 function use(race: Race, k: Kart, item: ItemKind): void {
@@ -348,13 +361,17 @@ function use(race: Race, k: Kart, item: ItemKind): void {
   race.input(k.id, { button: "x", down: true });
 }
 
+/** Leaves a trap of player `owner` on the road at `along`. */
+function drop(race: Race, kind: "banana" | "bomb", along: number, owner = "a"): void {
+  race.traps.push({ id: 99, kind, pos: pointAt(along).pos, along, cut: null, owner, age: 5 });
+}
+
 /** Puts a bomb `ahead` m in front of kart b, standing at `along` with `speed`, and returns b. */
 function bombed(race: Race, along: number, ahead: number, speed: number): Kart {
   const b = kart(race, "b");
   place(kart(race, "a"), 300);
   place(b, along, speed);
-  const { pos } = pointAt(along + ahead);
-  race.traps.push({ id: 99, kind: "bomb", pos, owner: "a", age: 5 });
+  drop(race, "bomb", along + ahead);
   race.takeEvents();
   race.update(RACE.step);
   return b;
@@ -362,8 +379,9 @@ function bombed(race: Race, along: number, ahead: number, speed: number): Kart {
 
 /** Puts `k` 4 m before box 0, heading at it at 10 m/s. */
 function approachBox(race: Race, k: Kart): void {
-  const box = race.boxes[0].pos;
-  const { heading } = pointAt(locate(box).along);
+  const { pos: box, along } = race.boxes[0];
+  const { heading } = pointAt(along);
+  Object.assign(k, { along: along - 4, cut: null });
   k.pos = { x: box.x - Math.cos(heading) * 4, y: box.y - Math.sin(heading) * 4 };
   k.heading = heading;
   k.speed = 10;
@@ -483,16 +501,29 @@ describe("Race items", () => {
     expect(b.hop).toBe(0);
   });
 
-  it("a bomb can throw a kart back into a hole", () => {
+  it("a bomb can throw a kart back into the hole in the board", () => {
     const race = started();
-    const edge = JUMPS[0].along + JUMPS[0].gap;
-    const b = bombed(race, edge + 2, 1, 0);
+    const b = kart(race, "b");
+    place(kart(race, "a"), 300);
+    const edge = SHORTCUT.jump.lip + SHORTCUT.jump.gap;
+    onBoard(b, edge + 2);
+    const at = edge + 3;
+    const { pos } = cutPointAt(at);
+    race.traps.push({
+      id: 99,
+      kind: "bomb",
+      pos,
+      along: cutAlong(at),
+      cut: at,
+      owner: "a",
+      age: 5,
+    });
     race.update(0.5);
     expect(race.takeEvents()).toContainEqual({ type: "fall", kartId: "b" });
     expect(b.hop).toBe(0);
     race.update(JUMP.fallTime);
     expect(b.fall).toBe(0);
-    expect(b.along).toBeGreaterThan(edge);
+    expect(b.cut).toBeNull();
   });
 
   it("shield blocks one banana and is then gone", () => {
@@ -568,7 +599,7 @@ describe("Race items", () => {
     const a = kart(race, "a");
     place(a, 30, 24);
     race.input("a", { button: "a", down: true });
-    race.traps.push({ id: 99, kind: "banana", pos: pointAt(36).pos, owner: "b", age: 5 });
+    drop(race, "banana", 36, "b");
     race.update(0.5);
     expect(race.takeEvents()).toContainEqual({
       type: "hit",
@@ -599,18 +630,6 @@ describe("Race items", () => {
     expect(race.takeEvents()).toEqual([]);
   });
 });
-
-/** Whether a kart reaching the lip at `share` of top speed gets over the hole. */
-function clears(share: number): boolean {
-  const race = started();
-  const a = kart(race, "a");
-  place(a, JUMPS[0].along - 0.1, KART.maxSpeed * share);
-  Object.assign(a, locate(a.pos));
-  race.update(3);
-  return !race.takeEvents().some((e) => e.type === "fall");
-}
-
-const respawnAt = (j: (typeof JUMPS)[number]) => pointAt(j.along + j.gap + JUMP.respawnAhead);
 
 /** Puts `k` on the first boost pad, `aside` m to its right, at top speed on gas, and steps once. */
 function onPad(race: Race, k: Kart, aside = 0): void {
@@ -656,131 +675,145 @@ describe("Race boost pads", () => {
   });
 });
 
-describe("Race jumps", () => {
-  const [first] = JUMPS;
-
-  it("a kart at top speed clears the hole and lands past it", () => {
+describe("Race kicker", () => {
+  it("throws a kart into the air without dropping it anywhere", () => {
     const race = started();
     const a = kart(race, "a");
-    place(a, first.along - 10, KART.maxSpeed);
+    place(a, 335, KART.maxSpeed);
     race.input("a", { button: "a", down: true });
-    let flew = false;
-    for (let i = 0; i < 150; i++) {
-      race.update(0.02);
-      flew ||= a.air > 0;
-      expect(a.fall).toBe(0);
-    }
-    expect(flew).toBe(true);
+    race.update(3);
     const types = race.takeEvents().map((e) => e.type);
     expect(types).toContain("jump");
     expect(types).not.toContain("fall");
-    expect(locate(a.pos).along).toBeGreaterThan(first.along + first.gap);
+  });
+});
+
+const { lip, gap } = SHORTCUT.jump;
+
+/** Drives a kart off the board's jump at `share` of top speed; returns what happened to it. */
+function jump(share: number) {
+  const race = started();
+  const a = kart(race, "a");
+  onBoard(a, lip - 0.1, KART.maxSpeed * share);
+  race.input("a", { button: "a", down: true });
+  race.update(3);
+  return { a, types: race.takeEvents().map((e) => e.type) };
+}
+
+describe("Race shortcut", () => {
+  it("is taken by a kart that drives off the road onto the board", () => {
+    const race = started();
+    const a = kart(race, "a");
+    const { pos, heading } = cutPointAt(35);
+    place(a, SHORTCUT.from + 20, KART.maxSpeed);
+    Object.assign(a, { pos, heading, along: SHORTCUT.from + 20 });
+    race.input("a", { button: "a", down: true });
+    race.update(0.2);
+    expect(a.cut).toBeGreaterThan(35);
+    expect(a.along).toBeCloseTo(cutAlong(a.cut!));
   });
 
-  it("needs about 70 % of top speed to clear the hole", () => {
-    expect(clears(0.65)).toBe(false);
-    expect(clears(0.75)).toBe(true);
+  it("is cleared at top speed, and the kart comes back onto the road past it", () => {
+    const race = started();
+    const a = kart(race, "a");
+    visit(race, a, [1, 2]);
+    onBoard(a, lip - 12, KART.maxSpeed);
+    race.input("a", { button: "a", down: true });
+    for (let i = 0; i < 600 && a.cut !== null; i++) {
+      race.update(0.01);
+    }
+    const types = race.takeEvents().map((e) => e.type);
+    expect(types).toContain("jump");
+    expect(types).not.toContain("fall");
+    expect(a.cut).toBeNull();
+    expect(a.along).toBeGreaterThan(SHORTCUT.from + (lip + gap));
+    // The checkpoints under the board's stretch are passed.
+    expect(a.nextCheckpoint).toBe(4);
   });
 
-  it("a slow kart falls, then respawns after the hole at speed 0 with its item", () => {
+  it("lands a boosted kart, which flies past the end of the board, without a fall", () => {
+    const { a, types } = jump(1.5);
+    expect(types).not.toContain("fall");
+    expect(a.cut).toBeNull();
+  });
+
+  it("needs about 80 % of top speed to clear the hole", () => {
+    expect(jump(0.72).types).toContain("fall");
+    expect(jump(0.86).types).not.toContain("fall");
+  });
+
+  it("drops a slow kart, which starts again before the shortcut at speed 0 with its item", () => {
     const race = started();
     const a = kart(race, "a");
     a.item = "banana";
-    place(a, first.along - 4, 10);
+    onBoard(a, lip - 4, 10);
     race.update(1.7);
     expect(race.takeEvents().map((e) => e.type)).toEqual(["jump", "fall"]);
     expect(a.fall).toBeGreaterThan(0);
     race.update(1);
     expect(race.takeEvents()).toContainEqual({ type: "respawn", kartId: "a" });
-    const spot = respawnAt(first);
+    const spot = pointAt(SHORTCUT.from - JUMP.respawnBack);
     expect(a.pos.x).toBeCloseTo(spot.pos.x, 5);
     expect(a.pos.y).toBeCloseTo(spot.pos.y, 5);
     expect(a.heading).toBeCloseTo(spot.heading, 5);
     expect(a.speed).toBe(0);
+    expect(a.cut).toBeNull();
     expect([a.air, a.fall, a.spin]).toEqual([0, 0, 0]);
     expect(a.item).toBe("banana");
   });
 
-  it("an airborne kart bounced by the fence keeps its speed and clears the hole", () => {
+  it("drops a kart that drives off the side of the board", () => {
     const race = started();
     const a = kart(race, "a");
-    const lip = offset(first.along - 1, FENCE.offset - KART.radius - 1);
-    a.pos = lip.pos;
-    a.heading = lip.heading + 0.15; // drifting right, into the fence
-    a.speed = KART.maxSpeed;
-    race.input("a", { button: "a", down: true });
-    let bumpedInAir = false;
-    let launch: number | null = null;
-    for (let i = 0; i < 250; i++) {
-      race.update(0.01);
-      const bumped = race.takeEvents();
-      expect(bumped.map((e) => e.type)).not.toContain("fall");
-      if (bumped.some((e) => e.type === "jump")) {
-        launch = a.speed;
-      }
-      if (a.air > 0 && bumped.some((e) => e.type === "bump")) {
-        bumpedInAir = true;
-        // Launch speed (the verge slowed it a little before the lip).
-        expect(a.speed).toBe(launch);
-      }
-    }
-    expect(bumpedInAir).toBe(true);
-    expect(locate(a.pos).along).toBeGreaterThan(first.along + first.gap);
+    onBoard(a, 50, 12);
+    a.heading += Math.PI / 2;
+    race.update(1);
+    expect(race.takeEvents()).toContainEqual({ type: "fall", kartId: "a" });
   });
 
-  it("an airborne kart flies over a banana without spinning", () => {
+  it("drops a grounded kart reversing into the hole", () => {
     const race = started();
     const a = kart(race, "a");
-    place(a, first.along - 2, KART.maxSpeed);
-    race.input("a", { button: "a", down: true });
-    race.traps.push({
-      id: 99,
-      kind: "banana",
-      pos: pointAt(first.along + 5).pos,
-      owner: "b",
-      age: 5,
-    });
-    race.update(0.6);
-    expect(a.spin).toBe(0);
-    expect(race.traps).toHaveLength(1);
-    expect(race.takeEvents().map((e) => e.type)).not.toContain("hit");
-  });
-
-  it("a grounded kart reversing into a hole falls", () => {
-    const race = started();
-    const a = kart(race, "a");
-    place(a, first.along + first.gap + 1, -4);
+    onBoard(a, lip + gap + 1, -4);
     race.input("a", { button: "b", down: true });
     race.update(0.6);
     expect(race.takeEvents()).toContainEqual({ type: "fall", kartId: "a" });
-    expect(a.fall).toBeGreaterThan(0);
   });
 
-  it("a falling kart stays put and ignores bumps and traps", () => {
+  it("leaves a falling kart where it is, past bumps and traps", () => {
     const race = started();
     const [a, b] = [kart(race, "a"), kart(race, "b")];
-    place(a, first.along + 2, 0);
+    onBoard(a, lip + 2);
     race.update(RACE.step);
     expect(a.fall).toBeGreaterThan(0);
     const at = { ...a.pos };
-    b.pos = { x: at.x, y: at.y };
-    race.traps.push({ id: 99, kind: "banana", pos: { ...at }, owner: "b", age: 5 });
+    onBoard(b, lip + 2);
+    race.traps.push({
+      id: 99,
+      kind: "banana",
+      pos: { ...at },
+      along: a.along,
+      cut: a.cut,
+      owner: "b",
+      age: 5,
+    });
     race.update(0.1);
     expect(a.pos).toEqual(at);
     expect(a.spin).toBe(0);
     expect(race.traps).toHaveLength(1);
   });
 
-  it("a rocket still hits an airborne kart", () => {
+  it("is flown over by a kart in the air, but a rocket still hits it", () => {
     const race = started();
     const [a, b] = [kart(race, "a"), kart(race, "b")];
-    place(a, first.along - 1, 20);
+    onBoard(a, lip - 1, 24);
     race.update(0.1);
     expect(a.air).toBeGreaterThan(0);
     race.rockets.push({
       id: 99,
       pos: { ...a.pos },
       heading: a.heading,
+      along: a.along,
       owner: b.id,
       target: a.id,
       age: 0,
@@ -795,18 +828,97 @@ describe("Race jumps", () => {
     expect(a.spin).toBeGreaterThan(0);
   });
 
-  it("respawn neither skips nor double-counts checkpoints and laps", () => {
+  it("neither skips nor double-counts checkpoints and laps over a respawn", () => {
     const race = started();
     const a = kart(race, "a");
-    visit(race, a, [1, 2, 3, 4]);
-    place(a, first.along - 4, 10);
+    visit(race, a, [1, 2]);
+    onBoard(a, lip - 4, 10);
     race.update(3);
     expect(race.takeEvents().map((e) => e.type)).toEqual(["jump", "fall", "respawn"]);
-    expect(a.nextCheckpoint).toBe(6);
-    visit(race, a, [6, 7, 0]);
+    visit(race, a, [3, 4, 5, 6, 7, 0]);
     expect([a.lap, a.nextCheckpoint]).toEqual([1, 1]);
     visit(race, a, LAP);
     expect(a.lap).toBe(2);
     expect(race.takeEvents().filter((e) => e.type === "lap")).toHaveLength(2);
+  });
+});
+
+describe("Race bridge", () => {
+  it("keeps karts on the bridge and under it out of each other's way", () => {
+    const race = started();
+    const [a, b] = [kart(race, "a"), kart(race, "b")];
+    place(a, BRIDGE.under);
+    place(b, BRIDGE.over);
+    race.update(0.05);
+    expect(race.takeEvents()).toEqual([]);
+    place(b, 300);
+    drop(race, "banana", BRIDGE.over);
+    place(a, BRIDGE.under);
+    race.update(0.05);
+    expect(a.spin).toBe(0);
+    expect(race.traps).toHaveLength(1);
+  });
+
+  it("carries a kart through the crossing on its own road", () => {
+    for (const at of [BRIDGE.under, BRIDGE.over]) {
+      const race = started();
+      const a = kart(race, "a");
+      place(a, at - 20, KART.maxSpeed);
+      race.input("a", { button: "a", down: true });
+      race.update(1.6);
+      expect(a.along).toBeGreaterThan(at + 5);
+      expect(a.along).toBeLessThan(at + 30);
+    }
+  });
+});
+
+/** A race with the cat about to swipe, kart a `lateral` m off the middle of its corner. */
+function swiped(lateral: number) {
+  const race = started();
+  const a = kart(race, "a");
+  place(a, PAW.along);
+  a.pos = offset(PAW.along, lateral).pos;
+  race.paw = { phase: "warn", left: 0.01 };
+  return { race, a };
+}
+
+describe("Race cat", () => {
+  it("rests, warns, swipes and rests again", () => {
+    const race = started();
+    const phases: Array<string> = [];
+    for (let t = 0; t < CAT.rest[1] + CAT.warn + CAT.out + 0.1; t += 0.1) {
+      race.update(0.1);
+      for (const e of race.takeEvents()) {
+        if (e.type === "paw") {
+          phases.push(e.phase);
+        }
+      }
+    }
+    expect(phases).toEqual(["warn", "out"]);
+    expect(race.paw.phase).toBe("rest");
+    expect(race.paw.left).toBeGreaterThan(CAT.rest[0] - 0.5);
+  });
+
+  it("spins a kart on the inside of the corner, once a swipe", () => {
+    const { race, a } = swiped(PAW.side * 3);
+    race.update(CAT.out);
+    const hits = race.takeEvents().filter((e) => e.type === "hit");
+    expect(hits).toEqual([{ type: "hit", kartId: "a", by: "paw", blocked: false }]);
+    expect(a.spin).toBeGreaterThanOrEqual(0);
+  });
+
+  it("misses the outside of the corner", () => {
+    const { race, a } = swiped(-PAW.side * 3);
+    race.update(0.2);
+    expect(race.takeEvents().filter((e) => e.type === "hit")).toEqual([]);
+    expect(a.spin).toBe(0);
+  });
+
+  it("is stopped by a shield", () => {
+    const { race, a } = swiped(PAW.side * 3);
+    a.shield = 5;
+    race.update(0.2);
+    expect(a.spin).toBe(0);
+    expect(a.shield).toBe(0);
   });
 });

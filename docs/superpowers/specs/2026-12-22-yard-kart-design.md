@@ -9,59 +9,69 @@ Little remote-control cars race round the yard, and your phone is the remote.
 ## Goals
 
 - One yard instead of four settings, with much more up and down.
+- A risky shortcut for those who want it; a main road that is always safe.
 - The road is unmistakable in a quarter of the screen.
-- The track keeps its shape, and driving keeps its feel.
+- Driving keeps its feel.
 
 ## The lap
 
-The centre line is today's. Heights are drawn only, as today's hills are. Distances are metres along the lap (1165 in all).
+A new track, a figure of eight about 1400 m long that crosses over itself once on a wooden bridge. In order:
 
-| Along       | Part of the lap                                                                                          |
-| ----------- | -------------------------------------------------------------------------------------------------------- |
-| 0 to 130    | Patio. The start gate is a swing you drive under                                                         |
-| 140 to 350  | Up a board onto the **sandbox**, through the sand, and back down                                         |
-| 355 to 410  | **Plank bridge** over a mud puddle (new rule)                                                            |
-| 420 to 616  | Hairpin and chicane among flower pots and the vegetable patch                                            |
-| 625 to 774  | A board as a ramp, then the big jump over the **paddling pool**                                          |
-| 891 to 953  | Round the **cat** (new rule)                                                                             |
-| 955 to 1110 | Up the ladder side of the **slide** on a board, then down it. The boost pad at its foot is already there |
+| Part           | What happens                                                             |
+| -------------- | ------------------------------------------------------------------------ |
+| Patio          | Start and finish. The start gate is a swing you drive under              |
+| Under the path | The first diagonal passes below the bridge                               |
+| Sandbox        | Climb in, then a kicker throws you out. Safe: there is nothing to fall in |
+| Paddling pool  | Main road goes round it. **The shortcut** jumps straight across          |
+| Mud puddle     | The road bends round it                                                  |
+| Board ramp     | Climbs to the bridge, 10 m up                                            |
+| Slide          | Down off the bridge, with boost pads                                     |
+| Cat            | The paw swipes the inside of the corner                                  |
+| Veg patch      | The road bends round it                                                  |
 
-## Two new rules
+## Heights
 
-1. **Plank bridge.** The road narrows from 14 m to 8 m and has no fences. Driving off is a fall, like the gorge: 1 s, then back in the middle of the plank from a standstill. The boost pad at 370 moves to the middle of the plank, so fast is also risky.
-2. **Cat.** It lies on the inside of the second hairpin. Every so often a shadow warns for 1.5 s, then its paw slides onto the inner half of the road and back. A car it hits spins out as on a banana. The outer line is always safe.
+Drawn only, as today's hills are: climbing and dropping never change speed or steering. Only a jump lifts a car (the sandbox kicker and the pool jump). Slides give speed through boost pads.
 
-Both are in the pure rules with tests, report events, and bots know them.
+## Shortcut
+
+- One: a narrow board over the paddling pool, with a jump in the middle. No rails, entrance marked with flags.
+- Driving off, or too slow for the jump, is a fall: 1 s, then back on the main road at the entrance from a standstill.
+- It saves about 3 s; a fall costs about 4 s.
+- Bots take it now and then, and sometimes fall.
+
+## Cat
+
+Every so often a shadow warns for 1.5 s, then its paw slides onto the inner half of the road and back. A car it hits spins out as on a banana. The outer line is always safe.
 
 ## The new look
 
-| Today                      | Becomes                                            |
-| -------------------------- | -------------------------------------------------- |
+| Today                      | Becomes                                           |
+| -------------------------- | ------------------------------------------------- |
 | Kart and driver            | RC buggy with an antenna and a flag in your colour |
-| Road                       | Paving and packed earth, edged with lolly sticks   |
-| Fences                     | Toy picket fence                                   |
-| Gorge                      | Paddling pool                                      |
-| Banana                     | Banana peel                                        |
-| Bomb                       | Water balloon                                      |
-| Rocket                     | Paper plane that follows the car ahead             |
-| Shield                     | Soap bubble                                        |
-| Speed                      | A battery                                          |
-| Mystery box                | A letter block with "?"                            |
-| Spectators, stalls, flags  | Toys watching, cups and boxes, socks on a line     |
-| Meadow, desert, snow, city | The yard, with the shared time of day and weather  |
+| Road                       | Paving and packed earth, edged with lolly sticks  |
+| Fences                     | Toy picket fence                                  |
+| Banana                     | Banana peel                                       |
+| Bomb                       | Water balloon                                     |
+| Rocket                     | Paper plane that follows the car ahead            |
+| Shield                     | Soap bubble                                       |
+| Speed                      | A battery                                         |
+| Mystery box                | A letter block with "?"                           |
+| Spectators, stalls, flags  | Toys watching                                     |
+| Meadow, desert, snow, city | The yard, with the shared time of day and weather |
 
-Items do what they do today. Behind the road: the house, a forgotten sneaker, a mug, a hose, a watering can, grass taller than the cars.
+Items do what they do today. Around the road, only things that fit a toy car's scale: the sandbox toys, a sneaker, a mug, a hose, a watering can, flower pots, vegetables, grass, and a fence round the yard. No house.
 
 ## Reading it from the sofa
 
 - The road is pale and plain; the lawn beside it is darker and may be busier.
 - Big things stand back from the road and never hide a corner from the chase camera.
-- The plank is a pale, plain colour against dark mud.
+- The shortcut is bright, and what is under it is dark.
 - The paw shadow is large and fills up, like other warnings.
 
 ## Not goals
 
-No roads crossing over one another, no change to driving or items, no second track, nothing that moves between races. No sprinkler: rain already covers water.
+No change to items, no second track, nothing that moves between races. No sprinkler: rain already covers water.
 
 ## Builder's calls
 
@@ -71,8 +81,12 @@ No roads crossing over one another, no change to driving or items, no second tra
 
 ## Done when
 
-- Tests cover the plank and the paw.
-- Bot races finish, and bots cross the plank and pass the cat without piling up.
+- Tests cover the shortcut, the bridge (cars and items on one level never touch the other) and the paw.
+- Bot races finish, bots use the shortcut and pass the cat without piling up.
 - Four views run as smoothly as today.
 - Every time of day with every weather has been looked at in the preview.
 - Preview, sounds, README and asset list match what is on screen.
+
+## Added after trying it
+
+The user asked for a stick and three buttons instead of tilting (layout `stick-abx`: stick, A gas, B brake, X item), and for drifting past a turn threshold: the stick almost all the way over at speed makes the car slide and turn tighter. No boost for drifting.

@@ -2,18 +2,27 @@ import { PLAYER_COLORS, NO_COLOR } from "../colors.ts";
 import { KART } from "./kart.ts";
 import type { Race } from "./race.ts";
 import { progress } from "./race.ts";
-import { PADS, alongDelta, angleDelta, offset } from "./track.ts";
+import {
+  CUT_LENGTH,
+  PADS,
+  PAW,
+  SHORTCUT,
+  alongDelta,
+  angleDelta,
+  cutPointAt,
+  offset,
+} from "./track.ts";
 
 const NAMES = ["Bolt", "Turbo", "Piston", "Diesel", "Nitro", "Sparky", "Rusty", "Clutch", "Gizmo"];
 
 const BOT = {
   /** Own pace of the slowest and the fastest bot, as a fraction of maxSpeed. */
   pace: [0.8, 0.98] as const,
-  /** Never slower than this, so an unhindered bot always clears the jump. */
+  /** Never slower than this, however far ahead of its player it is. */
   minPace: 0.75,
   /** Pace lost or gained at `gap` m or more ahead of or behind the player it races. */
   rubber: { gap: 40, pace: 0.14 },
-  /** m ahead it steers for, and tilt per rad off that aim. */
+  /** m ahead it steers for, and stick per rad off that aim. */
   look: 10,
   steer: 3,
   /** Every `change` s (from, to) it picks a new line within `lane` m of the centre. */
@@ -22,6 +31,15 @@ const BOT = {
   /** It goes for a boost pad within `padSight` m this often. */
   padSight: 70,
   padChance: 0.5,
+  /**
+   * It takes the shortcut this often, and then this often lets off the gas `shy` m before the jump
+   * and drops in the pool.
+   */
+  cutChance: 0.35,
+  botchChance: 0.15,
+  shy: 22,
+  /** It sees the cat's paw coming this often. */
+  dodgeChance: 0.6,
   /** Seconds (from, to) it holds an item before using it. */
   hold: [0.5, 5] as const,
 };
@@ -57,6 +75,11 @@ export function createBots(
     lane: 0,
     laneLeft: 0,
     holdLeft: between(BOT.hold),
+    /** Whether it takes the shortcut this time round; null until it gets near. */
+    cuts: null as boolean | null,
+    botches: false,
+    /** Whether it keeps clear of the paw this swipe; null while the cat rests. */
+    dodges: null as boolean | null,
   }));
 
   return (dt) => {
@@ -75,14 +98,42 @@ export function createBots(
             : between([-BOT.lane, BOT.lane]);
       }
 
-      const aim = offset(k.along + BOT.look, b.lane).pos;
-      const off = angleDelta(k.heading, Math.atan2(aim.y - k.pos.y, aim.x - k.pos.x));
-      race.input(k.id, { tilt: off * BOT.steer });
+      /** m to the shortcut's entrance, negative past it. */
+      const toCut = alongDelta(k.along, SHORTCUT.from);
+      if (k.fall > 0) {
+        // Once in the pool is enough: it goes the long way this time.
+        b.cuts = false;
+      } else if (k.cut === null) {
+        if (toCut > 60 || toCut < -40) {
+          b.cuts = null;
+        } else if (toCut < 40 && b.cuts === null) {
+          b.cuts = random() < BOT.cutChance;
+          b.botches = b.cuts && random() < BOT.botchChance;
+        }
+      }
+      const toPaw = alongDelta(k.along, PAW.along);
+      b.dodges = race.paw.phase === "rest" ? null : (b.dodges ?? random() < BOT.dodgeChance);
+      // The outside of the cat's corner, while it warns or swipes.
+      const lane = b.dodges && toPaw > -8 && toPaw < 50 ? -PAW.side * 4 : b.lane;
+      /** How far along the board it aims; 0 or less: it aims along the road. */
+      const d = k.cut !== null ? k.cut + BOT.look : b.cuts ? BOT.look - toCut : 0;
+      const aim =
+        d <= 0
+          ? offset(k.along + BOT.look, lane).pos
+          : d < CUT_LENGTH
+            ? cutPointAt(d).pos
+            : offset(SHORTCUT.to + d - CUT_LENGTH, 0).pos;
+      // Off where it travels, which in a drift is not quite where it points.
+      const off = angleDelta(k.heading - k.slip, Math.atan2(aim.y - k.pos.y, aim.x - k.pos.x));
+      race.input(k.id, { stick: { x: off * BOT.steer, y: 0 } });
 
       const { gap, pace } = BOT.rubber;
       const lead = Math.max(-1, Math.min(1, (progress(k) - progress(b.rival)) / gap));
       const target = Math.max(BOT.minPace, b.pace - lead * pace) * KART.maxSpeed;
-      const gas = k.boost > 0 || target >= KART.maxSpeed || k.speed < target;
+      const { lip } = SHORTCUT.jump;
+      const shy = b.botches && k.cut !== null && k.cut > lip - BOT.shy && k.cut < lip;
+      // Flat out over the board, or the jump would not be cleared.
+      const gas = !shy && (d > 0 || k.boost > 0 || target >= KART.maxSpeed || k.speed < target);
       race.input(k.id, { button: "a", down: gas });
 
       if (k.item === null) {

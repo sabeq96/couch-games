@@ -3,10 +3,9 @@ import { createRenderer, nextTick } from "vue";
 import type { Component } from "vue";
 import { sendInput } from "../session.ts";
 import DpadLayout from "./DpadLayout.vue";
+import StickAbxLayout from "./StickAbxLayout.vue";
 import StickAimLayout from "./StickAimLayout.vue";
 import StickLayout from "./StickLayout.vue";
-import TiltAbxLayout from "./TiltAbxLayout.vue";
-import TiltLayout from "./TiltLayout.vue";
 
 vi.mock("../session.ts", () => ({ sendInput: vi.fn() }));
 
@@ -152,32 +151,8 @@ it("keeps both held when the page only becomes visible", () => {
   expect(vi.mocked(sendInput).mock.calls).toEqual(HELD);
 });
 
-it.each([
-  ["tilt", TiltLayout, ["a"]],
-  ["tilt-abx", TiltAbxLayout, ["x", "b", "a"]],
-] as const)("%s sends the tilt and the press and release of each button", (_name, layout, keys) => {
-  mount(layout);
-  const { calls } = vi.mocked(sendInput).mock;
-  screen.dispatchEvent(Object.assign(new Event("deviceorientation"), { gamma: 30 }));
-  expect(calls).toEqual([[{ tilt: 0.5 }]]);
-  expect(
-    all(root)
-      .map((el) => el.props.get("data-pad"))
-      .filter((pad) => pad !== undefined),
-  ).toEqual(keys);
-  for (const [i, button] of keys.entries()) {
-    calls.length = 0;
-    touch(root, button, "onPointerdown", i, 0);
-    touch(root, button, "onPointerdown", 9, 0); // a second finger changes nothing
-    touch(root, button, "onPointerup", 9, 0);
-    expect(calls).toEqual([[{ button, down: true }]]);
-    touch(root, button, "onPointerup", i, 0);
-    expect(calls).toEqual([[{ button, down: true }], [{ button, down: false }]]);
-  }
-});
-
-it.each(leaving)("tilt-abx lets go of all held buttons once when the page %s", (_name, leave) => {
-  mount(TiltAbxLayout);
+it.each(leaving)("stick-abx lets go of all held buttons once when the page %s", (_name, leave) => {
+  mount(StickAbxLayout);
   touch(root, "a", "onPointerdown", 1, 0);
   touch(root, "b", "onPointerdown", 2, 0);
   const { calls } = vi.mocked(sendInput).mock;
@@ -197,6 +172,24 @@ it("dpad sends each press once and never a release, as the menu expects", () => 
     touch(root, key, "onPointerdown", 1, 0);
     touch(root, key, "onPointerup", 1, 0);
     expect(calls).toEqual([[key.length === 1 ? { button: key } : { dpad: key }]]);
+  }
+});
+
+it("stick-abx sends the stick and the press and release of X, B and A", () => {
+  mount(StickAbxLayout);
+  const { calls } = vi.mocked(sendInput).mock;
+  touch(root, "stick", "onPointerdown", 1, 0);
+  touch(root, "stick", "onPointermove", 1, 64);
+  touch(root, "stick", "onPointerup", 1, 64);
+  vi.advanceTimersByTime(2000);
+  expect(calls).toEqual([[{ stick: { x: 1, y: 0 } }], [{ stick: { x: 0, y: 0 } }]]);
+  for (const [i, button] of ["x", "b", "a"].entries()) {
+    calls.length = 0;
+    touch(root, button, "onPointerdown", i + 2, 0);
+    touch(root, button, "onPointerdown", 9, 0); // a second finger changes nothing
+    touch(root, button, "onPointerup", 9, 0);
+    touch(root, button, "onPointerup", i + 2, 0);
+    expect(calls).toEqual([[{ button, down: true }], [{ button, down: false }]]);
   }
 });
 

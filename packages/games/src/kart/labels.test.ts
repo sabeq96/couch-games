@@ -5,16 +5,16 @@ import { Race } from "./race.ts";
 import { offset } from "./track.ts";
 import { ChaseCamera } from "./views.ts";
 
-/** Kart "me" at 30 m along the start straight, the others that far ahead of it and `aside` m to the right. */
+/** Kart "me" at 100 m along a straight, the others that far ahead of it and `aside` m to the right. */
 function labels(distances: Array<number>, aside: Array<number> = []) {
   const others = distances.map((_, i) => `k${i}`);
   const race = new Race(["me", ...others]);
   race.karts.forEach((k, i) => {
-    const along = 30 + (i === 0 ? 0 : distances[i - 1]);
+    const along = 100 + (i === 0 ? 0 : distances[i - 1]);
     Object.assign(k, { ...offset(along, aside[i - 1] ?? 0), along });
   });
   const chase = new ChaseCamera();
-  chase.follow(race.karts[0].pos, race.karts[0].heading, 0);
+  chase.follow(race.karts[0], 0);
   chase.camera.aspect = 1;
   chase.camera.updateProjectionMatrix();
   const poses: Array<KartPose> = race.karts.map(() => ({ lift: 0, pitch: 0, ahead: 0 }));

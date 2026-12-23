@@ -15,10 +15,10 @@ const FLASH_PEAK = 0.8; // opacity of the edge glow at the moment of a hit
 
 const ITEM_SYMBOL: Record<ItemKind, string> = {
   banana: "🍌",
-  bomb: "💣",
-  rocket: "🚀",
-  shield: "🛡️",
-  speed: "⚡",
+  bomb: "🎈",
+  rocket: "✈️",
+  shield: "🫧",
+  speed: "🔋",
 };
 
 const STYLE = `${HUD_STYLE}

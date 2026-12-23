@@ -4,94 +4,55 @@ export interface Vec2 {
 }
 
 const CONTROL: ReadonlyArray<readonly [number, number]> = [
-  // Start/finish straight, heading east.
-  [0, -142],
-  [18.6, -142],
-  [37.1, -142],
-  [55.7, -142],
-  [74.3, -142],
-  [92.9, -142],
-  [111.4, -142],
-  // Fast sweeper (R 140).
-  [130, -142],
-  [142.2, -141.5],
-  [154.3, -139.9],
-  [166.2, -137.2],
-  [177.9, -133.6],
-  [189.2, -128.9],
-  [200, -123.2],
-  [210.3, -116.7],
-  [220, -109.2],
-  [229, -101],
-  [237.2, -92],
-  [244.7, -82.3],
-  [251.2, -72],
-  [256.9, -61.2],
-  [261.6, -49.9],
-  [265.2, -38.2],
-  [267.9, -26.3],
-  [269.5, -14.2],
-  [270, -2],
-  // North straight.
-  [270, 15.5],
-  [270, 33],
-  [270, 50.5],
-  [270, 68],
-  // Hairpin 1 (R 20).
-  [266.2, 79.8],
-  [256.2, 87],
-  [243.8, 87],
-  [233.8, 79.8],
-  [230, 68],
-  // Down to the chicane.
-  [230, 51.3],
-  [230, 34.7],
-  [230, 18],
-  // Left-hander (R 20) into the chicane.
-  [227.3, 8],
-  [220, 0.7],
-  [210, -2],
-  // Chicane: left, short straight, right (R 20).
-  [200, 0.7],
-  [192.7, 8],
-  [187.7, 16.7],
-  [180.4, 24],
-  [170.4, 26.7],
-  // Back straight, heading west.
-  [150.7, 26.7],
-  [131.1, 26.7],
-  [111.4, 26.7],
-  [91.8, 26.7],
-  [72.1, 26.7],
-  [52.5, 26.7],
-  [32.9, 26.7],
-  [13.2, 26.7],
-  [-6.4, 26.7],
-  [-26.1, 26.7],
-  [-45.7, 26.7],
-  [-65.4, 26.7],
-  [-85, 26.7],
-  [-104.6, 26.7],
-  // Hairpin 2 (R 20).
-  [-116.4, 22.8],
-  [-123.7, 12.8],
-  [-123.7, 0.5],
-  [-116.4, -9.5],
-  [-104.6, -13.3],
-  // Short straight, then left (R 25) down the west side.
-  [-85.2, -13.3],
-  [-65.7, -13.3],
-  [-53.2, -16.7],
-  [-44.1, -25.8],
-  [-40.7, -38.3],
-  [-40.7, -58],
-  [-40.7, -77.7],
-  [-40.7, -97.3],
-  [-40.7, -117],
-  // Right (R 25) onto the start straight.
-  [-37.4, -129.5],
-  [-28.2, -138.7],
-  [-15.7, -142],
+  // Start line on the patio, heading east.
+  [-99.8, 99.8],
+  [-76, 98.8],
+  [-55.1, 87.4],
+  [-30.4, 52.2],
+  // The crossing: under the bridge.
+  [0, 0],
+  [28.5, -43.7],
+  [55.1, -77.9],
+  // Sandbox.
+  [90.2, -95],
+  [128.2, -96.9],
+  [161.5, -91.2],
+  [188.1, -76],
+  // Past the shortcut's entrance, round the paddling pool.
+  [199.5, -53.2],
+  [220.4, -39.9],
+  [252.7, -22.8],
+  [269.8, 5.7],
+  [254.6, 36.1],
+  [218.5, 51.3],
+  [195.7, 62.7],
+  [186.2, 83.6],
+  // Round the mud puddle.
+  [171, 102.6],
+  [144.4, 121.6],
+  [114, 121.6],
+  [91.2, 106.4],
+  [76, 87.4],
+  [53.2, 76],
+  [30.4, 44.6],
+  // The crossing: over the bridge.
+  [0, 0],
+  [-30.4, -47.5],
+  [-58.9, -85.5],
+  // The slide and the cat's corner.
+  [-95, -100.7],
+  [-137.8, -98.8],
+  [-171, -85.5],
+  [-193.8, -60.8],
+  [-214.7, -41.8],
+  // Round the vegetable patch.
+  [-231.8, -17.1],
+  [-237.5, 13.3],
+  [-228, 41.8],
+  [-210.9, 62.7],
+  [-188.1, 83.6],
+  [-159.6, 97.8],
+  [-128.2, 99.8],
 ];
 
 /** Control points of the closed centre line; start/finish is at the first, travel toward the second. */
@@ -123,42 +84,50 @@ function catmullRom(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, t: number): Vec2 {
   return { x: f(p0.x, p1.x, p2.x, p3.x), y: f(p0.y, p1.y, p2.y, p3.y) };
 }
 
-// Centre line as a closed polyline sampled about every metre; LINE[0] is the start/finish.
-const LINE: Array<Vec2> = [];
-{
-  const pts = TRACK.points;
-  const n = pts.length;
-  for (let i = 0; i < n; i++) {
-    const p0 = pts[(i - 1 + n) % n];
-    const p1 = pts[i];
-    const p2 = pts[(i + 1) % n];
-    const p3 = pts[(i + 2) % n];
-    const steps = Math.max(1, Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y)));
-    for (let s = 0; s < steps; s++) {
-      LINE.push(catmullRom(p0, p1, p2, p3, s / steps));
-    }
+/** A polyline and the arc length up to each of its points. */
+interface Line {
+  points: ReadonlyArray<Vec2>;
+  along: ReadonlyArray<number>;
+}
+
+/** Samples the curve through `p1` and `p2` about every metre, leaving `p2` to the next piece. */
+function sample(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2): Array<Vec2> {
+  const steps = Math.max(1, Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y)));
+  return Array.from({ length: steps }, (_, s) => catmullRom(p0, p1, p2, p3, s / steps));
+}
+
+/** `points` with their arc lengths; `closed` adds the way back to the first point. */
+function measured(points: ReadonlyArray<Vec2>, closed: boolean): Line {
+  const along = [0];
+  const segments = closed ? points.length : points.length - 1;
+  for (let i = 0; i < segments; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    along.push(along[i] + Math.hypot(b.x - a.x, b.y - a.y));
   }
+  return { points, along };
 }
 
-// ALONG[i] = arc length from LINE[0] to LINE[i]; ALONG[LINE.length] closes the loop.
-const ALONG: Array<number> = [0];
-for (let i = 0; i < LINE.length; i++) {
-  const a = LINE[i];
-  const b = LINE[(i + 1) % LINE.length];
-  ALONG.push(ALONG[i] + Math.hypot(b.x - a.x, b.y - a.y));
-}
+// Centre line as a closed polyline; LINE.points[0] is the start/finish.
+const LINE: Line = measured(
+  TRACK.points.flatMap((p1, i, pts) => {
+    const at = (k: number) => pts[(i + k + pts.length) % pts.length];
+    return sample(at(-1), p1, at(1), at(2));
+  }),
+  true,
+);
 
-export const TRACK_LENGTH: number = ALONG[LINE.length];
+export const TRACK_LENGTH: number = LINE.along[LINE.points.length];
 
 /** Length of one checkpoint segment. */
 export const SEGMENT = TRACK_LENGTH / CHECKPOINTS;
 
 /** Axis-aligned bounds of the centre line. */
 export const TRACK_BOUNDS = {
-  minX: Math.min(...LINE.map((p) => p.x)),
-  maxX: Math.max(...LINE.map((p) => p.x)),
-  minY: Math.min(...LINE.map((p) => p.y)),
-  maxY: Math.max(...LINE.map((p) => p.y)),
+  minX: Math.min(...LINE.points.map((p) => p.x)),
+  maxX: Math.max(...LINE.points.map((p) => p.x)),
+  minY: Math.min(...LINE.points.map((p) => p.y)),
+  maxY: Math.max(...LINE.points.map((p) => p.y)),
 };
 
 const wrap = (along: number) => ((along % TRACK_LENGTH) + TRACK_LENGTH) % TRACK_LENGTH;
@@ -175,36 +144,43 @@ export function angleDelta(a: number, b: number): number {
   return d > Math.PI ? d - 2 * Math.PI : d;
 }
 
-/** Centre-line position and travel heading at arc length `along` (wraps). */
-export function pointAt(along: number): Pose {
-  const a = wrap(along);
+/** The segment of `line` that arc length `along` is on. */
+function segmentAt(line: Line, along: number): number {
   let lo = 0;
-  let hi = LINE.length - 1;
+  let hi = line.along.length - 2;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if (ALONG[mid] <= a) {
+    if (line.along[mid] <= along) {
       lo = mid;
     } else {
       hi = mid - 1;
     }
   }
-  const p = LINE[lo];
-  const q = LINE[(lo + 1) % LINE.length];
-  const t = (a - ALONG[lo]) / (ALONG[lo + 1] - ALONG[lo]);
+  return lo;
+}
+
+function poseOn(line: Line, along: number): Pose {
+  const i = segmentAt(line, along);
+  const p = line.points[i];
+  const q = line.points[(i + 1) % line.points.length];
+  const t = (along - line.along[i]) / (line.along[i + 1] - line.along[i]);
   return {
     pos: { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t },
     heading: Math.atan2(q.y - p.y, q.x - p.x),
   };
 }
 
-/** Nearest centre-line arc length and signed offset from it (+ = right of travel). */
-export function locate(p: Vec2): TrackPosition {
+/** The nearest point to `p` on the segments of `line` that `take` lets through. */
+function nearest(line: Line, p: Vec2, take: (along: number) => boolean): TrackPosition {
   let best = Infinity;
   let along = 0;
   let lateral = 0;
-  for (let i = 0; i < LINE.length; i++) {
-    const a = LINE[i];
-    const b = LINE[(i + 1) % LINE.length];
+  for (let i = 0; i < line.along.length - 1; i++) {
+    if (!take(line.along[i])) {
+      continue;
+    }
+    const a = line.points[i];
+    const b = line.points[(i + 1) % line.points.length];
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const len2 = dx * dx + dy * dy;
@@ -214,12 +190,48 @@ export function locate(p: Vec2): TrackPosition {
     const d2 = (p.x - cx) ** 2 + (p.y - cy) ** 2;
     if (d2 < best) {
       best = d2;
-      along = ALONG[i] + (ALONG[i + 1] - ALONG[i]) * t;
+      along = line.along[i] + (line.along[i + 1] - line.along[i]) * t;
       // Right of travel is heading + π/2, i.e. (-dy, dx).
       lateral = ((p.x - cx) * -dy + (p.y - cy) * dx) / Math.sqrt(len2);
     }
   }
-  return { along: wrap(along), lateral };
+  return { along, lateral };
+}
+
+/** Centre-line position and travel heading at arc length `along` (wraps). */
+export function pointAt(along: number): Pose {
+  return poseOn(LINE, wrap(along));
+}
+
+/** How far along the lap from a hint `locate` looks: less than to the other road at the crossing. */
+const HINT_REACH = 60;
+
+/**
+ * Nearest centre-line arc length and signed offset from it (+ = right of travel). `hint`: where it
+ * was last, so that where the road crosses itself it stays on its own road.
+ */
+export function locate(p: Vec2, hint?: number): TrackPosition {
+  const found = nearest(LINE, p, (a) =>
+    hint === undefined ? true : Math.abs(alongDelta(hint, a)) < HINT_REACH,
+  );
+  return { along: wrap(found.along), lateral: found.lateral };
+}
+
+/** Where the road crosses itself: the middle of the map. */
+const CROSSING: Vec2 = { x: 0, y: 0 };
+
+/** The crossing as distances along the lap: the road below and the bridge over it. */
+export const BRIDGE = {
+  under: nearest(LINE, CROSSING, (a) => a < TRACK_LENGTH / 3).along,
+  over: nearest(LINE, CROSSING, (a) => a > TRACK_LENGTH / 3).along,
+  /** How far along the lap either road counts as at the crossing. */
+  reach: 30,
+};
+
+/** Is one of the two on the bridge and the other on the road under it, so they never meet? */
+export function apart(a: number, b: number): boolean {
+  const at = (x: number, place: number) => Math.abs(alongDelta(x, place)) < BRIDGE.reach;
+  return (at(a, BRIDGE.over) && at(b, BRIDGE.under)) || (at(a, BRIDGE.under) && at(b, BRIDGE.over));
 }
 
 export function checkpointOf(along: number): number {
@@ -241,45 +253,78 @@ export function gridSlots(count: number): Array<Pose> {
   });
 }
 
-/** Mystery box positions: rows at 20 %, 50 %, 80 % of the lap, 4 boxes evenly across the road. */
-export const BOX_ROWS: ReadonlyArray<Vec2> = [0.2, 0.5, 0.8].flatMap((f) =>
-  [1, 2, 3, 4].map((k) => offset(f * TRACK_LENGTH, TRACK.width * (k / 5 - 0.5)).pos),
+/** Mystery boxes: rows at 20 %, 50 %, 80 % of the lap, 4 boxes evenly across the road. */
+export const BOX_ROWS: ReadonlyArray<{ along: number; pos: Vec2 }> = [0.2, 0.5, 0.8].flatMap((f) =>
+  [1, 2, 3, 4].map((k) => {
+    const along = f * TRACK_LENGTH;
+    return { along, pos: offset(along, TRACK.width * (k / 5 - 0.5)).pos };
+  }),
 );
 
 /** Size of a boost pad (m), and the seconds of boost it gives. */
 export const PAD = { length: 6, width: 3, boost: 1 };
 
-/**
- * Boost pads, by their middle, all on straights: one hugging the outside edge after the start, one
- * after the sweeper, a pair before the jump, one on the run home.
- */
+/** Boost pads, by their middle: after the start, on the pool road, two down the slide, by the veg. */
 export const PADS: ReadonlyArray<TrackPosition> = [
-  { along: 60, lateral: -5 },
-  { along: 370, lateral: 4 },
-  { along: 712, lateral: -4 },
-  { along: 712, lateral: 4 },
-  { along: 1065, lateral: -5 },
+  { along: 70, lateral: -4 },
+  { along: 545, lateral: 4 },
+  { along: 930, lateral: -3 },
+  { along: 964, lateral: 3 },
+  { along: 1175, lateral: 4 },
 ];
 
 /** Lateral distance of the barrier on each side of the centre line. */
 export const FENCE = { offset: TRACK.width / 2 + 3 };
 
-/** A jump: ramp lip at `along`, then a hole across the road for `gap` metres. */
-export interface Jump {
-  along: number;
-  gap: number;
+/** The safe hop out of the sandbox: ramp lips across the whole road, with nothing to fall in. */
+export const KICKERS: ReadonlyArray<number> = [345];
+
+/** The one shortcut: a narrow board from `from` to `to`, over the paddling pool, with a jump. */
+export const SHORTCUT = {
+  from: 398,
+  to: 622,
+  /** Half the width of the board (m). */
+  half: 3,
+  /** Its jump: the ramp lip and the length of the hole after it, in metres along the board. */
+  jump: { lip: 68, gap: 30 },
+};
+
+/** A point `by` metres straight on from `p`. */
+const ahead = (p: Pose, by: number): Vec2 => ({
+  x: p.pos.x + Math.cos(p.heading) * by,
+  y: p.pos.y + Math.sin(p.heading) * by,
+});
+
+const CUT: Line = (() => {
+  const from = pointAt(SHORTCUT.from);
+  const to = pointAt(SHORTCUT.to);
+  const before = pointAt(SHORTCUT.from - 15).pos;
+  const after = pointAt(SHORTCUT.to + 15).pos;
+  // Leaves and rejoins along the road: it first heads for a point 30 m straight on from each end.
+  const pts = [before, from.pos, ahead(from, 30), ahead(to, -30), to.pos, after];
+  const line = [1, 2, 3].flatMap((i) => sample(pts[i - 1], pts[i], pts[i + 1], pts[i + 2]));
+  return measured([...line, to.pos], false);
+})();
+
+export const CUT_LENGTH = CUT.along.at(-1) ?? 0;
+
+/** Position and heading `d` metres along the board. */
+export function cutPointAt(d: number): Pose {
+  return poseOn(CUT, Math.max(0, Math.min(CUT_LENGTH, d)));
 }
 
-/** One big jump in the middle of the back straight. */
-export const JUMPS: ReadonlyArray<Jump> = [{ along: 750, gap: 24 }];
-
-/** The hole is drawn as a gorge reaching this far either side of the centre line (m). */
-export const GORGE = { half: 34 };
-
-/** The jump whose hole covers `along`, if any. */
-export function inGap(along: number): Jump | null {
-  return JUMPS.find((j) => along >= j.along && along < j.along + j.gap) ?? null;
+/** Nearest point of the board: metres along it, and the signed offset from its middle. */
+export function cutLocate(p: Vec2): TrackPosition {
+  return nearest(CUT, p, () => true);
 }
+
+/** The lap distance a kart `d` metres along the board counts as. */
+export function cutAlong(d: number): number {
+  return SHORTCUT.from + (d / CUT_LENGTH) * (SHORTCUT.to - SHORTCUT.from);
+}
+
+/** The cat's paw: the part of the corner it swipes, on the inside (lateral sign `side`). */
+export const PAW = { along: 1060, length: 11, side: -1 };
 
 /** Heading change over the 10 m around `along`: > 0 turns right, so the outside is to the left. */
 export function turnAt(along: number): number {

@@ -3,23 +3,26 @@ import type { GameDefinition } from "../types.ts";
 
 export const menu: Pick<GameDefinition, "manual" | "box"> = {
   manual: `Controls
-Tilt: steer, like a wheel
+Stick: steer
+Push it far: drift
 Hold A: gas
 Hold B: brake, then reverse
 X: use your item
 
 The game
 3 laps, first to finish wins.
-Bots fill the grid to 8 karts.
-Take the big jump at full speed.
-Trailing karts go a bit faster.
+Bots fill the grid to 8 cars.
+The pool board is a shortcut.
+Fall in and you lose time.
+Trailing cars go a bit faster.
 
 Things
-Mystery box: gives one item
-Banana: drop it, spins karts out
-Bomb: drop it, blows karts away
-Rocket: chases the kart ahead
+Letter block: gives one item
+Banana: drop it, spins cars out
+Balloon: drop it, throws cars away
+Rocket: chases the car ahead
 Shield: blocks the next hit
+Cat paw: watch for its shadow
 Speed, arrow pads: a short boost`,
   box: {
     color: "#a8432f",

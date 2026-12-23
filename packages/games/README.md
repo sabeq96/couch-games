@@ -17,10 +17,9 @@ The contract also names the controller layouts and what they send:
 
 | Input  | Example                             | From                                     |
 | ------ | ----------------------------------- | ---------------------------------------- |
-| Tilt   | `{ tilt: 0.4 }`                     | `tilt`, `tilt-abx`                       |
-| Stick  | `{ stick: { x: 0, y: -1 } }`        | `stick`, `stick-aim`                     |
+| Stick  | `{ stick: { x: 0, y: -1 } }`        | `stick`, `stick-abx`, `stick-aim`        |
 | Aim    | `{ aim: { x: 1, y: 0 } }`           | `stick-aim`, while A is held and dragged |
-| Button | `{ button: "a", down: true }`       | `tilt`, `tilt-abx`, `stick`, `stick-aim` |
+| Button | `{ button: "a", down: true }`       | the stick layouts                        |
 | Menu   | `{ dpad: "up" }`, `{ button: "a" }` | `dpad`, for the launcher only            |
 
 ### Rules every game follows

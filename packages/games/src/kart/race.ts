@@ -6,17 +6,23 @@ import type { Vec2 } from "./track.ts";
 import {
   BOX_ROWS,
   CHECKPOINTS,
+  CUT_LENGTH,
   FENCE,
-  JUMPS,
+  KICKERS,
   PAD,
   PADS,
+  PAW,
   SEGMENT,
+  SHORTCUT,
   TRACK,
   alongDelta,
   angleDelta,
+  apart,
   checkpointOf,
+  cutAlong,
+  cutLocate,
+  cutPointAt,
   gridSlots,
-  inGap,
   locate,
   offset,
   pointAt,
@@ -33,6 +39,11 @@ export const RACE = {
   bumpKeep: 0.6,
 };
 
+/** The cat: seconds (from, to) it rests, then warns, then has its paw out. */
+export const CAT = { rest: [6, 10] as const, warn: 1.5, out: 1.2 };
+
+export type Harm = "banana" | "bomb" | "rocket" | "paw";
+
 export type RaceEvent =
   | { type: "go" }
   | { type: "lap"; kartId: string; lap: number }
@@ -40,13 +51,15 @@ export type RaceEvent =
   | { type: "bump"; x: number; y: number }
   | { type: "pickup"; kartId: string; item: ItemKind }
   | { type: "use"; kartId: string; item: ItemKind }
-  | { type: "hit"; kartId: string; by: "banana" | "bomb" | "rocket"; blocked: boolean }
+  | { type: "hit"; kartId: string; by: Harm; blocked: boolean }
+  | { type: "paw"; phase: "warn" | "out" }
   | { type: "jump"; kartId: string }
   | { type: "fall"; kartId: string }
   | { type: "respawn"; kartId: string }
   | { type: "end" };
 
 export interface Box {
+  along: number;
   pos: Vec2;
   /** Seconds until it is back; 0 = present. */
   respawn: number;
@@ -56,6 +69,9 @@ export interface Trap {
   id: number;
   kind: "banana" | "bomb";
   pos: Vec2;
+  /** The track position it was dropped at. */
+  along: number;
+  cut: number | null;
   owner: string;
   age: number;
 }
@@ -64,6 +80,8 @@ export interface Rocket {
   id: number;
   pos: Vec2;
   heading: number;
+  /** Where it is along the lap. */
+  along: number;
   owner: string;
   target: string | null;
   age: number;
@@ -89,14 +107,22 @@ function awayFrom(k: Kart, p: Vec2): Vec2 {
   return d === 0 ? { x: -Math.cos(k.heading), y: -Math.sin(k.heading) } : { x: dx / d, y: dy / d };
 }
 
+const distance = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.y - b.y);
+
 function near(k: Kart, p: Vec2, radius: number): boolean {
-  return Math.hypot(k.pos.x - p.x, k.pos.y - p.y) < KART.radius + radius;
+  return distance(k.pos, p) < KART.radius + radius;
 }
 
 /** Distance raced: whole laps and checkpoints passed, plus the way into the current segment. */
 export function progress(k: Kart): number {
   const passed = (k.nextCheckpoint - 1 + CHECKPOINTS) % CHECKPOINTS;
   return (k.lap * CHECKPOINTS + passed) * SEGMENT + alongDelta(passed * SEGMENT, k.along);
+}
+
+/** What the cat is doing, and the seconds left of it. */
+export interface Paw {
+  phase: "rest" | "warn" | "out";
+  left: number;
 }
 
 export class Race {
@@ -106,9 +132,10 @@ export class Race {
   /** Players first, in join order, then bots. */
   karts: Array<Kart>;
   readonly players: ReadonlyArray<Kart>;
-  boxes: Array<Box> = BOX_ROWS.map((p) => ({ pos: { x: p.x, y: p.y }, respawn: 0 }));
+  boxes: Array<Box> = BOX_ROWS.map(({ along, pos }) => ({ along, pos: { ...pos }, respawn: 0 }));
   traps: Array<Trap> = [];
   rockets: Array<Rocket> = [];
+  paw: Paw = { phase: "rest", left: CAT.rest[1] };
 
   private random: () => number;
   private events: Array<RaceEvent> = [];
@@ -118,6 +145,8 @@ export class Race {
   private lastBump = new Map<string, number>();
   private firstFinish: number | null = null;
   private nextId = 1;
+  /** Karts the current swipe of the paw has already caught. */
+  private swiped = new Set<string>();
 
   constructor(
     ids: Array<string>,
@@ -143,8 +172,17 @@ export class Race {
     if (!k || typeof data !== "object" || data === null) {
       return;
     }
-    if ("tilt" in data && typeof data.tilt === "number" && Number.isFinite(data.tilt)) {
-      k.controls.tilt = Math.max(-1, Math.min(1, data.tilt));
+    if ("stick" in data) {
+      const s = data.stick;
+      if (
+        typeof s === "object" &&
+        s &&
+        "x" in s &&
+        typeof s.x === "number" &&
+        Number.isFinite(s.x)
+      ) {
+        k.controls.steer = Math.max(-1, Math.min(1, s.x));
+      }
       return;
     }
     if (!("down" in data) || typeof data.down !== "boolean" || !("button" in data)) {
@@ -216,19 +254,18 @@ export class Race {
         this.falling(k, dt);
         continue;
       }
-      const before = k.along;
+      const before = { along: k.along, cut: k.cut };
       // Off-road from the previous substep's position, so each substep locates a kart once.
-      driveKart(k, dt, Math.abs(k.lateral) > TRACK.width / 2);
-      const { along, lateral } = locate(k.pos);
-      k.lateral = this.fence(k, along, lateral);
-      this.track(k, along, dt);
-      this.jumps(k, before, along);
+      driveKart(k, dt, k.cut === null && Math.abs(k.lateral) > TRACK.width / 2);
+      this.locateKart(k, dt);
+      this.jumps(k, before);
       this.pads(k);
     }
     this.collideKarts();
     this.updateBoxes(dt);
     this.updateTraps(dt);
     this.updateRockets(dt);
+    this.updatePaw(dt);
     // Only players decide the end: nobody waits for a bot or is timed out by one.
     const finished = this.players.every((k) => k.finishedAt !== null);
     const timedOut =
@@ -237,6 +274,41 @@ export class Race {
       this.phase = "done";
       this.events.push({ type: "end" });
     }
+  }
+
+  /**
+   * Finds where the kart now is, on the road or on the shortcut board, and keeps it inside the fence.
+   * A kart that leaves the board on the ground falls.
+   */
+  private locateKart(k: Kart, dt: number): void {
+    const hint = k.cut === null ? k.along : k.cut < CUT_LENGTH / 2 ? SHORTCUT.from : SHORTCUT.to;
+    const road = locate(k.pos, hint);
+    const fromRoad = distance(k.pos, pointAt(road.along).pos);
+    // The board is only looked for near its ends, or by a kart already on it.
+    const nearEnd = [SHORTCUT.from, SHORTCUT.to].some(
+      (a) => Math.abs(alongDelta(a, road.along)) < 60,
+    );
+    const board = k.cut !== null || nearEnd ? cutLocate(k.pos) : null;
+    const onBoard = board !== null && distance(k.pos, cutPointAt(board.along).pos) <= SHORTCUT.half;
+
+    if (onBoard && fromRoad > TRACK.width / 2) {
+      this.board(k, board.along, board.lateral, dt);
+    } else if (board === null || k.cut === null || fromRoad <= FENCE.offset - KART.radius) {
+      k.cut = null;
+      k.lateral = this.fence(k, road.along, road.lateral);
+      this.track(k, road.along, dt);
+    } else {
+      this.board(k, board.along, board.lateral, dt);
+      if (grounded(k)) {
+        this.fall(k);
+      }
+    }
+  }
+
+  private board(k: Kart, d: number, lateral: number, dt: number): void {
+    k.cut = d;
+    k.lateral = lateral;
+    this.track(k, cutAlong(d), dt);
   }
 
   /** Moves the kart to `along`: checkpoints, laps, finish and wrong-way timing. */
@@ -269,25 +341,42 @@ export class Race {
     }
   }
 
-  /** Launches a grounded kart that crossed a ramp lip forward; drops a grounded kart in a hole. */
-  private jumps(k: Kart, before: number, along: number): void {
-    if (!grounded(k)) {
+  /** Launches a grounded kart that crossed a ramp lip forward; drops one in the board's hole. */
+  private jumps(k: Kart, before: { along: number; cut: number | null }): void {
+    if (!grounded(k) || k.speed <= 0) {
+      if (grounded(k) && this.inHole(k)) {
+        this.fall(k);
+      }
       return;
     }
-    if (k.speed > 0 && JUMPS.some((j) => before < j.along && j.along <= along)) {
-      k.air = k.speed * JUMP.airPerSpeed;
+    const crossed =
+      k.cut === null
+        ? KICKERS.some((lip) => before.along < lip && lip <= k.along)
+        : before.cut !== null && before.cut < SHORTCUT.jump.lip && SHORTCUT.jump.lip <= k.cut;
+    if (crossed) {
+      k.air = k.flight = k.speed * (k.cut === null ? JUMP.hopPerSpeed : JUMP.airPerSpeed);
       this.events.push({ type: "jump", kartId: k.id });
-    } else if (inGap(along)) {
-      k.fall = JUMP.fallTime;
-      k.hop = 0;
-      this.events.push({ type: "fall", kartId: k.id });
+    } else if (this.inHole(k)) {
+      this.fall(k);
     }
+  }
+
+  private inHole(k: Kart): boolean {
+    const { lip, gap } = SHORTCUT.jump;
+    return k.cut !== null && k.cut >= lip && k.cut < lip + gap;
+  }
+
+  private fall(k: Kart): void {
+    k.fall = JUMP.fallTime;
+    k.hop = 0;
+    this.events.push({ type: "fall", kartId: k.id });
   }
 
   /** Boosts a grounded kart on a boost pad; a longer boost it already has is kept. */
   private pads(k: Kart): void {
     const on = PADS.some(
       (p) =>
+        k.cut === null &&
         Math.abs(alongDelta(p.along, k.along)) < PAD.length / 2 &&
         Math.abs(k.lateral - p.lateral) < PAD.width / 2 + KART.radius,
     );
@@ -296,24 +385,23 @@ export class Race {
     }
   }
 
-  /** Counts a fall down; at its end puts the kart on the road after the hole, stopped. */
+  /** Counts a fall down; at its end puts the kart back before the shortcut, stopped. */
   private falling(k: Kart, dt: number): void {
     k.fall = Math.max(0, k.fall - dt);
     if (k.fall > 0) {
       return;
     }
-    // A falling kart does not move, so it is still in the hole it fell into.
-    const jump = inGap(k.along)!;
-    const { pos, heading } = pointAt(jump.along + jump.gap + JUMP.respawnAhead);
+    const back = SHORTCUT.from - JUMP.respawnBack;
+    const { pos, heading } = pointAt(back);
     k.pos = pos;
     k.heading = heading;
     k.speed = 0;
     k.push = { x: 0, y: 0 };
     k.spin = k.air = 0;
+    k.cut = null;
+    k.lateral = 0;
     this.events.push({ type: "respawn", kartId: k.id });
-    const { along, lateral } = locate(k.pos);
-    k.lateral = lateral;
-    this.track(k, along, dt);
+    this.track(k, back, dt);
   }
 
   private collideKarts(): void {
@@ -322,7 +410,7 @@ export class Race {
       for (let j = i + 1; j < this.karts.length; j++) {
         const a = this.karts[i];
         const b = this.karts[j];
-        if (!grounded(a) || !grounded(b)) {
+        if (!grounded(a) || !grounded(b) || apart(a.along, b.along)) {
           continue;
         }
         let dx = b.pos.x - a.pos.x;
@@ -384,7 +472,8 @@ export class Race {
     const fy = Math.sin(k.heading);
     if (item === "banana" || item === "bomb") {
       const pos = { x: k.pos.x - fx * ITEM.trapBack, y: k.pos.y - fy * ITEM.trapBack };
-      this.traps.push({ id: this.nextId++, kind: item, pos, owner: k.id, age: 0 });
+      const { along, cut } = k;
+      this.traps.push({ id: this.nextId++, kind: item, pos, along, cut, owner: k.id, age: 0 });
       if (this.traps.length > ITEM.maxTraps) {
         this.traps.shift();
       }
@@ -395,6 +484,7 @@ export class Race {
         id: this.nextId++,
         pos: { x: k.pos.x, y: k.pos.y },
         heading: k.heading,
+        along: k.along,
         owner: k.id,
         target: ahead && ahead.finishedAt === null ? ahead.id : null,
         age: 0,
@@ -431,6 +521,7 @@ export class Race {
       const k = this.karts.find(
         (x) =>
           grounded(x) &&
+          !apart(t.along, x.along) &&
           (x.id !== t.owner || t.age >= ITEM.grace) &&
           near(x, t.pos, ITEM.trapRadius),
       );
@@ -456,9 +547,14 @@ export class Race {
       }
       r.pos.x += Math.cos(r.heading) * ITEM.rocketSpeed * dt;
       r.pos.y += Math.sin(r.heading) * ITEM.rocketSpeed * dt;
+      r.along = locate(r.pos, r.along).along;
       const k = this.karts.find(
         // Not `grounded`: a rocket hits an airborne kart too.
-        (x) => x.id !== r.owner && x.fall === 0 && near(x, r.pos, ITEM.rocketRadius),
+        (x) =>
+          x.id !== r.owner &&
+          x.fall === 0 &&
+          !apart(r.along, x.along) &&
+          near(x, r.pos, ITEM.rocketRadius),
       );
       if (!k) {
         return true;
@@ -468,8 +564,40 @@ export class Race {
     });
   }
 
-  /** A trap or rocket at `from` reaches `k`: a shield absorbs it, else spin (bomb: thrown away). */
-  private hit(k: Kart, by: "banana" | "bomb" | "rocket", from: Vec2): void {
+  /** The cat rests, warns, then swipes the inside of its corner, spinning what it finds there. */
+  private updatePaw(dt: number): void {
+    const paw = this.paw;
+    paw.left -= dt;
+    if (paw.left <= 0) {
+      if (paw.phase === "out") {
+        const [from, to] = CAT.rest;
+        paw.phase = "rest";
+        paw.left = from + this.random() * (to - from);
+        return;
+      }
+      paw.phase = paw.phase === "rest" ? "warn" : "out";
+      paw.left = paw.phase === "warn" ? CAT.warn : CAT.out;
+      this.swiped.clear();
+      this.events.push({ type: "paw", phase: paw.phase });
+    }
+    if (paw.phase !== "out") {
+      return;
+    }
+    for (const k of this.karts) {
+      const under =
+        grounded(k) &&
+        k.cut === null &&
+        Math.abs(alongDelta(PAW.along, k.along)) < PAW.length / 2 &&
+        k.lateral * PAW.side > -KART.radius;
+      if (under && !this.swiped.has(k.id)) {
+        this.swiped.add(k.id);
+        this.hit(k, "paw", k.pos);
+      }
+    }
+  }
+
+  /** A trap, rocket or paw at `from` reaches `k`: a shield absorbs it, else spin (bomb: thrown). */
+  private hit(k: Kart, by: Harm, from: Vec2): void {
     const blocked = k.shield > 0;
     if (blocked) {
       k.shield = 0;

@@ -3,7 +3,8 @@ import type { Vec2 } from "./track.ts";
 export type ItemKind = "banana" | "bomb" | "rocket" | "shield" | "speed";
 
 export interface Controls {
-  tilt: number;
+  /** −1…1, + turns right. */
+  steer: number;
   gas: boolean;
   brake: boolean;
 }
@@ -14,6 +15,10 @@ export interface Kart {
   heading: number;
   /** Signed, m/s, + forward. */
   speed: number;
+  /** The side it is drifting to; 0 while its wheels grip. */
+  drift: -1 | 0 | 1;
+  /** Rad it points further into the turn than it travels. */
+  slip: number;
   /** Bump velocity, decays. */
   push: Vec2;
   controls: Controls;
@@ -28,6 +33,8 @@ export interface Kart {
   item: ItemKind | null;
   /** Seconds left airborne after a ramp; no steering or speed change while > 0. */
   air: number;
+  /** Seconds the current flight lasts in all. */
+  flight: number;
   /** Seconds left of being thrown by a bomb; controls ignored while > 0. Still on the ground for the rules. */
   hop: number;
   /** Seconds left of a fall into a hole; > 0 while falling. */
@@ -35,6 +42,8 @@ export interface Kart {
   /** Track position after the last race step (kept by Race). */
   along: number;
   lateral: number;
+  /** Metres along the shortcut board; null on the road (kept by Race). */
+  cut: number | null;
   lap: number;
   nextCheckpoint: number;
   finishedAt: number | null;
@@ -60,15 +69,33 @@ export const KART = {
   pushDecay: 6,
 };
 
-/** Flight seconds per m/s at launch, fall duration, respawn distance after a hole (m). */
-export const JUMP = { airPerSpeed: 0.083, fallTime: 1, respawnAhead: 4 };
+/**
+ * A drift: the stick pushed past `on` at `speed` m/s or more starts it; easing below `off` or slowing
+ * under `end` ends it. Drifting turns `turn` times as hard and slides the kart `slip` rad, reached in
+ * `ease` s.
+ */
+export const DRIFT = {
+  on: 0.85,
+  off: 0.6,
+  speed: 15,
+  end: 10,
+  turn: 1.35,
+  slip: 0.3,
+  ease: 0.15,
+};
+
+/**
+ * Flight seconds per m/s at launch, off the board's jump and off a kicker on the road (short, so a
+ * car comes down before the next bend); fall duration; metres before the shortcut a faller restarts.
+ */
+export const JUMP = { airPerSpeed: 0.083, hopPerSpeed: 0.04, fallTime: 1, respawnBack: 8 };
 
 /** A bomb hit: push (m/s, travels push / pushDecay metres), speed kept, seconds and height of the hop. */
 export const BLAST = { push: 30, keep: 0.25, hopTime: 0.7, hopHeight: 2.2 };
 
 /**
- * On the road: neither airborne nor falling. Ramps, holes, traps and kart bumps act only on
- * grounded karts. Exceptions, which leave out only falling karts: rockets hit airborne karts,
+ * On the road: neither airborne nor falling. Ramps, the hole, traps, the paw and kart bumps act only
+ * on grounded karts. Exceptions, which leave out only falling karts: rockets hit airborne karts,
  * airborne karts collect boxes, and items can be used in the air.
  */
 export function grounded(k: Kart): boolean {
@@ -81,18 +108,22 @@ export function newKart(id: string, pos: Vec2, heading: number): Kart {
     pos: { x: pos.x, y: pos.y },
     heading,
     speed: 0,
+    drift: 0,
+    slip: 0,
     push: { x: 0, y: 0 },
-    controls: { tilt: 0, gas: false, brake: false },
+    controls: { steer: 0, gas: false, brake: false },
     spin: 0,
     boost: 0,
     shield: 0,
     behind: 0,
     item: null,
     air: 0,
+    flight: 0,
     hop: 0,
     fall: 0,
     along: 0,
     lateral: 0,
+    cut: null,
     lap: 0,
     // Karts start just behind the line: crossing it at the start is not a lap.
     nextCheckpoint: 1,
@@ -124,6 +155,19 @@ function nextSpeed(k: Kart, dt: number): number {
   return toward(k.speed, 0, KART.drag * dt);
 }
 
+function nextDrift(k: Kart): Kart["drift"] {
+  const { steer } = k.controls;
+  const side = steer > 0 ? 1 : -1;
+  const push = Math.abs(steer);
+  if (k.spin > 0 || k.hop > 0) {
+    return 0;
+  }
+  if (side === k.drift && push >= DRIFT.off && k.speed >= DRIFT.end) {
+    return k.drift;
+  }
+  return push >= DRIFT.on && k.speed >= DRIFT.speed ? side : 0;
+}
+
 /** Advances one kart by `dt` seconds of driving. Mutates `k`. */
 export function driveKart(k: Kart, dt: number, offRoad: boolean): void {
   if (k.air > 0) {
@@ -136,16 +180,21 @@ export function driveKart(k: Kart, dt: number, offRoad: boolean): void {
     // Above the cap the kart slows toward it at least at brake rate.
     k.speed = speed > cap ? Math.max(cap, Math.min(speed, k.speed - KART.brake * dt)) : speed;
 
+    k.drift = nextDrift(k);
+    k.slip = toward(k.slip, k.drift * DRIFT.slip, (DRIFT.slip / DRIFT.ease) * dt);
     if (k.spin <= 0 && k.hop <= 0) {
-      const tilt = Math.abs(k.controls.tilt) < KART.deadZone ? 0 : k.controls.tilt;
+      const steer = Math.abs(k.controls.steer) < KART.deadZone ? 0 : k.controls.steer;
       const s = Math.abs(k.speed);
       const rate = KART.turnLow + (KART.turnHigh - KART.turnLow) * Math.min(1, s / KART.maxSpeed);
-      k.heading += tilt * rate * Math.min(1, s / 4) * Math.sign(k.speed) * dt;
+      const grip = k.drift === 0 ? 1 : DRIFT.turn;
+      k.heading += steer * rate * grip * Math.min(1, s / 4) * Math.sign(k.speed) * dt;
     }
   }
 
-  k.pos.x += (Math.cos(k.heading) * k.speed + k.push.x) * dt;
-  k.pos.y += (Math.sin(k.heading) * k.speed + k.push.y) * dt;
+  // A drifting kart travels a little outward of where it points.
+  const course = k.heading - k.slip;
+  k.pos.x += (Math.cos(course) * k.speed + k.push.x) * dt;
+  k.pos.y += (Math.sin(course) * k.speed + k.push.y) * dt;
   const decay = Math.exp(-KART.pushDecay * dt);
   k.push.x *= decay;
   k.push.y *= decay;

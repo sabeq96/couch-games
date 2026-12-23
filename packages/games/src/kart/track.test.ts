@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   BOX_ROWS,
+  BRIDGE,
   CHECKPOINTS,
+  CUT_LENGTH,
   FENCE,
-  JUMPS,
+  KICKERS,
   PAD,
   PADS,
+  SHORTCUT,
   TRACK,
   TRACK_LENGTH,
+  apart,
   checkpointOf,
+  cutAlong,
+  cutPointAt,
   gridSlots,
-  inGap,
   locate,
   pointAt,
 } from "./track.ts";
@@ -44,16 +49,13 @@ function straightRun(along: number): number {
   return back + ahead;
 }
 
-/** At least 40° either way. */
-function big(t: number): boolean {
-  return Math.abs(t) >= (40 * Math.PI) / 180;
-}
-
 /** Shortest distance between two arc lengths on the closed track. */
-function apart(a: number, b: number): number {
+function between(a: number, b: number): number {
   const d = Math.abs(a - b) % TRACK_LENGTH;
   return Math.min(d, TRACK_LENGTH - d);
 }
+
+const gap = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
 
 function onRoad(p: Vec2): boolean {
   return Math.abs(locate(p).lateral) <= TRACK.width / 2;
@@ -74,14 +76,13 @@ describe("track centre line", () => {
     expect(Math.abs(heading)).toBeLessThan(0.2);
   });
 
-  it("is a lap of 1,050–1,200 m", () => {
-    expect(TRACK_LENGTH).toBeGreaterThanOrEqual(1050);
-    expect(TRACK_LENGTH).toBeLessThanOrEqual(1200);
+  it("is a lap of 1,350–1,500 m", () => {
+    expect(TRACK_LENGTH).toBeGreaterThanOrEqual(1350);
+    expect(TRACK_LENGTH).toBeLessThanOrEqual(1500);
   });
 
-  it("starts on a straight and has a back straight of at least 150 m", () => {
+  it("starts on a straight", () => {
     expect(straightRun(0)).toBeGreaterThanOrEqual(40);
-    expect(Math.max(...JUMPS.map((j) => straightRun(j.along)))).toBeGreaterThanOrEqual(150);
   });
 
   it("never turns tighter than the fence, so road edges and fences never fold", () => {
@@ -93,38 +94,16 @@ describe("track centre line", () => {
     expect(tightest).toBeGreaterThan(FENCE.offset + 2);
   });
 
-  it("has a chicane: two opposite turns of at least 40° within 60 m", () => {
-    let found = false;
-    for (let a = 0; a < TRACK_LENGTH && !found; a += 5) {
-      const first = turn(a, a + 25);
-      const second = turn(a + 30, a + 60);
-      found = big(first) && big(second) && Math.sign(first) !== Math.sign(second);
-    }
-    expect(found).toBe(true);
-  });
-
-  it("turns through two hairpins", () => {
-    const hairpins: Array<number> = [];
-    for (let a = 0; a < TRACK_LENGTH; a += 5) {
-      // Heading change over the next 80 m.
-      if (Math.abs(turn(a, a + 80)) > (5 * Math.PI) / 6) {
-        hairpins.push(a);
-      }
-    }
-    const separate = hairpins.filter((a, i) => i === 0 || a - hairpins[i - 1] > 100);
-    expect(separate).toHaveLength(2);
-  });
-
   it("locate inverts pointAt", () => {
     for (const a of [0, 0.25 * TRACK_LENGTH, 0.5 * TRACK_LENGTH, 0.9 * TRACK_LENGTH]) {
-      const { along, lateral } = locate(pointAt(a).pos);
+      const { along, lateral } = locate(pointAt(a).pos, a);
       expect(Math.abs(along - a)).toBeLessThan(1);
       expect(Math.abs(lateral)).toBeLessThan(0.1);
     }
   });
 
   it("measures lateral offset to the right of travel as positive", () => {
-    for (const a of [0.1 * TRACK_LENGTH, 0.6 * TRACK_LENGTH]) {
+    for (const a of [0.3 * TRACK_LENGTH, 0.6 * TRACK_LENGTH]) {
       const five = rightOf(a, 5);
       expect(locate(five).lateral).toBeCloseTo(5, 0);
       expect(onRoad(five)).toBe(true);
@@ -137,24 +116,62 @@ describe("track centre line", () => {
     expect(checkpointOf(TRACK_LENGTH - 0.01)).toBe(CHECKPOINTS - 1);
   });
 
-  it("road never touches itself", () => {
+  it("comes close to itself only where the bridge crosses the road", () => {
     const step = 2;
     const samples: Array<{ along: number; pos: Vec2 }> = [];
     for (let a = 0; a < TRACK_LENGTH; a += step) {
       samples.push({ along: a, pos: pointAt(a).pos });
     }
-    for (let i = 0; i < samples.length; i++) {
-      for (let j = i + 1; j < samples.length; j++) {
-        const gap = samples[j].along - samples[i].along;
-        if (Math.min(gap, TRACK_LENGTH - gap) <= 60) {
-          continue;
+    for (const [i, one] of samples.entries()) {
+      for (const other of samples.slice(i + 1)) {
+        if (between(one.along, other.along) > 60 && !apart(one.along, other.along)) {
+          expect(gap(one.pos, other.pos)).toBeGreaterThanOrEqual(2 * FENCE.offset + 4);
         }
-        const d = Math.hypot(
-          samples[i].pos.x - samples[j].pos.x,
-          samples[i].pos.y - samples[j].pos.y,
-        );
-        expect(d).toBeGreaterThanOrEqual(2 * FENCE.offset + 4);
       }
+    }
+  });
+});
+
+describe("bridge", () => {
+  it("crosses the road below it in one spot", () => {
+    expect(gap(pointAt(BRIDGE.under).pos, pointAt(BRIDGE.over).pos)).toBeLessThan(1);
+    expect(apart(BRIDGE.under, BRIDGE.over)).toBe(true);
+    expect(apart(BRIDGE.over, BRIDGE.under)).toBe(true);
+    expect(apart(BRIDGE.under, BRIDGE.under)).toBe(false);
+  });
+
+  it("keeps a kart on its own road at the crossing", () => {
+    for (const place of [BRIDGE.under, BRIDGE.over]) {
+      for (let a = place - 20; a <= place + 20; a += 2) {
+        expect(between(locate(pointAt(a).pos, a - 2).along, a)).toBeLessThan(1);
+      }
+    }
+  });
+});
+
+describe("shortcut", () => {
+  it("leaves the road and rejoins it heading the same way", () => {
+    for (const [d, along] of [
+      [0, SHORTCUT.from],
+      [CUT_LENGTH, SHORTCUT.to],
+    ]) {
+      const [cut, road] = [cutPointAt(d), pointAt(along)];
+      expect(gap(cut.pos, road.pos)).toBeLessThan(0.5);
+      expect(Math.cos(cut.heading - road.heading)).toBeGreaterThan(0.95);
+    }
+  });
+
+  it("is at least 60 m shorter than the road, and counts as the same way round", () => {
+    expect(SHORTCUT.to - SHORTCUT.from - CUT_LENGTH).toBeGreaterThanOrEqual(60);
+    expect(cutAlong(0)).toBe(SHORTCUT.from);
+    expect(cutAlong(CUT_LENGTH)).toBeCloseTo(SHORTCUT.to);
+  });
+
+  it("jumps well away from the road", () => {
+    const { lip, gap: hole } = SHORTCUT.jump;
+    for (let d = lip - 5; d <= lip + hole + 5; d++) {
+      const p = cutPointAt(d).pos;
+      expect(gap(p, pointAt(locate(p).along).pos)).toBeGreaterThan(FENCE.offset + SHORTCUT.half);
     }
   });
 });
@@ -168,8 +185,7 @@ describe("grid, boxes and scenery", () => {
       expect(onRoad(s.pos)).toBe(true);
       expect(checkpointOf(locate(s.pos).along)).toBe(CHECKPOINTS - 1);
       for (let j = i + 1; j < slots.length; j++) {
-        const o = slots[j];
-        expect(Math.hypot(s.pos.x - o.pos.x, s.pos.y - o.pos.y)).toBeGreaterThanOrEqual(3);
+        expect(gap(s.pos, slots[j].pos)).toBeGreaterThanOrEqual(3);
       }
     }
   });
@@ -177,52 +193,20 @@ describe("grid, boxes and scenery", () => {
   it("has three rows of four boxes, all on the road", () => {
     expect(BOX_ROWS).toHaveLength(12);
     for (const b of BOX_ROWS) {
-      expect(onRoad(b)).toBe(true);
+      expect(onRoad(b.pos)).toBe(true);
     }
   });
 });
 
 describe("boost pads", () => {
-  it("lie on straight road, clear of the start line, the boxes and the hole", () => {
+  it("lie on the road, clear of the start line, the boxes, the kicker and the shortcut", () => {
     expect(PADS).toHaveLength(5);
     for (const pad of PADS) {
       expect(Math.abs(pad.lateral) + PAD.width / 2).toBeLessThanOrEqual(TRACK.width / 2);
-      expect(straightRun(pad.along)).toBeGreaterThanOrEqual(30);
-      expect(apart(pad.along, 0)).toBeGreaterThanOrEqual(30);
-      for (const b of BOX_ROWS) {
-        expect(apart(pad.along, locate(b).along)).toBeGreaterThanOrEqual(30);
+      expect(between(pad.along, 0)).toBeGreaterThanOrEqual(30);
+      for (const at of [...BOX_ROWS.map((b) => b.along), ...KICKERS, SHORTCUT.from]) {
+        expect(between(pad.along, at)).toBeGreaterThanOrEqual(30);
       }
-      for (const j of JUMPS) {
-        expect(apart(pad.along, j.along)).toBeGreaterThanOrEqual(30);
-        expect(apart(pad.along, j.along + j.gap)).toBeGreaterThanOrEqual(30);
-      }
-    }
-  });
-});
-
-describe("jumps", () => {
-  it("has one 24 m hole on a straight, clear of the line and the boxes", () => {
-    expect(JUMPS).toHaveLength(1);
-    const rows = [...new Set(BOX_ROWS.map((b) => Math.round(locate(b).along)))];
-    expect(rows).toHaveLength(3);
-    for (const j of JUMPS) {
-      expect(j.gap).toBe(24);
-      expect(straightRun(j.along)).toBeGreaterThanOrEqual(j.gap + 40);
-      for (const end of [j.along, j.along + j.gap]) {
-        expect(apart(end, 0)).toBeGreaterThanOrEqual(60);
-        for (const row of rows) {
-          expect(apart(end, row)).toBeGreaterThanOrEqual(60);
-        }
-      }
-    }
-  });
-
-  it("inGap covers [along, along + gap) only", () => {
-    for (const j of JUMPS) {
-      expect(inGap(j.along)).toBe(j);
-      expect(inGap(j.along + j.gap - 0.01)).toBe(j);
-      expect(inGap(j.along - 0.01)).toBeNull();
-      expect(inGap(j.along + j.gap)).toBeNull();
     }
   });
 });

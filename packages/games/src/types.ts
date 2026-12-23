@@ -1,7 +1,4 @@
-export type ControllerLayout = "tilt" | "tilt-abx" | "stick" | "stick-aim" | "dpad";
-export interface TiltInput {
-  tilt: number; // -1…1
-}
+export type ControllerLayout = "stick" | "stick-abx" | "stick-aim" | "dpad";
 /** `stick` has length ≤ 1, x right and y down the TV. */
 export interface StickInput {
   stick: { x: number; y: number };

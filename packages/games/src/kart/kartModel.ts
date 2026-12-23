@@ -6,12 +6,12 @@ import type { Model } from "./models.ts";
 
 /**
  * The kart in kart space: forward +x, up +y, right +z, wheels on y = 0. Built from the models
- * `models/kart/` and `models/kart_wheel/`: one geometry per material, the wheels apart so they spin.
+ * `models/rc_buggy/` and `models/rc_wheel/`: one geometry per material, the wheels apart so they spin.
  */
 export interface KartModel {
-  /** Body panels, driver suit and helmet: drawn in the player colour. */
+  /** The body shell and its pennant: drawn in the player colour. */
   paint: BufferGeometry;
-  /** Dark trim, seat, chrome, gloves and visor: vertex coloured. */
+  /** Dark chassis, bumpers and chrome: vertex coloured. */
   trim: BufferGeometry;
   /** Headlights. */
   lamps: BufferGeometry;
@@ -47,14 +47,14 @@ function joined(model: Model, names: Array<string>): BufferGeometry {
 }
 
 const wheel = (r: number, width: number): BufferGeometry =>
-  joined("kart_wheel", ["tyre", "hub"]).scale(r / WHEEL.r, r / WHEEL.r, width / WHEEL.width);
+  joined("rc_wheel", ["tyre", "hub"]).scale(r / WHEEL.r, r / WHEEL.r, width / WHEEL.width);
 
 export function buildKartModel(): KartModel {
   return {
-    paint: joined("kart", ["paint"]),
-    trim: joined("kart", ["trim", "chrome", "glove", "visor", "stripe"]),
-    lamps: joined("kart", ["glow_lamps"]),
-    tails: joined("kart", ["glow_tails"]),
+    paint: joined("rc_buggy", ["paint", "flag"]),
+    trim: joined("rc_buggy", ["trim", "chrome"]),
+    lamps: joined("rc_buggy", ["glow_lamps"]),
+    tails: joined("rc_buggy", ["glow_tails"]),
     frontWheel: wheel(FRONT.r, FRONT.width),
     rearWheel: wheel(REAR.r, REAR.width),
     wheels: [

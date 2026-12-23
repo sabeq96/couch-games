@@ -34,13 +34,23 @@ describe("bumper", () => {
   it.each([
     ["rising", { ...falling(-4, 0), vel: { x: 0, y: 1, z: 0 } }],
     ["too high", falling(-4, 0, PLAYER.bumpHeight + 0.1)],
-    ["too far", falling(-4, PLAYER.reach + 0.01)],
+    ["too far to the side", falling(-4 - PLAYER.reach - 0.01, 0)],
+    ["too far in depth", falling(-4, PLAYER.reach * PLAYER.deep + 0.01)],
   ])("is nobody when the ball is %s", (_, ball) => {
     expect(bumper([p], ball, noTouches())).toBeUndefined();
   });
 
-  it("is nobody who is in the air", () => {
-    expect(bumper([{ ...p, mode: "air" }], falling(-4, 0), noTouches())).toBeUndefined();
+  it("reaches further in depth than to the side", () => {
+    expect(bumper([p], falling(-4, PLAYER.reach * PLAYER.deep - 0.01), noTouches())).toBe(p);
+  });
+
+  it("is a jumping player once the ball is below their raised hand", () => {
+    const up: Player = { ...p, mode: "air", y: 1 };
+    const under = falling(-4, 0, up.y + PLAYER.jumpPass - 0.1);
+    expect(bumper([up], under, noTouches())).toBe(up);
+    const over = falling(-4, 0, up.y + PLAYER.jumpPass + 0.1);
+    expect(bumper([up], over, noTouches())).toBeUndefined();
+    expect(bumper([up], falling(-4, 0, up.y - 0.1), noTouches())).toBeUndefined();
   });
 
   it("does not reach over the net", () => {

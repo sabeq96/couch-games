@@ -106,6 +106,7 @@ export function dive(p: Player, to: { x: number; z: number }): boolean {
 /** Puts them on the sand for `seconds`, lying along `way`, a direction of length 1. */
 export function knockDown(p: Player, seconds: number, way: { x: number; z: number }): void {
   enter(p, "down");
+  Object.assign(p, { y: 0, vy: 0, armed: 0 });
   p.downFor = seconds;
   p.heading = { ...way };
   p.stillFor = 0;
@@ -123,10 +124,10 @@ function move(p: Player, way: { x: number; z: number }, far: number): void {
 const clamp = (value: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, value));
 
-/** m across the sand from a diving player's body to `spot`. */
+/** m across the sand from a diving player's body to `spot`, depth counting for less as on foot. */
 export function fromBody(p: Player, spot: { x: number; z: number }): number {
   const dx = spot.x - p.pos.x;
   const dz = spot.z - p.pos.z;
   const along = clamp(dx * p.heading.x + dz * p.heading.z, -DIVE.back, DIVE.front);
-  return Math.hypot(dx - p.heading.x * along, dz - p.heading.z * along);
+  return Math.hypot(dx - p.heading.x * along, (dz - p.heading.z * along) / PLAYER.deep);
 }

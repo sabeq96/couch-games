@@ -276,45 +276,24 @@ describe("points", () => {
 });
 
 describe("the end", () => {
-  it("lets the rally in play score when time runs out", () => {
+  it("is for the first side to the points", () => {
     const m = make();
     lose(m, "right");
+    m.score.left = MATCH.points - 1;
     serve(m);
-    m.time = MATCH.length + 1;
     drop(m, 6.5, 0);
     const events = until(m, "point");
-    expect(m.score.left).toBe(3); // the last one in the final rush
     expect(events.at(-1)).toEqual({ type: "win", team: "left" });
     expect(until(m, "end")).toEqual([{ type: "end" }]);
     expect(m.phase).toBe("over");
   });
 
-  it("wins before the next serve when time runs out between rallies", () => {
+  it("plays on short of them", () => {
     const m = make();
-    lose(m, "right");
-    m.time = MATCH.length;
-    expect(until(m, "win")).toEqual([{ type: "rush" }, { type: "win", team: "left" }]);
-    expect(until(m, "end")).toEqual([{ type: "end" }]);
-  });
-
-  it("starts no new rally when time runs out during the serve wait", () => {
-    const m = make();
-    lose(m, "right");
+    m.score.left = MATCH.points - 2;
+    const events = lose(m, "right");
+    expect(events.map((e) => e.type)).not.toContain("win");
     run(m, () => m.phase === "serve");
-    m.time = MATCH.length;
-    const events = until(m, "end");
-    expect(events).toEqual([{ type: "rush" }, { type: "win", team: "left" }, { type: "end" }]);
-  });
-
-  it("plays exactly one more point from a tie", () => {
-    const m = make();
-    lose(m, "right");
-    lose(m, "left");
-    m.time = MATCH.length;
-    const events = lose(m, "left");
-    expect(events.at(-1)).toEqual({ type: "win", team: "right" });
-    expect(until(m, "end")).toEqual([{ type: "end" }]);
-    expect(m.score).toEqual({ left: 1, right: 3 });
   });
 
   it("gives every player their team's points, winners first", () => {

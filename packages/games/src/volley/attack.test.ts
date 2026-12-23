@@ -245,7 +245,7 @@ describe("after the third touch", () => {
     m.input("a", PRESS);
     expect(find(steps(m, MATCH.step), "spike")).toMatchObject({ id: "a" });
     m.input("c", PRESS);
-    const events = steps(m, 0.3);
+    const events = steps(m, 0.2); // a perfect one is soon down
     expect(find(events, "spike")).toBeUndefined();
     expect(find(events, "point")).toBeUndefined();
     expect(sideOf(m.ball.pos.x)).toBe("right");

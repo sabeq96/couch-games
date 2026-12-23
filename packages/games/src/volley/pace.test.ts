@@ -35,20 +35,17 @@ describe("slow motion", () => {
   it("is not without a dive, even for the ball that wins the match", () => {
     const m = dived(-5);
     m.players[0].mode = "stand";
-    m.time = MATCH.length;
+    m.score.right = MATCH.points - 1;
     expect(saving(m)).toBeUndefined();
   });
 
-  it("starts once for a dive, looking at the diver, unless calm", () => {
+  it("starts once for a dive, unless calm", () => {
     const m = dived(-5);
     const pace = createPacer(m, false);
     const calm = createPacer(m, true);
     expect(pace.step(MATCH.step)).toBeCloseTo(MATCH.step * PACE.slow);
-    expect(pace.focus).toBe(m.players[0].pos);
     expect(calm.step(MATCH.step)).toBe(MATCH.step);
-    expect(calm.focus).toBeNull();
     m.players[0].downFor = DIVE.saved;
     expect(pace.step(PACE.slowFor)).toBe(PACE.slowFor);
-    expect(pace.focus).toBeNull();
   });
 });

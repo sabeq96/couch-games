@@ -34,7 +34,7 @@ function createMatch({ container, entrants, botIds, picked, camera, hud: shown }
       driveBots(dt);
       match.update(dt);
       const events = match.takeEvents();
-      renderer.update(events, dt, pace.focus, real);
+      renderer.update(events, dt);
       hud?.update(events, real);
       return !events.some((e) => e.type === "end");
     },

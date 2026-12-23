@@ -2,7 +2,6 @@ import { PALETTE } from "@couch/theme";
 import { HUD_STYLE } from "../hudKit.ts";
 import { CARDS } from "./camera.ts";
 import type { Team } from "./court.ts";
-import { HOOKS } from "./hooks.ts";
 import { MATCH } from "./match.ts";
 import type { How, VolleyEvent, VolleyMatch } from "./match.ts";
 
@@ -34,9 +33,7 @@ const STYLE = `${HUD_STYLE}
 .volley-touches i { width: calc(1.6 * var(--u)); height: calc(1.6 * var(--u)); border-radius: 50%;
   border: calc(0.3 * var(--u)) solid var(--cream); }
 .volley-touches i.on { background: var(--cream); }
-.volley-clock { flex: 0 0 auto; padding: 0 calc(1.6 * var(--u)); font-size: calc(4.4 * var(--u));
-  font-variant-numeric: tabular-nums; }
-.volley-clock.late { color: var(--gold); }
+.volley-goal { flex: 0 0 auto; padding: 0 calc(1.6 * var(--u)); font-size: calc(4.4 * var(--u)); }
 .volley-call { position: absolute; top: 24%; left: 50%; translate: -50% -50%; white-space: nowrap;
   font-size: calc(7 * var(--u)); text-align: center; }
 .volley-call small { display: block; font-size: calc(3.6 * var(--u)); }
@@ -66,7 +63,7 @@ function dye(el: HTMLElement, color: string): void {
   el.style.setProperty("--on-color", light > 0.2 ? PALETTE.wood : PALETTE.cream);
 }
 
-/** Drawn as HTML over the 3D picture: each team's card, the clock and the calls. */
+/** Drawn as HTML over the 3D picture: each team's card, what they play to and the calls. */
 export function createHud(
   container: HTMLElement,
   match: VolleyMatch,
@@ -98,7 +95,7 @@ export function createHud(
     return { score, touches };
   };
   const left = card("left");
-  const clock = div(row, "toy-panel volley-clock");
+  div(row, "toy-panel volley-goal", `To ${MATCH.points}`);
   const cards = { left, right: card("right") };
 
   const call = div(root, "toy-big volley-call");
@@ -129,7 +126,7 @@ export function createHud(
     if (e.type === "serve") {
       sand = null;
     } else if (e.type === "spike" && !e.drop) {
-      shout(e.perfect ? "PERFECT!" : "SPIKE!", "");
+      shout(e.perfect ? "PERFECT!" : e.powered ? "POWER!" : "SPIKE!", "");
     } else if (e.type === "bump" && e.save) {
       shout("SAVE!", "");
     } else if (e.type === "block") {
@@ -141,8 +138,6 @@ export function createHud(
     } else if (e.type === "odd") {
       const balloon = e.kind === "balloon";
       shout(balloon ? "BALLOON!" : "POTATO!", "");
-    } else if (e.type === "rush") {
-      shout("x2", "");
     } else if (e.type === "sand") {
       sand = e.in ? "in" : "out";
     } else if (e.type === "point") {
@@ -151,20 +146,6 @@ export function createHud(
       shout(e.worth > 1 ? `${what} x${e.worth}` : what, `${names(e.team)} score`);
     } else if (e.type === "win") {
       shout("Winners!", names(e.team), Infinity);
-    }
-  };
-
-  let shownClock = "";
-  const updateClock = () => {
-    const rest = Math.max(0, Math.ceil(MATCH.length - match.time));
-    const level = rest === 0 && match.score.left === match.score.right;
-    const text = level
-      ? "Next point wins"
-      : `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}`;
-    if (text !== shownClock) {
-      shownClock = text;
-      clock.textContent = text;
-      clock.classList.toggle("late", rest <= HOOKS.rush);
     }
   };
 
@@ -189,7 +170,6 @@ export function createHud(
         const count = match.touches.team === team ? match.touches.count : 0;
         touches.forEach((dot, i) => dot.classList.toggle("on", i < count));
       }
-      updateClock();
     },
     dispose() {
       root.remove();

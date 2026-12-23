@@ -1,4 +1,4 @@
-import { BALL, clearingTime, hurry, launch, stretch } from "./ball.ts";
+import { BALL, clearingTime, hurry, landing, launch, stretch } from "./ball.ts";
 import type { Ball } from "./ball.ts";
 import { COURT, sideOf } from "./court.ts";
 import type { Spot, Team } from "./court.ts";
@@ -27,6 +27,14 @@ export function aimOf(team: Team, stick: Spot): Spot {
   };
 }
 
+/** Slows a ball that would be down too soon to answer. */
+function answerable(ball: Ball): void {
+  const { time } = landing(ball);
+  if (time < ATTACK.quickest) {
+    hurry(ball, ATTACK.quickest / time);
+  }
+}
+
 /** 1 at the top of the jump, 0 at take-off and back on the sand. */
 export const spikePower = (p: Player): number => Math.max(0, 1 - Math.abs(p.vy) / PLAYER.jump);
 
@@ -42,20 +50,23 @@ export function spiker(players: Array<Player>, ball: Ball, touches: Touches): Pl
         p.mode === "air" &&
         p.armed > 0 &&
         mayPlay(p, ball, touches) &&
-        Math.hypot(across(p, ball), pos.y - p.y - PLAYER.height) <= ATTACK.reach,
+        Math.hypot(across(p, pos), pos.y - p.y - PLAYER.height) <= ATTACK.reach,
     ),
     ball,
   );
 }
 
 /**
- * Hits the ball over, where the stick aims. `quicker` multiplies the flight time. When `timed`,
- * anything but a drop shot is `big`: at super speed. Both speed up the arc that clears the net.
+ * Hits the ball over, where the stick aims. `quicker` multiplies the flight time. A drop shot is never stronger. Otherwise a `strength` flies at its own speed:
+ * `super` for a perfect one, which is `big`, `power` for a power one. Both speed up the arc that clears
+ * the net.
  */
-export function spike(ball: Ball, p: Player, quicker: number, timed: boolean) {
+export function spike(ball: Ball, p: Player, quicker: number, strength: "power" | "super" | null) {
   const power = spikePower(p);
   const drop = p.stick.x * toward(p.team) <= -ATTACK.pulled;
-  const big = timed && !drop;
+  const strong = drop ? null : strength;
+  const big = strong === "super";
+  const powered = strong === "power";
   const to = aimOf(p.team, p.stick);
   if (Math.abs(ball.pos.x) < ATTACK.netZone) {
     ball.pos.y = Math.max(ball.pos.y, ATTACK.lift);
@@ -63,8 +74,9 @@ export function spike(ball: Ball, p: Player, quicker: number, timed: boolean) {
   const wanted = drop ? ATTACK.drop : ATTACK.slow + (ATTACK.fast - ATTACK.slow) * power;
   const time = clearingTime(ball.pos, to, wanted * stretch(ball), ball.gravity);
   ball.vel = launch(ball.pos, to, time, ball.gravity, ball.drift);
-  hurry(ball, big ? Math.min(1, HOOKS.super / time) : quicker);
-  return { power, drop, big };
+  hurry(ball, strong ? Math.min(1, HOOKS[strong] / time) : quicker);
+  answerable(ball);
+  return { power, drop, big, powered };
 }
 
 /** Who blocks a ball that has just come over the net. */
@@ -92,6 +104,7 @@ export function rebound(ball: Ball, p: Player, quicker: number): void {
   const to = { x: back * BLOCK.back, z: Math.max(-depth, Math.min(depth, ball.pos.z)) };
   ball.vel = launch(ball.pos, to, BLOCK.flight * stretch(ball), ball.gravity, ball.drift);
   hurry(ball, quicker);
+  answerable(ball);
 }
 
 /** Who plays the ball out of a dive. */

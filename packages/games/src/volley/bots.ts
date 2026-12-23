@@ -8,6 +8,7 @@ import { MATCH } from "./match.ts";
 import type { VolleyMatch } from "./match.ts";
 import { DIVE, NET_GAP, PLAYER } from "./player.ts";
 import type { Player } from "./player.ts";
+import { across } from "./touch.ts";
 
 const NAMES = [
   "Mango",
@@ -46,11 +47,11 @@ const BOT = {
   /** How early it takes off, in rises of a jump: under 1 it is late. */
   takeOff: [0.5, 1.2] as Range,
   /** Share of its attacks that are drop shots. */
-  drops: 0.4,
-  /** Share of its spikes it holds back to the top of the jump. */
-  patient: 0.05,
+  drops: 0.45,
   /** Share of flights on which it will dive for a ball it cannot walk to. */
   dives: 0.5,
+  /** Share of its spikes it holds back to the top of the jump. */
+  patient: 0.05,
   /** How far the stick goes across to aim an attack. */
   aimAcross: 0.8,
   /** m from the meeting point at which it will still jump for it. */
@@ -201,7 +202,7 @@ export function createBots(
     const away = (p: Player) => Math.hypot(p.pos.x - at.x, p.pos.z - at.z);
     const order = (p: Player) => match.players.indexOf(p);
     const idle = (p: Player) =>
-      !ids.includes(p.id) && p.stillFor > BOT.idle && away(p) > PLAYER.reach;
+      !ids.includes(p.id) && p.stillFor > BOT.idle && across(p, at) > PLAYER.reach;
     return match.players.every(
       (p) =>
         p === me ||

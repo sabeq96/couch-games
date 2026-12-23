@@ -13,7 +13,7 @@ import {
 } from "three";
 import type { BufferGeometry, Material, Scene } from "three";
 import { FONT, PALETTE } from "@couch/theme";
-import { BALL } from "./ball.ts";
+import { BALL, landing } from "./ball.ts";
 import type { Vec3 } from "./ball.ts";
 import { CRAB } from "./crab.ts";
 import { drawnBall, drawnPlayer } from "./drawn.ts";
@@ -32,8 +32,8 @@ const SQUASH = 0.22;
 /** s to tip over into a dive or a fall, and to get up again. */
 const TIP = 0.15;
 const RISE = 0.25;
-/** How much wider a floor ring flashes on a perfect receive, and for how many s. */
-const POP = { size: 0.9, time: 0.35 };
+/** How much wider the floor ring that flashes on a perfect receive, and for how many s. */
+const POP = { size: 0.6, time: 0.35 };
 /** The stars round a dizzy head: m out and above the player's feet, rad/s. */
 const STARS = { count: 3, round: 0.45, up: 1.75, spin: 7, size: 0.09 };
 /** Its model is this wide, in m, and it is drawn as wide as what trips. */
@@ -43,6 +43,8 @@ const SCUTTLE = { turn: 0.18, bob: 0.05, speed: 11 };
 /** m above the player's feet of the name over someone lying down. */
 const LOW_TAG = 1;
 const RING = { inner: 0.45, outer: 0.62 };
+/** The landing ring, and the pale rim that keeps it readable on dark and wet sand. */
+const MARK = { inner: 0.36, outer: 0.52, rim: 0.62, dot: 0.13 };
 /** m above the sand, so that flat things do not flicker: lines, shadows, rings. */
 const FLOOR = { shadow: 0.03, ring: 0.04 };
 const TAG = { wide: 2.4, tall: 0.6, above: 0.45, pixels: 128 };
@@ -124,8 +126,8 @@ function crabModel(keep: (...made: Array<{ dispose(): void }>) => void): Group {
 }
 
 /**
- * The players (with a floor ring and their name), the ball, the shadow straight under each of them,
- * and the crab.
+ * The players (with their name, and a floor ring that flashes on a perfect receive), the ball, the shadow straight under each of them,
+ * the ring where the ball will come down, and the crab.
  */
 export function createPlayers(
   scene: Scene,
@@ -197,6 +199,13 @@ export function createPlayers(
   );
   // It casts no shadow from the sun: that one falls aside and reads as where the ball is.
   const ballShadow = keep(decal(new CircleGeometry(BALL.radius, 24), PALETTE.wood, 0.45));
+  const mark = keep(decal(new RingGeometry(MARK.inner, MARK.outer, 32), PALETTE.brick, 0.9));
+  const rim = keep(decal(new RingGeometry(MARK.outer, MARK.rim, 32), PALETTE.cream, 0.95));
+  rim.rotation.x = 0; // it lies in the mark, which is already flat
+  // A dot in the middle tells it from the ring that flashes round a player.
+  const dot = keep(decal(new CircleGeometry(MARK.dot, 16), PALETTE.brick, 0.9));
+  dot.rotation.x = 0;
+  mark.add(rim, dot);
   const crab = crabModel((...made) => parts.push(...made));
   // A dark edge, so that a pale ball reads on pale sand and against the snow.
   const edge = new MeshBasicMaterial({ color: PALETTE.wood, side: BackSide, transparent: true });
@@ -210,7 +219,7 @@ export function createPlayers(
     thrown.renderOrder = 1;
     outline.renderOrder = 1;
   }
-  group.add(ball, potato, ballShadow, crab);
+  group.add(ball, potato, ballShadow, mark, crab);
 
   const at: Vec3 = { x: 0, y: 0, z: 0 };
   let time = 0;
@@ -237,6 +246,7 @@ export function createPlayers(
         seen.bump = bumped ? 1 : Math.max(0, seen.bump - dt / SWING);
         const perfect = events.some((e) => e.type === "bump" && e.clean && e.id === id);
         seen.pop = perfect ? 1 : Math.max(0, seen.pop - dt / POP.time);
+        ring.visible = seen.pop > 0;
         ring.scale.setScalar(1 + POP.size * seen.pop);
         seen.x = x;
         seen.z = z;
@@ -272,6 +282,11 @@ export function createPlayers(
       crab.position.set(match.crab.pos.x, Math.abs(rock) * SCUTTLE.bob, match.crab.pos.z);
       crab.rotation.y = rock * SCUTTLE.turn;
       ballShadow.position.set(x, FLOOR.shadow, z);
+      mark.visible = match.phase === "rally";
+      if (mark.visible) {
+        const to = landing(match.ball);
+        mark.position.set(to.x, FLOOR.ring, to.z);
+      }
     },
     dispose() {
       scene.remove(group);

@@ -47,23 +47,6 @@ describe("VolleyCamera", () => {
     expect(at(0, 3).y).toBeLessThan(at(0, -3).y);
   });
 
-  it("moves in on a spot without turning, keeps it in the picture, and comes back", () => {
-    const view = new VolleyCamera();
-    view.resize(1280, 720);
-    const home = view.camera.position.clone();
-    const turn = view.camera.rotation.x;
-    const spot = { x: -7, z: 3 };
-    view.push(spot, 2);
-    view.camera.updateMatrixWorld();
-    const seen = new Vector3(spot.x, 0, spot.z).project(view.camera);
-    expect(Math.abs(seen.x)).toBeLessThan(0.3);
-    expect(Math.abs(seen.y)).toBeLessThan(0.3);
-    expect(view.camera.position.y).toBeLessThan(home.y * 0.8);
-    expect(view.camera.rotation.x).toBe(turn);
-    view.push(null, 2);
-    expect(view.camera.position.distanceTo(home)).toBeCloseTo(0);
-  });
-
   it("survives a container without a size", () => {
     const view = new VolleyCamera();
     view.resize(0, 0);

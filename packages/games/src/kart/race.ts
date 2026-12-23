@@ -11,7 +11,7 @@ import {
   KICKERS,
   PAD,
   PADS,
-  PAW,
+  POUNCE,
   SEGMENT,
   SHORTCUT,
   TRACK,
@@ -31,7 +31,7 @@ import { RACE, CAT } from "./config.ts";
 
 export { RACE, CAT };
 
-export type Harm = "banana" | "bomb" | "rocket" | "paw";
+export type Harm = "banana" | "bomb" | "rocket" | "cat";
 
 export type RaceEvent =
   | { type: "go" }
@@ -41,7 +41,7 @@ export type RaceEvent =
   | { type: "pickup"; kartId: string; item: ItemKind }
   | { type: "use"; kartId: string; item: ItemKind }
   | { type: "hit"; kartId: string; by: Harm; blocked: boolean }
-  | { type: "paw"; phase: "warn" | "out" }
+  | { type: "cat"; phase: "warn" | "out" }
   | { type: "jump"; kartId: string }
   | { type: "fall"; kartId: string }
   | { type: "respawn"; kartId: string }
@@ -109,9 +109,11 @@ export function progress(k: Kart): number {
 }
 
 /** What the cat is doing, and the seconds left of it. */
-export interface Paw {
+export interface Cat {
   phase: "rest" | "warn" | "out";
   left: number;
+  /** The side of the road it is on, as the lateral sign; it swaps with every jump. */
+  side: number;
 }
 
 export class Race {
@@ -124,7 +126,7 @@ export class Race {
   boxes: Array<Box> = BOX_ROWS.map(({ along, pos }) => ({ along, pos: { ...pos }, respawn: 0 }));
   traps: Array<Trap> = [];
   rockets: Array<Rocket> = [];
-  paw: Paw = { phase: "rest", left: CAT.rest[1] };
+  cat: Cat = { phase: "rest", left: CAT.rest[1], side: POUNCE.side };
 
   private random: () => number;
   private events: Array<RaceEvent> = [];
@@ -134,8 +136,8 @@ export class Race {
   private lastBump = new Map<string, number>();
   private firstFinish: number | null = null;
   private nextId = 1;
-  /** Karts the current swipe of the paw has already caught. */
-  private swiped = new Set<string>();
+  /** Karts the cat's current jump has already caught. */
+  private pounced = new Set<string>();
 
   constructor(
     ids: Array<string>,
@@ -254,7 +256,7 @@ export class Race {
     this.updateBoxes(dt);
     this.updateTraps(dt);
     this.updateRockets(dt);
-    this.updatePaw(dt);
+    this.updateCat(dt);
     // Only players decide the end: nobody waits for a bot or is timed out by one.
     const finished = this.players.every((k) => k.finishedAt !== null);
     const timedOut =
@@ -553,39 +555,42 @@ export class Race {
     });
   }
 
-  /** The cat rests, warns, then swipes the inside of its corner, spinning what it finds there. */
-  private updatePaw(dt: number): void {
-    const paw = this.paw;
-    paw.left -= dt;
-    if (paw.left <= 0) {
-      if (paw.phase === "out") {
+  /** The cat rests, warns, then jumps across the road, spinning what it lands on. */
+  private updateCat(dt: number): void {
+    const cat = this.cat;
+    cat.left -= dt;
+    if (cat.left <= 0) {
+      if (cat.phase === "out") {
         const [from, to] = CAT.rest;
-        paw.phase = "rest";
-        paw.left = from + this.random() * (to - from);
+        cat.phase = "rest";
+        cat.left = from + this.random() * (to - from);
+        // It is across now, and jumps back the other way.
+        cat.side = -cat.side;
         return;
       }
-      paw.phase = paw.phase === "rest" ? "warn" : "out";
-      paw.left = paw.phase === "warn" ? CAT.warn : CAT.out;
-      this.swiped.clear();
-      this.events.push({ type: "paw", phase: paw.phase });
+      cat.phase = cat.phase === "rest" ? "warn" : "out";
+      cat.left = cat.phase === "warn" ? CAT.warn : CAT.out;
+      this.pounced.clear();
+      this.events.push({ type: "cat", phase: cat.phase });
     }
-    if (paw.phase !== "out") {
+    const down = cat.phase === "out" && cat.left >= CAT.leap && cat.left <= CAT.out - CAT.leap;
+    if (!down) {
       return;
     }
     for (const k of this.karts) {
       const under =
         grounded(k) &&
         k.cut === null &&
-        Math.abs(alongDelta(PAW.along, k.along)) < PAW.length / 2 &&
-        k.lateral * PAW.side > -KART.radius;
-      if (under && !this.swiped.has(k.id)) {
-        this.swiped.add(k.id);
-        this.hit(k, "paw", k.pos);
+        Math.abs(alongDelta(POUNCE.along, k.along)) < POUNCE.length / 2 &&
+        k.lateral * cat.side > -KART.radius;
+      if (under && !this.pounced.has(k.id)) {
+        this.pounced.add(k.id);
+        this.hit(k, "cat", k.pos);
       }
     }
   }
 
-  /** A trap, rocket or paw at `from` reaches `k`: a shield absorbs it, else spin (bomb: thrown). */
+  /** A trap, rocket or the cat at `from` reaches `k`: a shield absorbs it, else spin (bomb: thrown). */
   private hit(k: Kart, by: Harm, from: Vec2): void {
     const blocked = k.shield > 0;
     if (blocked) {

@@ -4,19 +4,23 @@ import { CUT_LENGTH, TRACK_LENGTH } from "./track.ts";
 const HEIGHTS: ReadonlyArray<readonly [number, number]> = [
   [0, 0],
   // Into the sandbox, and out of it again after the hop.
-  [250, 0],
-  [292, 3],
-  [348, 3],
-  [392, 0],
-  // Up the board to the bridge, and down the slide.
-  [750, 0],
-  [862, 10],
-  [920, 10],
-  [1000, 0],
+  [560, 0],
+  [600, 3],
+  [660, 3],
+  [705, 0],
+  // Up the board onto the U-turn, over the run home twice, and down the slide.
+  [1205, 0],
+  [1345, 10],
+  [1580, 10],
+  [1705, 0],
 ];
 
-/** The shortcut board: how high it lies, and over how many metres it gets there from either end. */
-export const BOARD = { height: 2.4, rise: 24 };
+/**
+ * The shortcut board: how high it lies, and the metres from either end it lies `flat` on the ground
+ * and then takes to `rise`. Flat for as long as it shares the road, where karts are still drawn on
+ * the road: any higher and they would pass under it.
+ */
+export const BOARD = { height: 2.4, flat: 30, rise: 20 };
 
 const smoothstep = (t: number) => {
   const c = Math.min(1, Math.max(0, t));
@@ -43,7 +47,7 @@ export function roadSlope(along: number): number {
 
 /** Height (m) of the board `d` metres along it. */
 export function boardHeight(d: number): number {
-  return BOARD.height * smoothstep(Math.min(d, CUT_LENGTH - d) / BOARD.rise);
+  return BOARD.height * smoothstep((Math.min(d, CUT_LENGTH - d) - BOARD.flat) / BOARD.rise);
 }
 
 /** Height (m) of what a kart drives on: the board if `cut` says so, else the road. */

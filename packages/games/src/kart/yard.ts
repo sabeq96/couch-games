@@ -30,10 +30,10 @@ import { clearOfOthers } from "./road.ts";
 import type { Air, Chunks } from "./shader.ts";
 import { RIM, shade } from "./shader.ts";
 import { roadHeight } from "./terrain.ts";
+import { buildPieces, clearOfPieces } from "./setpieces.ts";
 import type { Vec2 } from "./track.ts";
 import {
   FENCE,
-  PAW,
   SHORTCUT,
   TRACK_BOUNDS,
   TRACK_LENGTH,
@@ -54,8 +54,8 @@ const DUSK_SNOW = "#93aef4";
 
 /** Where the flat things on the lawn lie: their middle and size. */
 const POOL = { ...cutPointAt(SHORTCUT.jump.lip + SHORTCUT.jump.gap / 2).pos, r: 21 };
-const MUD = { x: 122, y: 88, r: 17 };
-const VEG = { x: -196, y: 8, w: 40, h: 50 };
+const MUD = { x: 135, y: 74, r: 17 };
+const VEG = { x: -180, y: 62, w: 40, h: 44 };
 
 export interface Yard {
   objects: Array<Object3D>;
@@ -74,12 +74,6 @@ const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
 function fromRoad(p: Vec2): number {
   const road = dist(p, pointAt(locate(p).along).pos);
   return Math.min(road, dist(p, cutPointAt(cutLocate(p).along).pos) + 4);
-}
-
-/** Heading from `p` to the nearest road. */
-function toRoad(p: Vec2): number {
-  const to = pointAt(locate(p).along).pos;
-  return Math.atan2(to.y - p.y, to.x - p.x);
 }
 
 /** Stripes mown into the lawn, one soft wide pattern. */
@@ -140,15 +134,56 @@ function bear(jelly: string): BufferGeometry {
   return whole;
 }
 
+/** The pineapple sumo standing, arms a little out; faces +x. Its limbs hang from their joints. */
+function sumo(belt: string): BufferGeometry {
+  const parts = MODELS.get("pineapple");
+  const at = (names: Array<string>, x: number, y: number, z: number, lean = 0) =>
+    mergeModel(
+      parts,
+      Object.fromEntries(
+        [...parts].map(([n, p]) => [
+          n,
+          names.includes(n) ? (n.startsWith("belt_") ? belt : p.color) : null,
+        ]),
+      ),
+    )
+      .rotateY(Math.PI / 2)
+      .rotateX(lean)
+      .translate(x, y, z);
+  const torso = ["skin_torso", "rind_marks", "belt_waist", "edge_waist", "face", "glint", "cheek"];
+  const pieces = [
+    at(torso, 0, 0, 0),
+    at(["leaves"], 0.07, 1.6, 0),
+    at(["belt_strands"], 0.57, 0.6, 0),
+  ];
+  const [spread, arm] = [0.3, 0.36];
+  for (const s of [-1, 1]) {
+    pieces.push(
+      at(["skin_arm"], -0.02, 1.36, s * 0.55, -s * spread),
+      at(["skin_fore"], -0.02, 1.36 - arm * Math.cos(spread), s * (0.55 + arm * Math.sin(spread))),
+      at(["skin_thigh"], 0, 0.6, s * 0.33),
+      at(["skin_shin"], 0, 0.31, s * 0.33),
+      at(["skin_foot"], 0, 0.12, s * 0.33),
+    );
+  }
+  const whole = mergeGeometries(pieces);
+  pieces.forEach((p) => p.dispose());
+  return whole;
+}
+/** The belts the watching sumos wear. */
+const BELTS = ["#2f6fd0", "#d9534f", "#7a5bb5"];
+
 /** Model, x, y, heading, size. */
 type Thing = readonly [Model, number, number, number, number];
 
 /** A garden hose: left where it was dropped, coiled at its tap end. */
 function hose(): BufferGeometry {
+  // Where it lies, m south of the middle of the map.
+  const south = 35;
   const coil = Array.from({ length: 40 }, (_, i) => {
     const a = (i / 40) * 5 * Math.PI;
     const r = 4 + i * 0.09;
-    return new Vector3(-163 + Math.cos(a) * r, 0.5 + (i % 3) * 0.05, 52 + Math.sin(a) * r);
+    return new Vector3(-163 + Math.cos(a) * r, 0.5 + (i % 3) * 0.05, 52 + south + Math.sin(a) * r);
   });
   const run = [
     [-164, 44],
@@ -156,41 +191,40 @@ function hose(): BufferGeometry {
     [-170, 18],
     [-166, -2],
     [-172, -12],
-  ].map(([x, z]) => new Vector3(x, 0.45, z));
+  ].map(([x, z]) => new Vector3(x, 0.45, z + south));
   return new TubeGeometry(new CatmullRomCurve3([...coil, ...run]), 400, 0.45, 8);
 }
 
 /** The big things, placed by hand beside what they belong to. */
 const THINGS: ReadonlyArray<Thing> = [
   // Patio.
-  ["lemonade", -150, 72, 0, 1.4],
-  ["mug", -138, 78, 2.4, 2.4],
-  ["mug", -64, 122, -0.6, 2.4],
-  ["sneaker", -112, 128, 2.9, 2],
-  ["sneaker", -122, 134, 3.4, 2],
-  ["watering_can", -40, 112, 2.6, 1.6],
+  ["lemonade", -150, 66, 0, 1.4],
+  ["mug", -134, 72, 2.4, 2.4],
+  ["mug", -58, 134, -0.6, 2.4],
+  ["sneaker", -112, 140, 2.9, 2],
+  ["watering_can", -40, 136, 2.6, 1.6],
   // Sandbox.
-  ["sandcastle", 135, -68, 0.5, 4],
-  ["bucket", 112, -62, -0.3, 3.4],
-  ["toy_spade", 158, -62, 1.2, 2.2],
-  ["dump_truck", 172, -56, 2.2, 2],
-  ["bucket", 70, -112, 1.4, 2.6],
+  ["sandcastle", 150, 10, 0.5, 4],
+  ["bucket", 120, -5, -0.3, 3.4],
+  ["toy_spade", 172, 4, 1.2, 2.2],
+  ["dump_truck", 110, 2, 2.2, 2],
+  ["bucket", 190, -10, 1.4, 2.6],
   // Mud.
-  ["flip_flop", 104, 86, 0.7, 3],
-  ["flip_flop", 112, 74, 0.2, 3],
-  ["dump_truck", 140, 90, -2.4, 1.6],
+  ["flip_flop", 130, 72, 0.7, 3],
+  ["flip_flop", 143, 64, 0.2, 3],
+  ["dump_truck", 155, 84, -2.4, 1.6],
   // Vegetable patch.
-  ["watering_can", -168, -20, 2.2, 2],
-  ["herb_pot", -172, 34, 0, 1.6],
-  ["herb_pot", -180, 45, 1, 1.3],
-  // Round the middle of each loop.
-  ["sneaker", 126, 30, 0.8, 2.6],
-  ["dump_truck", -120, 10, 0.4, 2.4],
-  ["sandcastle", -88, -40, -0.6, 2.4],
-  ["mug", 150, 20, 1.2, 3],
-  ["lemonade", 100, -30, 0, 1.2],
-  ["bucket", -140, -40, 0.4, 2.8],
-  ["flip_flop", -60, 8, -1.2, 3],
+  ["watering_can", -148, 70, 2.2, 2],
+  ["herb_pot", -146, 52, 0, 1.6],
+  ["herb_pot", -138, 42, 1, 1.3],
+  // In the bends.
+  ["sneaker", 190, 72, 0.8, 2.6],
+  ["dump_truck", -115, 40, 0.4, 2.4],
+  ["sandcastle", -40, -55, -0.6, 2.4],
+  ["mug", 180, 74, 1.2, 3],
+  ["lemonade", 55, 40, 0, 1.2],
+  ["bucket", -215, -45, 0.4, 2.8],
+  ["flip_flop", -45, 80, -1.2, 3],
 ];
 
 /** Along the lap and which side the gummy bears stand to watch. */
@@ -199,10 +233,10 @@ const CROWDS: ReadonlyArray<readonly [along: number, side: 1 | -1, count: number
   [-18, -1, 8],
   [20, 1, 5],
   [430, -1, 6],
-  [600, -1, 5],
-  [730, -1, 5],
-  [1080, 1, 7],
-  [1300, -1, 6],
+  [620, -1, 5],
+  [760, -1, 5],
+  [1825, 1, 7],
+  [2005, -1, 6],
 ];
 const JELLIES = ["#e2925f", "#9bbf6a", "#cfa3c8", "#e8c96a", "#8fbfc4"];
 
@@ -253,7 +287,7 @@ function flats(snow: string | null, wet: boolean): Tris {
 
 /** The sandbox on the lawn: round the stretch where the road climbs into it. */
 function sandbox() {
-  const spots = Array.from({ length: 15 }, (_, i) => pointAt(250 + i * 10).pos);
+  const spots = Array.from({ length: 16 }, (_, i) => pointAt(560 + i * 10).pos);
   const [xs, ys] = [spots.map((p) => p.x), spots.map((p) => p.y)];
   const room = 24;
   const [x0, x1] = [Math.min(...xs) - room / 2, Math.max(...xs) + room / 2];
@@ -412,7 +446,7 @@ export function buildYard({ time, weather }: Conditions, air: Air): Yard {
     put(name, stand(x, 0, y, heading, size));
   }
   put("ball", stand(POOL.x - 12, 1.9, POOL.y + 6, 0, 40));
-  put("ball", stand(70, 2.1, -20, 0, 45));
+  put("ball", stand(45, 2.1, 65, 0, 45));
   // Vegetables in their rows.
   for (let i = 0; i < 5; i++) {
     const x = VEG.x - 16 + i * 8;
@@ -428,9 +462,6 @@ export function buildYard({ time, weather }: Conditions, air: Air): Yard {
       }
     }
   }
-  // The cat lies at its corner and watches.
-  const cat = offset(PAW.along, PAW.side * (FENCE.offset + 9));
-  put("cat", stand(cat.pos.x, 0, cat.pos.y, toRoad(cat.pos), 1.5));
   // Flags where the shortcut leaves the road.
   for (const s of [-1, 1]) {
     const mouth = cutPointAt(30);
@@ -441,9 +472,19 @@ export function buildYard({ time, weather }: Conditions, air: Air): Yard {
     put("flag", stand(x, 0, y, mouth.heading, 1.1));
   }
 
+  const pieces = buildPieces({ time, weather }, air);
+  for (const mesh of [...pieces.meshes, ...pieces.instanced]) {
+    add(mesh);
+  }
+  for (const material of pieces.materials) {
+    materials.add(material);
+  }
+  instanced.push(...pieces.instanced);
+
   // Small things strewn over the lawn, clear of the road and of the flat things.
   const free = (p: Vec2, room: number) =>
     fromRoad(p) > room &&
+    clearOfPieces(p) &&
     dist(p, POOL) > POOL.r + 3 &&
     dist(p, MUD) > MUD.r + 2 &&
     !(Math.abs(p.x - VEG.x) < VEG.w / 2 + 2 && Math.abs(p.y - VEG.y) < VEG.h / 2 + 2);
@@ -482,7 +523,9 @@ export function buildYard({ time, weather }: Conditions, air: Air): Yard {
       p = { x: b.minX - edge, y: b.maxY + edge - (d - w) };
     }
     if (free(p, 22)) {
-      put(i % 2 === 0 ? "round" : "bushy", stand(p.x, 0, p.y, random() * 6, 2.4 + random()));
+      // As tall as the tree with the swing; the two models stand 5.23 and 4.3 m at size 1.
+      const [tree, height] = i % 2 === 0 ? (["round", 5.23] as const) : (["bushy", 4.3] as const);
+      put(tree, stand(p.x, 0, p.y, random() * 6, (42 + random() * 8) / height));
     }
   }
   for (const [name, at] of byModel) {
@@ -494,8 +537,9 @@ export function buildYard({ time, weather }: Conditions, air: Air): Yard {
     scatter(geometry, at, name !== "daisy" && name !== "flowers");
   }
 
-  // Gummy bears come to watch.
+  // Gummy bears come to watch, and pineapple sumos among them.
   const bears = JELLIES.map((): Array<Matrix4> => []);
+  const sumos = BELTS.map((): Array<Matrix4> => []);
   for (const [along, s, count] of CROWDS) {
     for (let i = 0; i < count; i++) {
       const a = along + i * 2.8 + random();
@@ -503,13 +547,15 @@ export function buildYard({ time, weather }: Conditions, air: Air): Yard {
       const { pos, heading } = offset(a, lateral);
       if (roadHeight(a) < 0.5 && clearOfOthers(pos, (a + TRACK_LENGTH) % TRACK_LENGTH, 14)) {
         const turn = heading - (s * Math.PI) / 2 + (random() - 0.5) * 0.6;
-        bears[Math.floor(random() * JELLIES.length)].push(
+        const crowd = i % 3 === 1 ? sumos : bears;
+        crowd[Math.floor(random() * crowd.length)].push(
           stand(pos.x, 0, pos.y, turn, 1.3 + random() * 0.3),
         );
       }
     }
   }
   bears.forEach((at, i) => scatter(bear(JELLIES[i]), at));
+  sumos.forEach((at, i) => scatter(sumo(BELTS[i]), at));
 
   // Tufts of grass, taller than the cars, well off the road.
   const blade = new ConeGeometry(0.3, 1.6, 4).translate(0, 0.8, 0);

@@ -2,7 +2,7 @@ import { Scene } from "three";
 import type { Conditions } from "../home/conditions.ts";
 import type { Actors } from "./actors.ts";
 import { createActors } from "./actors.ts";
-import { createCatPaw } from "./cat.ts";
+import { createCat } from "./cat.ts";
 import { createEffects } from "./effects.ts";
 import type { Picture } from "./picture.ts";
 import { createPicture } from "./picture.ts";
@@ -32,7 +32,7 @@ export function createRaceScene(
   const actors = createActors(scene, race, colors, conditions.time, world.air);
   const effects = createEffects(scene, race, conditions, world.air);
   const skids = createSkids(scene, race);
-  const paw = createCatPaw(scene, race, world.air);
+  const cat = createCat(scene, race, world.air);
   return {
     picture,
     world,
@@ -40,7 +40,7 @@ export function createRaceScene(
       const poses = actors.sync(dt);
       effects.update(events, poses, dt);
       skids.update(poses.map((p) => p.lift));
-      paw.update(dt);
+      cat.update(dt);
       world.update(dt);
       return poses;
     },
@@ -48,7 +48,7 @@ export function createRaceScene(
       actors.dispose();
       effects.dispose();
       skids.dispose();
-      paw.dispose();
+      cat.dispose();
       world.dispose();
       picture.dispose();
     },

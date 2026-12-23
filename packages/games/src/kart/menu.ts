@@ -10,7 +10,7 @@ Hold B: brake, then reverse
 X: use your item
 
 The game
-3 laps, first to finish wins.
+2 laps, first to finish wins.
 Bots fill the grid to 8 cars.
 The pool board is a shortcut.
 Fall in and you lose time.
@@ -22,7 +22,7 @@ Banana: drop it, spins cars out
 Balloon: drop it, throws cars away
 Rocket: chases the car ahead
 Shield: blocks the next hit
-Cat paw: watch for its shadow
+Cat: watch for its shadow
 Speed, arrow pads: a short boost`,
   box: {
     color: "#a8432f",

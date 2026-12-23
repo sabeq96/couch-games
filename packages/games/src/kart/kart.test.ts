@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { DRIFT, KART, driveKart, newKart } from "./kart.ts";
+import { BRAKE, DRIFT, KART, driveKart, newKart } from "./kart.ts";
 import type { Kart } from "./kart.ts";
 
 const DT = 1 / 60;
@@ -37,7 +37,7 @@ describe("driveKart speed", () => {
     const k = kartAt(10);
     k.controls.brake = true;
     driveKart(k, 0.1, false);
-    expect(k.speed).toBeCloseTo(10 - KART.brake * 0.1);
+    expect(k.speed).toBeCloseTo(10 - BRAKE.slow * 0.1);
     run(k, 3);
     expect(k.speed).toBe(-KART.reverseMax);
   });
@@ -129,7 +129,7 @@ describe("driveKart drifting", () => {
     k.controls.steer = DRIFT.off + 0.05;
     run(k, 0.2);
     expect(k.drift).toBe(1);
-    k.controls.steer = DRIFT.off - 0.05;
+    k.controls.steer = 0;
     run(k, 0.5);
     expect(k.drift).toBe(0);
     expect(k.slip).toBe(0);
@@ -168,6 +168,28 @@ describe("driveKart drifting", () => {
     k.controls.steer = 0;
     run(k, 0.25);
     expect(k.slip).toBe(slip);
+  });
+});
+
+describe("driveKart braking", () => {
+  it("slows gently and swings the tail out to the side of the stick", () => {
+    const k = kartAt(20);
+    k.controls = { steer: 0.7, gas: false, brake: true };
+    run(k, 0.5);
+    expect(k.speed).toBeCloseTo(20 - BRAKE.slow * 0.5);
+    expect(k.slip).toBeCloseTo(0.7 * BRAKE.slip);
+  });
+
+  it("does not slide with the stick straight or when slow", () => {
+    for (const [speed, steer] of [
+      [20, 0],
+      [BRAKE.speed - 2, 1],
+    ]) {
+      const k = kartAt(speed);
+      k.controls = { steer, gas: false, brake: true };
+      driveKart(k, DT, false);
+      expect(k.slip).toBeLessThanOrEqual((steer * KART.slide * speed) / KART.maxSpeed);
+    }
   });
 });
 

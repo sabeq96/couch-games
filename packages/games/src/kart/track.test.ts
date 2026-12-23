@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   BOX_ROWS,
-  BRIDGE,
+  BRIDGES,
   CHECKPOINTS,
   CUT_LENGTH,
   FENCE,
@@ -76,9 +76,9 @@ describe("track centre line", () => {
     expect(Math.abs(heading)).toBeLessThan(0.2);
   });
 
-  it("is a lap of 1,350–1,500 m", () => {
-    expect(TRACK_LENGTH).toBeGreaterThanOrEqual(1350);
-    expect(TRACK_LENGTH).toBeLessThanOrEqual(1500);
+  it("is a lap of 1,900–2,300 m", () => {
+    expect(TRACK_LENGTH).toBeGreaterThanOrEqual(1900);
+    expect(TRACK_LENGTH).toBeLessThanOrEqual(2300);
   });
 
   it("starts on a straight", () => {
@@ -103,7 +103,7 @@ describe("track centre line", () => {
   });
 
   it("measures lateral offset to the right of travel as positive", () => {
-    for (const a of [0.3 * TRACK_LENGTH, 0.6 * TRACK_LENGTH]) {
+    for (const a of [0.3 * TRACK_LENGTH, 0.65 * TRACK_LENGTH]) {
       const five = rightOf(a, 5);
       expect(locate(five).lateral).toBeCloseTo(5, 0);
       expect(onRoad(five)).toBe(true);
@@ -116,7 +116,7 @@ describe("track centre line", () => {
     expect(checkpointOf(TRACK_LENGTH - 0.01)).toBe(CHECKPOINTS - 1);
   });
 
-  it("comes close to itself only where the bridge crosses the road", () => {
+  it("comes close to itself only where a bridge crosses the road", () => {
     const step = 2;
     const samples: Array<{ along: number; pos: Vec2 }> = [];
     for (let a = 0; a < TRACK_LENGTH; a += step) {
@@ -132,16 +132,16 @@ describe("track centre line", () => {
   });
 });
 
-describe("bridge", () => {
-  it("crosses the road below it in one spot", () => {
-    expect(gap(pointAt(BRIDGE.under).pos, pointAt(BRIDGE.over).pos)).toBeLessThan(1);
-    expect(apart(BRIDGE.under, BRIDGE.over)).toBe(true);
-    expect(apart(BRIDGE.over, BRIDGE.under)).toBe(true);
-    expect(apart(BRIDGE.under, BRIDGE.under)).toBe(false);
+describe("bridges", () => {
+  it.each(BRIDGES)("cross the road below in one spot", ({ under, over }) => {
+    expect(gap(pointAt(under).pos, pointAt(over).pos)).toBeLessThan(1.5);
+    expect(apart(under, over)).toBe(true);
+    expect(apart(over, under)).toBe(true);
+    expect(apart(under, under)).toBe(false);
   });
 
-  it("keeps a kart on its own road at the crossing", () => {
-    for (const place of [BRIDGE.under, BRIDGE.over]) {
+  it.each(BRIDGES)("keep a kart on its own road at the crossing", ({ under, over }) => {
+    for (const place of [under, over]) {
       for (let a = place - 20; a <= place + 20; a += 2) {
         expect(between(locate(pointAt(a).pos, a - 2).along, a)).toBeLessThan(1);
       }

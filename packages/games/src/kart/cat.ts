@@ -1,74 +1,43 @@
-// The cat's paw at its corner: a filling shadow warns, then the paw slides onto the road and back.
-import { CircleGeometry, Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial } from "three";
-import { SphereGeometry, TorusGeometry } from "three";
-import type { BufferGeometry, Material, Scene } from "three";
-import catColors from "../assets/cat/colors.json";
+// The cat by the road: its shadow grows where it will land, then it jumps onto the road and on to
+// the other side.
+import { CircleGeometry, Mesh, MeshBasicMaterial } from "three";
+import type { Scene } from "three";
+import { mergeModel } from "../home/model.ts";
 import { toyMaterial } from "../look.ts";
 import { SHADOW } from "./mesh.ts";
+import { MODELS } from "./models.ts";
 import { CAT } from "./race.ts";
 import type { Race } from "./race.ts";
 import type { Air } from "./shader.ts";
 import { RIM, shade } from "./shader.ts";
 import { roadHeight } from "./terrain.ts";
-import { FENCE, PAW, offset } from "./track.ts";
-import { ease } from "./views.ts";
+import { FENCE, POUNCE, offset } from "./track.ts";
 
-/** How far to the cat's side of the road the middle of the paw is, out and pulled back (m). */
-const OUT = 3.8;
-const BACK = FENCE.offset + 6;
+/** m from the middle of the road to where it sits, and to where it lands. */
+const SITS = FENCE.offset + 9;
+const LANDS = 3.5;
+/** How big it is, and how high over the road its jumps go (m). */
+const SIZE = 1.5;
+const HIGH = 9;
 
-export interface CatPaw {
+export interface Cat {
   update(dt: number): void;
   dispose(): void;
 }
 
-export function createCatPaw(scene: Scene, race: Race, air: Air): CatPaw {
-  const geometries: Array<BufferGeometry> = [];
-  const materials: Array<Material> = [];
-  const geo = <T extends BufferGeometry>(g: T): T => {
-    geometries.push(g);
-    return g;
-  };
-  const fur = (color: string) => {
-    const m = shade(toyMaterial({ color: new Color(color) }), air, "paw", { light: RIM });
-    materials.push(m);
-    return m;
-  };
-  const part = (g: BufferGeometry, m: Material) => {
-    const mesh = new Mesh(geo(g), m);
-    mesh.castShadow = true;
-    mesh.layers.enable(SHADOW.moving);
-    return mesh;
-  };
+/** A model turned so its front faces local +x, as heading 0. */
+const pose = (name: "cat" | "cat_leap") => mergeModel(MODELS.get(name)).rotateY(Math.PI / 2);
 
-  // Built lying across the road: its toes toward −z, its leg back toward the cat at +z.
-  const paw = new Group();
-  const coat = fur(catColors.fur);
-  const pads = fur(catColors.chest);
-  const stripes = fur(catColors.stripes);
-  const beans = fur(catColors.nose);
-  const ball = part(new SphereGeometry(1, 24, 16), coat);
-  ball.scale.set(4.6, 1.7, 3.6);
-  ball.position.y = 1.6;
-  paw.add(ball);
-  for (const x of [-3, -1, 1, 3]) {
-    const toe = part(new SphereGeometry(1.15, 16, 12), pads);
-    toe.position.set(x, 1.2, -3 + Math.abs(x) * 0.28);
-    paw.add(toe);
-    const bean = part(new SphereGeometry(0.55, 12, 8), beans);
-    bean.position.set(x, 2.15, -3.4 + Math.abs(x) * 0.28);
-    paw.add(bean);
-  }
-  const leg = part(new CylinderGeometry(1.7, 1.4, 12, 16).rotateX(Math.PI / 2), coat);
-  leg.position.set(0, 2.1, 7);
-  paw.add(leg);
-  for (const z of [4.5, 7.5, 10.5]) {
-    const band = part(new TorusGeometry(1.65 - z * 0.025, 0.3, 8, 24), stripes);
-    band.position.set(0, 2.1, z);
-    paw.add(band);
-  }
+export function createCat(scene: Scene, race: Race, air: Air): Cat {
+  const fur = shade(toyMaterial({ vertexColors: true }), air, "cat", { light: RIM });
+  const sitting = pose("cat");
+  const leaping = pose("cat_leap");
+  const cat = new Mesh(sitting, fur);
+  cat.castShadow = true;
+  cat.receiveShadow = true;
+  cat.layers.enable(SHADOW.moving);
 
-  const shadeMat = new MeshBasicMaterial({
+  const dark = new MeshBasicMaterial({
     color: "#2a1a14",
     transparent: true,
     opacity: 0.42,
@@ -77,40 +46,56 @@ export function createCatPaw(scene: Scene, race: Race, air: Air): CatPaw {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -8,
   });
-  materials.push(shadeMat);
-  const shadow = new Mesh(geo(new CircleGeometry(1, 32).rotateX(-Math.PI / 2)), shadeMat);
+  const disc = new CircleGeometry(1, 32).rotateX(-Math.PI / 2);
+  const shadow = new Mesh(disc, dark);
+  scene.add(cat, shadow);
 
-  const { pos, heading } = offset(PAW.along, 0);
-  const root = new Group();
-  root.position.set(pos.x, roadHeight(PAW.along), pos.y);
-  // Local +x along the road and +z to its right, turned so +z is the cat's side.
-  root.rotation.y = -heading + (PAW.side < 0 ? Math.PI : 0);
-  root.add(paw, shadow);
-  scene.add(root);
+  const deck = roadHeight(POUNCE.along);
+  const { heading } = offset(POUNCE.along, 0);
+  /** Rule heading straight across the road, toward the side away from `side`. */
+  const across = (side: number) => heading - (side * Math.PI) / 2;
 
-  let reach = BACK;
-  paw.position.z = reach;
+  /** Puts it `lateral` m off the middle, `up` m over the road, looking along `facing`. */
+  const put = (lateral: number, up: number, facing: number) => {
+    const { pos } = offset(POUNCE.along, lateral);
+    cat.position.set(pos.x, deck + up, pos.y);
+    cat.rotation.y = -facing;
+  };
+  cat.scale.setScalar(SIZE);
 
   return {
-    update(dt) {
-      const { phase, left } = race.paw;
-      reach += ((phase === "out" ? OUT : BACK) - reach) * ease(dt, 0.09);
-      paw.position.z = reach;
-      paw.position.y = phase === "out" ? 0 : ((reach - OUT) / (BACK - OUT)) * 2.5;
+    update() {
+      const { phase, left, side } = race.cat;
       shadow.visible = phase === "warn";
-      if (phase === "warn") {
+      cat.geometry = sitting;
+      cat.scale.y = SIZE;
+      if (phase === "rest") {
+        put(side * SITS, 0, across(side));
+      } else if (phase === "warn") {
+        // It crouches lower as it gets ready.
         const full = 1 - left / CAT.warn;
-        shadow.position.set(0, 0.12, OUT);
-        shadow.scale.set(5.2 * (0.25 + 0.75 * full), 1, 4.2 * (0.25 + 0.75 * full));
+        cat.scale.y = SIZE * (1 - 0.25 * full);
+        put(side * SITS, 0, across(side));
+        const { pos } = offset(POUNCE.along, side * LANDS);
+        shadow.position.set(pos.x, deck + 0.12, pos.y);
+        shadow.scale.setScalar(5 * (0.25 + 0.75 * full));
+      } else {
+        const t = CAT.out - left;
+        const onward = t > CAT.out - CAT.leap;
+        if (t < CAT.leap || onward) {
+          const q = onward ? (t - (CAT.out - CAT.leap)) / CAT.leap : t / CAT.leap;
+          const [from, to] = onward ? [side * LANDS, -side * SITS] : [side * SITS, side * LANDS];
+          cat.geometry = leaping;
+          put(from + (to - from) * q, Math.sin(Math.PI * q) * HIGH, across(side));
+        } else {
+          put(side * LANDS, 0, across(side));
+        }
       }
     },
     dispose() {
-      scene.remove(root);
-      for (const g of geometries) {
-        g.dispose();
-      }
-      for (const m of materials) {
-        m.dispose();
+      scene.remove(cat, shadow);
+      for (const x of [sitting, leaping, disc, fur, dark]) {
+        x.dispose();
       }
     },
   };

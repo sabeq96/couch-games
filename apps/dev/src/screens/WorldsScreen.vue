@@ -128,11 +128,15 @@ onUnmounted(() => {
     </div>
     <div v-if="mode === 'watch'" ref="container" class="world"></div>
     <PlayView v-else :key="game.id" :game="playable" />
+    <p v-if="mode === 'watch' && values.view !== 'game'" class="tip">
+      <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move camera · scroll to zoom
+    </p>
   </div>
 </template>
 
 <style scoped>
 .screen {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -173,6 +177,29 @@ select {
 }
 .world:active {
   cursor: grabbing;
+}
+.tip {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 14px;
+  color: var(--cream);
+  background: var(--wood);
+  border-radius: 999px;
+  pointer-events: none;
+}
+kbd {
+  margin-right: 3px;
+  font: inherit;
+  font-weight: 700;
+}
+/* Only where there is a keyboard and a wheel. */
+@media (hover: none) {
+  .tip {
+    display: none;
+  }
 }
 @media (max-width: 680px) {
   label {

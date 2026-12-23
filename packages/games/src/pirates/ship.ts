@@ -83,7 +83,7 @@ export const PIRATES = {
   /** Comes `every` s; `push` = how fast it carries what is on the `width` m behind its front. */
   wave: { every: 30, warning: 3, speed: 14, width: 5, push: 8 },
   /** Comes after a while within `every`; `ahead` = chance that it waits where a ship is going. */
-  whale: { every: [12, 20], warning: 2, radius: 3.2, air: 1, ahead: 0.6 },
+  duck: { every: [12, 20], warning: 2, radius: 3.2, air: 1, ahead: 0.6 },
 };
 
 export function newShip(id: string): Ship {

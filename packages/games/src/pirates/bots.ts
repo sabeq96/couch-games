@@ -2,7 +2,7 @@ import { NO_COLOR, PLAYER_COLORS } from "../colors.ts";
 import type { Player } from "../types.ts";
 import { CHESTS } from "./chests.ts";
 import type { PirateMatch } from "./match.ts";
-import { LAYOUTS, SEA } from "./sea.ts";
+import { BATH, SEA } from "./sea.ts";
 import type { Island } from "./sea.ts";
 import { PIRATES, angleDelta } from "./ship.ts";
 import type { Ship, Vec2 } from "./ship.ts";
@@ -93,7 +93,7 @@ export function createBots(
   ids: ReadonlyArray<string>,
   random: () => number = Math.random,
 ): (dt: number) => void {
-  const { islands } = LAYOUTS[match.layout];
+  const { islands } = BATH;
   const between = ([from, to]: Range) => from + random() * (to - from);
   const bots = ids.map((id) => ({
     ship: match.ships.find((s) => s.id === id)!,

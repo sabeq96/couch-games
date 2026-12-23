@@ -88,12 +88,19 @@ export const piratesSound: GameSound = {
       play: (o, t) =>
         tune(o, t, ["D5", "A5", "D6"], 0.07, { type: "triangle", dur: 0.28, gain: 0.25 }),
     },
-    whale: {
-      name: "Whale",
+    duck: {
+      name: "Duck",
       play: (o, t) => {
-        sweep(o, t, { type: "sine", from: 130, to: 340, dur: 0.6, gain: 0.45, attack: 0.08 });
-        sweep(o, t + 0.5, { type: "sine", from: 340, to: 170, dur: 0.6, gain: 0.35, attack: 0.05 });
-        hiss(o, t + 0.45, { from: 900, to: 3200, dur: 0.6, gain: 0.35, attack: 0.05 });
+        sweep(o, t, { type: "square", from: 520, to: 900, dur: 0.14, gain: 0.18, attack: 0.02 });
+        sweep(o, t + 0.17, {
+          type: "square",
+          from: 820,
+          to: 430,
+          dur: 0.24,
+          gain: 0.18,
+          attack: 0.02,
+        });
+        hiss(o, t, { from: 900, to: 3200, dur: 0.6, gain: 0.35, attack: 0.05 });
       },
     },
   },

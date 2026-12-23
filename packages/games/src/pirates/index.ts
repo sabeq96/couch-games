@@ -1,10 +1,10 @@
 import type { GameDefinition, GameInstance } from "../types.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import { createHud } from "./hud.ts";
+import { pickBathroom } from "./look.ts";
 import { menu } from "./menu.ts";
 import { PirateMatch } from "./match.ts";
 import { createRenderer } from "./render.ts";
-import { LAYOUT_IDS } from "./sea.ts";
 
 const MAX_DT = 1 / 20; // s of real time; a stalled tab resumes without a huge step
 const FILL_TO = 4; // ships; bots take the free places
@@ -17,23 +17,19 @@ export const pirates: GameDefinition = {
   controller: "stick-aim",
   ...menu,
   create(ctx): GameInstance {
-    const setting = LAYOUT_IDS[Math.floor(Math.random() * LAYOUT_IDS.length)];
     const bots = botPlayers(
       Math.max(0, FILL_TO - ctx.players.length),
       ctx.players.flatMap((p) => [p.color, p.name]),
     );
     const entrants = [...ctx.players, ...bots];
-    const match = new PirateMatch(
-      entrants.map((e) => e.id),
-      setting,
-    );
+    const match = new PirateMatch(entrants.map((e) => e.id));
     const driveBots = createBots(
       match,
       bots.map((b) => b.id),
     );
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const colors = Object.fromEntries(entrants.map((e) => [e.id, e.color]));
-    const renderer = createRenderer(ctx.container, match, colors, setting, calm);
+    const renderer = createRenderer(ctx.container, match, colors, pickBathroom(Math.random), calm);
     const hud = createHud(ctx.container, match, entrants, calm);
 
     /** The final order, with names for the bots. */

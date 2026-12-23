@@ -9,9 +9,6 @@ export interface Island {
   radius: number;
 }
 
-export const LAYOUT_IDS = ["bath", "tropic", "arctic"] as const;
-export type LayoutId = (typeof LAYOUT_IDS)[number];
-
 /** A lane that carries ships along `points`. */
 export interface Current {
   points: ReadonlyArray<Vec2>;
@@ -34,7 +31,7 @@ export interface Wave {
   front: number;
 }
 
-export interface Whale {
+export interface Duck {
   pos: Vec2;
   /** Seconds until it comes up. */
   warning: number;
@@ -46,40 +43,17 @@ const lane = (...points: Array<[number, number]>): Current => ({
   width: 4,
 });
 
-/** Every current starts at a side of the sea, where the tap that feeds it stands. */
-export const LAYOUTS: Record<LayoutId, Layout> = {
-  bath: {
-    islands: [
-      island(-18, -9, 3),
-      island(17, -10, 2.5),
-      island(-13, 10.5, 2.5),
-      island(19.5, 7.5, 3.2),
-      island(-27, 4, 1.6),
-      island(4, 12, 1.8),
-    ],
-    current: lane([-36, -14], [-22, -15.5], [-10, -13], [-4, -5], [6, -1], [18, -1.5], [36, -1]),
-  },
-  tropic: {
-    islands: [
-      island(-11.5, -11, 2.4),
-      island(11.5, 11, 2.4),
-      island(-22, 5.5, 3.2),
-      island(22, -5.5, 3.2),
-      island(6, -12, 1.6),
-      island(-6, 12, 1.6),
-    ],
-    current: lane([-36, -7], [-23, -5.5], [-13, -2], [-2.5, 5], [11.5, 3.5], [23, 5.5], [36, 7]),
-  },
-  arctic: {
-    islands: [
-      island(0, -12, 2),
-      island(-17, -7, 3.4),
-      island(-18, 10, 2.2),
-      island(15.5, 10, 3),
-      island(24.5, -5.5, 2.4),
-    ],
-    current: lane([36, -13], [26, -12], [14, -6], [6, -1], [-6, 2], [-20, 2.5], [-36, 1]),
-  },
+/** The bath. The current starts at a side of it, where the tap that feeds it stands. */
+export const BATH: Layout = {
+  islands: [
+    island(-18, -9, 3),
+    island(17, -10, 2.5),
+    island(-13, 10.5, 2.5),
+    island(19.5, 7.5, 3.2),
+    island(-27, 4, 1.6),
+    island(4, 12, 1.8),
+  ],
+  current: lane([-36, -14], [-22, -15.5], [-10, -13], [-4, -5], [6, -1], [18, -1.5], [36, -1]),
 };
 
 /** How a current carries what is at `at`, m/s. */

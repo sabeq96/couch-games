@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { START_AREA, SUNK_AREA, scatter } from "./chests.ts";
-import { LAYOUTS, LAYOUT_IDS, SEA } from "./sea.ts";
+import { BATH, SEA } from "./sea.ts";
 import type { Island } from "./sea.ts";
 import { PIRATES } from "./ship.ts";
 import type { Vec2 } from "./ship.ts";
@@ -19,7 +19,7 @@ it("lands every chest where a ship can reach it, from anywhere", () => {
   };
   let bad = 0;
   for (let i = 0; i < 1000; i++) {
-    const { islands } = LAYOUTS[LAYOUT_IDS[Math.floor(i / 3) % 3]];
+    const { islands } = BATH;
     const from = [
       { x: random() < 0.5 ? x : -x, y: random() < 0.5 ? y : -y },
       beside(islands[i % islands.length]),
@@ -58,7 +58,7 @@ it("starts them round the middle, but lands those of a sunk ship on both halves 
   const corner = { x: -30, y: -15 };
   const sunk: Array<Vec2> = [];
   for (let seed = 0; seed < 100; seed++) {
-    const { islands } = LAYOUTS[LAYOUT_IDS[seed % 3]];
+    const { islands } = BATH;
     for (const p of scatter(middle, START_AREA, 3, islands, [], seeded(seed))) {
       expect(apart(p, middle)).toBeLessThanOrEqual(START_AREA.far);
     }

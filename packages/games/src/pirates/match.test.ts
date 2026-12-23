@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { ChestKind } from "./chests.ts";
 import type { PirateMatch } from "./match.ts";
-import { LAYOUTS, LAYOUT_IDS, SEA } from "./sea.ts";
+import { BATH, SEA } from "./sea.ts";
 import { PIRATES } from "./ship.ts";
 import { get, ofType, place, run, seeded, started } from "./testing.ts";
 
@@ -48,23 +48,20 @@ describe("start", () => {
   });
 
   it.each([1, 2, 3, 4, 5, 6])("sets %s ships apart and clear of islands", (count) => {
-    for (const layout of LAYOUT_IDS) {
-      for (let seed = 0; seed < 20; seed++) {
-        const m = started(
-          Array.from({ length: count }, (_, i) => `p${i}`),
-          layout,
-          seeded(seed),
-        );
-        m.ships.forEach((s, i) => {
-          for (const island of LAYOUTS[layout].islands) {
-            const d = Math.hypot(s.pos.x - island.pos.x, s.pos.y - island.pos.y);
-            expect(d).toBeGreaterThan(island.radius + PIRATES.radius);
-          }
-          for (const o of m.ships.slice(i + 1)) {
-            expect(Math.hypot(s.pos.x - o.pos.x, s.pos.y - o.pos.y)).toBeGreaterThan(5);
-          }
-        });
-      }
+    for (let seed = 0; seed < 20; seed++) {
+      const m = started(
+        Array.from({ length: count }, (_, i) => `p${i}`),
+        seeded(seed),
+      );
+      m.ships.forEach((s, i) => {
+        for (const island of BATH.islands) {
+          const d = Math.hypot(s.pos.x - island.pos.x, s.pos.y - island.pos.y);
+          expect(d).toBeGreaterThan(island.radius + PIRATES.radius);
+        }
+        for (const o of m.ships.slice(i + 1)) {
+          expect(Math.hypot(s.pos.x - o.pos.x, s.pos.y - o.pos.y)).toBeGreaterThan(5);
+        }
+      });
     }
   });
 });
@@ -84,7 +81,7 @@ describe("shots", () => {
 
   it("are stopped by an island", () => {
     const m = started(["a", "b"]);
-    const { pos, radius } = LAYOUTS.tropic.islands[0];
+    const { pos, radius } = BATH.islands[0];
     place(m, "a", pos.x - radius - 3, pos.y, Math.PI / 2);
     place(m, "b", pos.x + radius + 3, pos.y);
     fire(m, "a", 1, 0);
@@ -261,7 +258,7 @@ function give(m: PirateMatch, id: string, kinds: Array<ChestKind>): void {
 describe("chests", () => {
   it("start apart, one of each kind", () => {
     for (let seed = 0; seed < 50; seed++) {
-      const m = started(["a", "b", "c", "d", "e", "f"], "bath", seeded(seed));
+      const m = started(["a", "b", "c", "d", "e", "f"], seeded(seed));
       expect(m.chests.map((c) => c.kind)).toEqual(["small", "medium", "big"]);
       m.chests.forEach((c, i) => {
         for (const o of m.chests.slice(i + 1)) {
@@ -310,7 +307,7 @@ describe("chests", () => {
 
   it("scatter when the ship sinks, and can be taken once they land", () => {
     for (let seed = 0; seed < 30; seed++) {
-      const m = started(["a", "b", "c"], "tropic", seeded(seed));
+      const m = started(["a", "b", "c"], seeded(seed));
       place(m, "c", 20, 10);
       give(m, "b", ["small", "medium", "big"]);
       sink(m);
@@ -330,7 +327,7 @@ describe("chests", () => {
 describe("the sea", () => {
   it("carries a still ship 4 m a second along the current", () => {
     const m = started(["a"]);
-    const { points } = LAYOUTS.tropic.current;
+    const { points } = BATH.current;
     const a = place(m, "a", points[1].x + 1, points[1].y + 0.3);
     const from = { ...a.pos };
     run(m, 1);
@@ -339,7 +336,7 @@ describe("the sea", () => {
   });
 
   it("sends waves from every side, after 3 s of warning", () => {
-    const m = started(["a"], "bath");
+    const m = started(["a"]);
     const AWAY = { top: [0, 1], bottom: [0, -1], left: [1, 0], right: [-1, 0] };
     const seen = new Set<string>();
     for (let i = 0; i < 200; i++) {
@@ -357,7 +354,7 @@ describe("the sea", () => {
       expect(m.time - warned).toBeCloseTo(PIRATES.wave.warning, 1);
       expect(Math.hypot(a.pos.x, a.pos.y)).toBeCloseTo(0);
       run(m, 10, () => {
-        m.whale = null; // up in the air it would miss the wave
+        m.duck = null; // up in the air it would miss the wave
         return m.wave === null;
       });
       const [x, y] = AWAY[from];
@@ -369,13 +366,13 @@ describe("the sea", () => {
     expect([...seen].sort()).toEqual(["bottom", "left", "right", "top"]);
   }, 20_000);
 
-  it("throws up what is above the whale for 1 s, out of reach of shots, ships and chests", () => {
-    const m = started(["a", "b", "c"], "bath");
+  it("throws up what is above the duck for 1 s, out of reach of shots, ships and chests", () => {
+    const m = started(["a", "b", "c"]);
     const a = place(m, "a", 0, 0);
     const b = place(m, "b", 0, 4);
     place(m, "c", 20, 0);
     give(m, "b", []);
-    m.whale = { pos: { x: 0, y: 0 }, warning: PIRATES.whale.warning };
+    m.duck = { pos: { x: 0, y: 0 }, warning: PIRATES.duck.warning };
     expect(ofType(run(m, 1.9), "breach")).toEqual([]);
     const [breach] = ofType(run(m, 0.2), "breach");
     expect(breach.ids).toEqual(["a"]);
@@ -391,21 +388,21 @@ describe("the sea", () => {
     expect([a.health, b.health]).toEqual([PIRATES.health, PIRATES.health]);
   });
 
-  it("brings a whale every 12 to 20 s, always into open water", () => {
-    const m = started(["a", "b"], "arctic");
+  it("brings a duck every 12 to 20 s, always into open water", () => {
+    const m = started(["a", "b"]);
     let last = m.time;
     for (let i = 0; i < 60; i++) {
       const [{ pos }] = ofType(
-        run(m, 30, () => m.whale !== null),
-        "whale",
+        run(m, 30, () => m.duck !== null),
+        "duck",
       );
       expect(m.time - last).toBeGreaterThan(11.9);
       expect(m.time - last).toBeLessThan(20.1);
-      for (const island of LAYOUTS.arctic.islands) {
+      for (const island of BATH.islands) {
         const d = Math.hypot(pos.x - island.pos.x, pos.y - island.pos.y);
-        expect(d).toBeGreaterThanOrEqual(island.radius + PIRATES.whale.radius);
+        expect(d).toBeGreaterThanOrEqual(island.radius + PIRATES.duck.radius);
       }
-      run(m, 3, () => m.whale === null);
+      run(m, 3, () => m.duck === null);
       last = m.time;
       m.points.set("a", 0);
       m.points.set("b", 0);
@@ -458,42 +455,38 @@ it("ignores input it does not understand", () => {
   expect(get(m, "a").stick).toEqual({ x: 0.6, y: 0.8 });
 });
 
-it.each(LAYOUT_IDS)(
-  "%s: 20 wild matches stay finite, on the map and off the islands",
-  (layout) => {
-    const ids = ["a", "b", "c", "d", "e", "f"];
-    for (let seed = 0; seed < 20; seed++) {
-      const random = seeded(seed);
-      const m = started(ids, layout, random);
-      let bad = 0;
-      for (let i = 0; i < 120 * 30 && m.phase === "sail"; i++) {
-        for (const id of ids) {
-          const r = random();
-          if (r < 0.04) {
-            const a = random() * 7;
-            const point = { x: Math.cos(a), y: Math.sin(a) };
-            m.input(id, r < 0.03 ? { stick: point } : { aim: point });
-          } else if (r < 0.1) {
-            press(m, id, random() < 0.5 ? "a" : "b", random() < 0.6);
-          }
-        }
-        m.update(1 / 30);
-        for (const s of m.ships) {
-          const inside = LAYOUTS[layout].islands.some(
-            (o) =>
-              Math.hypot(s.pos.x - o.pos.x, s.pos.y - o.pos.y) < o.radius + PIRATES.radius - 0.05,
-          );
-          const off =
-            Math.abs(s.pos.x) > SEA.width / 2 - PIRATES.radius + 1e-6 ||
-            Math.abs(s.pos.y) > SEA.height / 2 - PIRATES.radius + 1e-6;
-          const finite = Number.isFinite(s.pos.x + s.pos.y + s.vel.x + s.vel.y + s.heading);
-          if (inside || off || !finite) {
-            bad++;
-          }
+it("keeps 20 wild matches finite, on the map and off the islands", () => {
+  const ids = ["a", "b", "c", "d", "e", "f"];
+  for (let seed = 0; seed < 20; seed++) {
+    const random = seeded(seed);
+    const m = started(ids, random);
+    let bad = 0;
+    for (let i = 0; i < 120 * 30 && m.phase === "sail"; i++) {
+      for (const id of ids) {
+        const r = random();
+        if (r < 0.04) {
+          const a = random() * 7;
+          const point = { x: Math.cos(a), y: Math.sin(a) };
+          m.input(id, r < 0.03 ? { stick: point } : { aim: point });
+        } else if (r < 0.1) {
+          press(m, id, random() < 0.5 ? "a" : "b", random() < 0.6);
         }
       }
-      expect(bad).toBe(0);
+      m.update(1 / 30);
+      for (const s of m.ships) {
+        const inside = BATH.islands.some(
+          (o) =>
+            Math.hypot(s.pos.x - o.pos.x, s.pos.y - o.pos.y) < o.radius + PIRATES.radius - 0.05,
+        );
+        const off =
+          Math.abs(s.pos.x) > SEA.width / 2 - PIRATES.radius + 1e-6 ||
+          Math.abs(s.pos.y) > SEA.height / 2 - PIRATES.radius + 1e-6;
+        const finite = Number.isFinite(s.pos.x + s.pos.y + s.vel.x + s.vel.y + s.heading);
+        if (inside || off || !finite) {
+          bad++;
+        }
+      }
     }
-  },
-  20_000,
-);
+    expect(bad).toBe(0);
+  }
+}, 20_000);

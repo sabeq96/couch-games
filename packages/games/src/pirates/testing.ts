@@ -1,6 +1,5 @@
 import { PirateMatch } from "./match.ts";
 import type { PirateEvent } from "./match.ts";
-import type { LayoutId } from "./sea.ts";
 import { PIRATES } from "./ship.ts";
 import type { Ship } from "./ship.ts";
 
@@ -17,12 +16,8 @@ export function seeded(seed: number): () => number {
 }
 
 /** A match that has just started, with nothing yet in `takeEvents`. */
-export function started(
-  ids: Array<string>,
-  layout: LayoutId = "tropic",
-  random: () => number = seeded(1),
-): PirateMatch {
-  const match = new PirateMatch(ids, layout, random);
+export function started(ids: Array<string>, random: () => number = seeded(1)): PirateMatch {
+  const match = new PirateMatch(ids, random);
   match.update(PIRATES.countdown);
   match.takeEvents();
   return match;

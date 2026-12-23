@@ -4,33 +4,25 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { partUrl, toGeometry as readPart } from "../stl.ts";
 import bathTap from "../assets/bath_tap/colors.json";
 import bigChest from "../assets/big_chest/colors.json";
-import iceFloe from "../assets/ice_floe/colors.json";
+import cat from "../assets/cat/colors.json";
 import mediumChest from "../assets/medium_chest/colors.json";
-import narwhal from "../assets/narwhal/colors.json";
-import palmIsland from "../assets/palm_island/colors.json";
-import rockIsland from "../assets/rock_island/colors.json";
+import rubberDuck from "../assets/rubber_duck/colors.json";
 import ship from "../assets/ship/colors.json";
 import smallChest from "../assets/small_chest/colors.json";
 import soapIsland from "../assets/soap_island/colors.json";
 import spongeIsland from "../assets/sponge_island/colors.json";
-import whale from "../assets/whale/colors.json";
-import windupWhale from "../assets/windup_whale/colors.json";
 
 /** Every model: its parts, each an STL file of that name, with their colours. */
 export const MODELS = {
   bath_tap: bathTap,
   big_chest: bigChest,
-  ice_floe: iceFloe,
+  cat,
   medium_chest: mediumChest,
-  narwhal,
-  palm_island: palmIsland,
-  rock_island: rockIsland,
+  rubber_duck: rubberDuck,
   ship,
   small_chest: smallChest,
   soap_island: soapIsland,
   sponge_island: spongeIsland,
-  whale,
-  windup_whale: windupWhale,
 };
 export type Asset = keyof typeof MODELS;
 export type Parts = Map<string, BufferGeometry>;

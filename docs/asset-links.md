@@ -26,6 +26,7 @@ The private 3D Builds artifact each model in `packages/games/src/assets/` was ma
 | rc_buggy     | none yet: built as STL only; a change needs one first          |
 | rc_wheel     | none yet: built as STL only; a change needs one first          |
 | rolling_pin  | https://claude.ai/artifact/HTWHKswHaVBrt7KQ3MD5t1               |
+| rubber_duck  | https://claude.ai/artifact/M8jjQ1vjYanUfvpR193er3               |
 | sandcastle   | none yet: the daily limit was reached; a change needs one first |
 | sauce_bottle | https://claude.ai/artifact/BdrTE7PN9J9NghZrB3C31G               |
 | sneaker      | none yet: built as STL only; a change needs one first          |

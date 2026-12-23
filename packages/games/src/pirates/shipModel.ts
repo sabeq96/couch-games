@@ -100,7 +100,7 @@ export function createShips(scene: Scene, match: PirateMatch, colors: Record<str
         drawn.heading = at.heading;
         const bob = Math.sin(time * 2.1 + i * 1.7);
         const down = ship.sunk > 0 ? (PIRATES.return - ship.sunk) / SINKING : 0;
-        const air = at.height > 0 ? Math.sin((ship.air / PIRATES.whale.air) * 2 * Math.PI) : 0;
+        const air = at.height > 0 ? Math.sin((ship.air / PIRATES.duck.air) * 2 * Math.PI) : 0;
         group.visible = down < 1;
         group.position.set(at.x, at.height - DRAFT + 0.05 * bob - 3.4 * down ** 2, at.y);
         group.rotation.set(

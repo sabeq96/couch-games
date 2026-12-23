@@ -16,11 +16,10 @@ const CHEER = 4; // s the winner is shown before the match ends
 function createMatch({ container, entrants, botIds, picked, camera, hud: shown }: Stage): Match {
   const match = new FlipsideMatch(entrants.map((e) => e.id));
   const driveBots = createBots(match, botIds);
-  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const time = picked ? conditionsOf(picked).time : TIMES[Math.floor(Math.random() * TIMES.length)];
   const colors = Object.fromEntries(entrants.map((e) => [e.id, e.color]));
   const renderer = createRenderer(container, match, colors, time, camera);
-  const hud = shown ? createHud(container, match, entrants, botIds, renderer, calm) : null;
+  const hud = shown ? createHud(container, match, entrants, botIds, renderer) : null;
   let cheer = 0;
 
   return {
@@ -30,7 +29,7 @@ function createMatch({ container, entrants, botIds, picked, camera, hud: shown }
       match.update(dt);
       const events = match.takeEvents();
       renderer.update(events, dt);
-      hud?.update(events, dt);
+      hud?.update();
       cheer += match.phase === "over" ? dt : 0;
       return cheer < CHEER;
     },

@@ -1,18 +1,11 @@
 import { HUD_STYLE } from "../hudKit.ts";
 import { FLIPSIDE, KINDS } from "./config.ts";
-import type { Kind } from "./config.ts";
 import type { PlaceKind } from "./board.ts";
-import type { FlipsideEvent, FlipsideMatch, How, King } from "./match.ts";
+import { drawPortraits } from "./portraits.ts";
+import type { FlipsideMatch, How, King } from "./match.ts";
 import type { FlipsideRenderer } from "./render.ts";
 
 const GO = 0.8; // s "Go!" stays
-const CALL = 3.2; // s a call stays
-const NAMES: Record<Kind, string> = { spearman: "Spearman", archer: "Archer", cavalry: "Cavalry" };
-const BEATEN: Record<Kind, string> = {
-  spearman: "beats cavalry",
-  archer: "beats spearmen",
-  cavalry: "beats archers",
-};
 /** What a king reads where he stands. */
 const PLACES: Partial<Record<PlaceKind, string>> = {
   gem_mine: "Digs gems",
@@ -43,11 +36,6 @@ const STYLE = `${HUD_STYLE}
 .flip-gem.on { background: linear-gradient(120deg, #a5f4ee 35%, #2fd9cf 36%); }
 .flip-unit { width: calc(1.9 * var(--u)); height: calc(1.9 * var(--u)); border-radius: 50%; background: #1d110b; }
 .flip-unit.on { background: var(--color); }
-.flip-calls { position: absolute; left: 50%; bottom: calc(4 * var(--u)); transform: translateX(-50%); display: flex;
-  flex-direction: column-reverse; align-items: center; gap: calc(0.8 * var(--u)); }
-.flip-call { font-size: calc(3.2 * var(--u)); padding: calc(0.7 * var(--u)) calc(2 * var(--u)); white-space: nowrap;
-  animation: flip-pop 0.25s ease-out; }
-@keyframes flip-pop { from { transform: scale(0.6); } 70% { transform: scale(1.06); } }
 .flip-middle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; white-space: nowrap; }
 .flip-count { font-size: calc(17 * var(--u)); line-height: 0.95; }
 .flip-count.won { font-size: calc(11 * var(--u)); color: var(--color); }
@@ -57,18 +45,17 @@ const STYLE = `${HUD_STYLE}
 .flip-b { display: grid; place-items: center; width: calc(2.6 * var(--u)); height: calc(2.6 * var(--u)); border-radius: 50%; background: var(--brick); }
 .flip-tip.plain { padding-left: calc(1 * var(--u)); }
 .flip-tip.plain .flip-b { display: none; }
-.flip-menu { position: absolute; left: 0; top: 0; display: flex; gap: calc(0.6 * var(--u)); padding: calc(0.8 * var(--u)); }
-.flip-choice { width: calc(13.5 * var(--u)); padding: calc(0.7 * var(--u)) calc(0.4 * var(--u)); text-align: center; border-radius: calc(1 * var(--u)); background: #52341f; opacity: 0.8; }
-.flip-choice.picked { opacity: 1; background: #6b4528; box-shadow: 0 0 0 calc(0.5 * var(--u)) var(--gold); }
-.flip-choice b { display: block; font-size: calc(2.4 * var(--u)); }
-.flip-choice i { display: block; font-style: normal; font-size: calc(1.7 * var(--u)); opacity: 0.85; }
-.flip-choice s { display: block; text-decoration: none; font-size: calc(2.4 * var(--u)); color: var(--gold); }
-.flip-choice.dear s { color: #ff9d7a; }
-.flip-calm * { animation: none !important; }
+.flip-menu { position: absolute; left: 0; top: 0; display: flex; gap: calc(0.3 * var(--u)); padding: calc(0.4 * var(--u)); }
+.flip-price { position: absolute; left: 0; top: 0; transform: translate(-45%, -55%); padding: calc(0.2 * var(--u)) calc(0.8 * var(--u)) calc(0.2 * var(--u)) calc(0.4 * var(--u)); border-radius: 9em; background: #38241a; font-size: calc(2 * var(--u)); }
+.flip-price::before { width: calc(1.6 * var(--u)); height: calc(1.6 * var(--u)); }
+.flip-price.dear { color: #ff9d7a; }
+.flip-choice { display: block; width: calc(4.8 * var(--u)); height: calc(4.8 * var(--u)); border-radius: calc(0.8 * var(--u)); }
+.flip-choice.picked { background: #6b4528; box-shadow: inset 0 0 0 calc(0.35 * var(--u)) var(--gold); }
+.flip-menu.dear .flip-choice { opacity: 0.45; }
 `;
 
 export interface FlipsideHud {
-  update(events: ReadonlyArray<FlipsideEvent>, dt: number): void;
+  update(): void;
   dispose(): void;
 }
 
@@ -86,7 +73,7 @@ const write = (el: HTMLElement, text: string) => {
   }
 };
 
-/** Drawn as HTML over the 3D picture. `calm` = nothing pops. */
+/** Drawn as HTML over the 3D picture. */
 export function createHud(
   container: HTMLElement,
   match: FlipsideMatch,
@@ -94,12 +81,13 @@ export function createHud(
   /** The bots: nothing is explained to them. */
   botIds: ReadonlyArray<string>,
   renderer: FlipsideRenderer,
-  calm: boolean,
 ): FlipsideHud {
   const root = add(container, "div", "toy-hud flip-hud");
-  root.classList.toggle("flip-calm", calm);
   add(root, "style", "", STYLE);
   const who = new Map(entrants.map((e) => [e.id, e]));
+  const portraits = drawPortraits(
+    entrants.flatMap((e) => (botIds.includes(e.id) ? [] : [e.color])),
+  );
   const row = add(root, "div", "flip-cards");
   const cards = entrants.map(({ id, name, color }) => {
     const card = add(row, "div", "toy-panel flip-card");
@@ -116,6 +104,7 @@ export function createHud(
     const word = add(tip, "span", "");
     const menu = add(root, "div", "toy-panel flip-menu");
     menu.style.setProperty("--color", color);
+    const price = add(menu, "div", "flip-gold flip-price");
     return {
       king: match.king(id)!,
       gold,
@@ -124,59 +113,22 @@ export function createHud(
       tip,
       word,
       menu,
+      price,
       choices: KINDS.map((kind) => {
-        const el = add(menu, "div", "flip-choice");
-        add(el, "b", "", NAMES[kind]);
-        add(el, "i", "", BEATEN[kind]);
-        add(el, "s", "", `${FLIPSIDE.price[kind]} gold`);
-        return { kind, el };
+        const el = document.createElement("img");
+        el.className = "flip-choice";
+        el.alt = kind;
+        el.src = portraits.get(color)?.[kind] ?? "";
+        menu.append(el);
+        return el;
       }),
     };
   });
-  const calls = add(root, "div", "flip-calls");
-  const showing: Array<{ el: HTMLElement; left: number }> = [];
   const middle = add(root, "div", "flip-middle");
   const count = add(middle, "div", "toy-big flip-count");
   const why = add(middle, "div", "toy-big flip-why");
 
-  const call = (text: string, id?: string) => {
-    const el = add(calls, "div", "toy-panel flip-call", text);
-    if (id) {
-      el.style.setProperty("--color", who.get(id)!.color);
-    }
-    showing.push({ el, left: CALL });
-    if (showing.length > 3) {
-      showing.shift()!.el.remove();
-    }
-  };
   const name = (id: string) => who.get(id)!.name;
-  const tell = (e: FlipsideEvent) => {
-    switch (e.type) {
-      case "deliver":
-        call(
-          `${name(e.id)} banks ${e.gems === 1 ? "a gem" : `${e.gems} gems`}. The bank moves!`,
-          e.id,
-        );
-        break;
-      case "robbed":
-        call(`${name(e.by)} robs ${name(e.id)}'s caravan!`, e.by);
-        break;
-      case "wall":
-        call(`${name(e.id)}'s ${e.left === 1 ? "outer" : "inner"} wall falls!`, e.by);
-        break;
-      case "siege":
-        call(`${name(e.by)} is taking ${name(e.id)}'s castle!`, e.by);
-        break;
-      case "dragon":
-        call(`A dragon! Hold its gold for ${FLIPSIDE.dragon.hold} seconds`);
-        break;
-      case "hoard":
-        call(`${name(e.id)} is on the dragon's gold!`, e.id);
-        break;
-      default:
-    }
-  };
-
   /** What B would do where a king stands. */
   const offer = (king: King): string => {
     if (botIds.includes(king.id) || match.phase !== "play" || king.menu || king.tunnel > 0) {
@@ -208,16 +160,8 @@ export function createHud(
   };
 
   return {
-    update(events, dt) {
-      events.forEach(tell);
-      for (let i = showing.length - 1; i >= 0; i--) {
-        showing[i].left -= dt;
-        if (showing[i].left <= 0) {
-          showing[i].el.remove();
-          showing.splice(i, 1);
-        }
-      }
-      for (const { king, gold, pips, units, tip, word, menu, choices } of cards) {
+    update() {
+      for (const { king, gold, pips, units, tip, word, menu, price, choices } of cards) {
         write(gold, String(Math.floor(king.gold)));
         gold.classList.toggle("full", king.gold >= FLIPSIDE.gold.most);
         pips.forEach((el, i) => el.classList.toggle("on", i < king.gems));
@@ -238,11 +182,13 @@ export function createHud(
         }
         const hiring = king.menu && !botIds.includes(king.id);
         menu.style.display = hiring ? "" : "none";
-        if (hiring) {
-          choices.forEach(({ kind, el }, i) => {
-            el.classList.toggle("picked", i === king.menu!.pick);
-            el.classList.toggle("dear", king.gold < FLIPSIDE.price[kind]);
-          });
+        if (king.menu && hiring) {
+          const { pick } = king.menu;
+          const cost = FLIPSIDE.price[KINDS[pick]];
+          write(price, String(cost));
+          price.classList.toggle("dear", king.gold < cost);
+          menu.classList.toggle("dear", king.gold < cost);
+          choices.forEach((el, i) => el.classList.toggle("picked", i === pick));
           over(menu, king, 3.4);
         }
       }

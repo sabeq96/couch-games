@@ -20,7 +20,7 @@ import { groundAt } from "./tiles.ts";
 
 /** Pieces are drawn this much bigger than their models, to be told apart from the sofa. */
 const SCALE = { king: 1.95, unit: 1.8, wagon: 1.5, boat: 1.8 };
-const PIECE: Record<Kind, Asset> = {
+export const PIECE: Record<Kind, Asset> = {
   spearman: "spearman_piece",
   archer: "archer_piece",
   cavalry: "cavalry_piece",

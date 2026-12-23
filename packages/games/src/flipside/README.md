@@ -21,7 +21,7 @@ A board game that moves by itself: four toy kings turn over the hexes of an isla
 - **Ground.** As a player I want woods to help spearmen, hills archers and roads cavalry, desert to slow everybody, and mountains and the river to block the way, so that where I fight matters.
 - **Places.** As a player I want gem mines, gold mines, the goblins' camp (faster caravan), barracks (units heal) and the elves' city (faster captures, better sieges) to be worth fighting for, and to read what a place does when I stand on it.
 - **Robbing.** As a player I want to send units at a rival's caravan and win its gems, so that a rich rival can be stopped. Units go for a caravan only when sent and when no foe is near.
-- **Castles.** As a player I want an outer wall that costs about 3 units, an inner one that costs about 5, and then 20 seconds of holding, all seen and told on the screen, so that a siege takes a few trips and can be answered. A broken wall stays broken.
+- **Castles.** As a player I want an outer wall that costs about 3 units, an inner one that costs about 5, and then 20 seconds of holding, all seen on the castle itself, so that a siege takes a few trips and can be answered. A broken wall stays broken.
 - **The dragon.** As a player I want a dragon to land on its gold in the middle at minute 10, so that a long match comes to one last fight. It does not fight itself.
 - **Tunnel and boat.** As a player I want to go through the tunnel from end to end and along the river by boat with my units, so that I can arrive where nobody looks.
 - **Bots.** As a player I want bots with their own names to fill the island to 4 kings, so that I can play alone.
@@ -40,14 +40,14 @@ Layout `stick-aim-bx`, read in `FlipsideMatch.input`.
 
 ## Architecture
 
-| Part        | Modules                                                                                                                                                                                   |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rules, pure | `match.ts` (kings, orders, fights, castles, dragon, wins), `board.ts` (making an island, walking on it), `hex.ts` (the grid), `path.ts` (ways), `units.ts` (who beats whom), `caravan.ts` |
-| Bots        | `bots.ts`, through the same input as players                                                                                                                                              |
-| Drawing     | `render.ts` (light and sea), `tiles.ts` (hexes, rings, walls), `pieces.ts` (everybody who walks), `marks.ts` (health and aim), `fx.ts` (what happens for a moment), `camera.ts`, `hud.ts` |
-| Models      | `models.ts` loads `../assets/<asset>/`. A hex is a slab with its ground 60 mm up; river, roads and the dark side are made in `tiles.ts`. The part `team` takes a player's colour          |
-| Sound       | `sound.ts`                                                                                                                                                                                |
-| Wiring      | `index.ts` (the game), `menu.ts` (the manual and box), `config.ts` (the values to tune)                                                                                                   |
+| Part        | Modules                                                                                                                                                                                                                                             |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rules, pure | `match.ts` (kings, orders, fights, castles, dragon, wins), `board.ts` (making an island, walking on it), `hex.ts` (the grid), `path.ts` (ways), `units.ts` (who beats whom), `caravan.ts`                                                           |
+| Bots        | `bots.ts`, through the same input as players                                                                                                                                                                                                        |
+| Drawing     | `render.ts` (light and sea), `tiles.ts` (hexes, rings, walls), `pieces.ts` (everybody who walks), `marks.ts` (health and aim), `fx.ts` (what happens for a moment), `camera.ts`, `hud.ts`, `portraits.ts` (pictures of units for the tavern's menu) |
+| Models      | `models.ts` loads `../assets/<asset>/`. A hex is a slab with its ground 60 mm up; river, roads and the dark side are made in `tiles.ts`. The part `team` takes a player's colour                                                                    |
+| Sound       | `sound.ts`                                                                                                                                                                                                                                          |
+| Wiring      | `index.ts` (the game), `menu.ts` (the manual and box), `config.ts` (the values to tune)                                                                                                                                                             |
 
 The rules run in fixed steps with a random source passed in, so a match can be replayed in a test. An island is made by trying until it is fair: every castle has mines near it, and shared places are about as far from everybody.
 

@@ -2,13 +2,9 @@ import { findSpot } from "./arena.ts";
 import { RADIUS, onFloor } from "./floor.ts";
 import { radiusOf } from "./sumo.ts";
 import type { Vec2, Wrestler } from "./sumo.ts";
+import { TIN, ANCHOVY } from "./config.ts";
 
-/**
- * At most `max` tins, first after `first` s of fight and `again` s after one is gone. A new one
- * stands `margin` m inside the edge and `clear` m from everything else.
- */
-export const TIN = { radius: 0.7, max: 2, first: 5, again: 10, clear: 2.5, margin: 1 };
-export const ANCHOVY = { speed: 14, radius: 0.5, meter: 0.15 };
+export { TIN, ANCHOVY };
 
 export interface Tin {
   id: number;

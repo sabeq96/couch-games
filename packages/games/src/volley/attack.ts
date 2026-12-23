@@ -7,34 +7,11 @@ import { DIVE, PLAYER } from "./player.ts";
 import type { Player } from "./player.ts";
 import { TOUCH, across, nearest } from "./touch.ts";
 import type { Touches } from "./touch.ts";
+import { ATTACK, BLOCK } from "./config.ts";
+
+export { ATTACK, BLOCK };
 
 export { DIVE };
-
-/**
- * A press of A in the air counts for `armed` s, and hits a ball within `reach` m of the raised hand.
- * A spike flies `slow` s at take-off down to `fast` s at the top of the jump, longer if the net asks
- * for it. With the stick pulled back past `pulled` it is a drop shot and flies `drop` s. `perfect` =
- * s either side of the top that count as the best moment. A ball met within `netZone` m of the net is
- * hit from at least `lift` m up, or it could only be lobbed over.
- */
-export const ATTACK = {
-  armed: 0.25,
-  reach: 1.6,
-  slow: 0.8,
-  fast: 0.45,
-  drop: 1.1,
-  pulled: 0.5,
-  perfect: 0.1,
-  netZone: 1,
-  lift: 2.6,
-};
-
-/**
- * A player in the air at most `near` m from the net blocks a ball crossing within `wide` m of them
- * across and no more than `above` m over their head. It comes back to `back` m from the net in
- * `flight` s.
- */
-export const BLOCK = { near: 1.2, wide: 0.9, above: 0.5, back: 2.5, flight: 0.7 };
 
 /** The stick moves a shot over the net by `depth` of a half. */
 const AIM = { depth: 0.4 };

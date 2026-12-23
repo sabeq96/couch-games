@@ -10,6 +10,9 @@ import type { Kind } from "./hooks.ts";
 import { DIVE, STILL_STICK, dive, jump, knockDown, newPlayer, stepPlayer } from "./player.ts";
 import type { Player } from "./player.ts";
 import { bump, bumper, crossed, noTouches, passTarget, touch } from "./touch.ts";
+import { MATCH } from "./config.ts";
+
+export { MATCH };
 
 export type How = "spike" | "drop" | "block" | "super" | "serve" | "error";
 
@@ -29,20 +32,6 @@ export type VolleyEvent =
   | { type: "point"; team: Team; how: How; worth: number }
   | { type: "win"; team: Team }
   | { type: "end" };
-
-/**
- * `length` s of play; the server has `serveWait` s before the ball serves itself, and for `serveGrace` s after it their A does not
- * dive. `touches` = the most a side may take.
- */
-export const MATCH = {
-  step: 1 / 60,
-  length: 240,
-  serveWait: 3,
-  serveGrace: 0.6,
-  pointPause: 1.5,
-  endPause: 2,
-  touches: 3,
-};
 
 /** Where the ball and the players (in their order) are. */
 export interface Positions {

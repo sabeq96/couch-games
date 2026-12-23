@@ -25,6 +25,7 @@ function put(sound: (typeof sounds)[number]) {
 }
 watch(() => [player.music, player.effects], applyVolumes);
 onUnmounted(() => {
+  stop(); // sound is heard only here
   if (speed.value > 0) {
     runEngine(engines[0], 0);
   }

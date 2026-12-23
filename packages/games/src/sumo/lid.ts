@@ -1,21 +1,8 @@
 import { RADIUS, SLICE, onFloor } from "./floor.ts";
 import type { Vec2 } from "./sumo.ts";
+import { LID } from "./config.ts";
 
-/**
- * The lid stands `inset` m inside the edge, first after `first` s of fight and `again` s after a
- * tilt. A strike warns for `warn` s, then the platform is down for `tip` s: everyone drifts at
- * `slide` m/s, building up over `ramp` s.
- */
-export const LID = {
-  radius: 0.9,
-  inset: 1.1,
-  first: 10,
-  again: 15,
-  warn: 2.5,
-  tip: 5,
-  ramp: 0.5,
-  slide: 2.5,
-};
+export { LID };
 
 export interface Tilt {
   /** Which way is down, rad. */

@@ -12,6 +12,7 @@ How the workspaces fit together. How each one works inside is in its own README.
 | [`packages/net`](packages/net/README.md)     | `@couch/net`      | The connection between them and the messages on it.                                     |
 | [`packages/games`](packages/games/README.md) | `@couch/games`    | The game contract, the list of games and the games themselves.                          |
 | [`packages/theme`](packages/theme/README.md) | `@couch/theme`    | The look every screen shares: the values of `DESIGN.md` as code.                        |
+| [`packages/pad`](packages/pad/README.md)     | `@couch/pad`      | How a thumb on a key becomes a stick or an aim.                                         |
 
 ## Boundaries
 
@@ -19,6 +20,7 @@ How the workspaces fit together. How each one works inside is in its own README.
 - `gamepad` depends on `net`, plus type-only imports from `games` (layout names and input shapes; erased at build).
 - `dev` depends on `games`, and nothing depends on `dev`.
 - `launcher`, `gamepad`, `dev` and `games` depend on `theme`, which depends on nothing.
+- `gamepad` and `dev` depend on `pad`, which depends on nothing.
 - `net` imports nothing from the repo, and `games` only `theme`. Games never see PeerJS, the room or Vue.
 - **The pad does not know the game.** It shows the layout it is asked for and sends what is pressed, moved or let go. All it hears about a game is its layout and that one is running.
 - **The launcher does not know the rules.** It passes input to the game untouched and gets back only a result.

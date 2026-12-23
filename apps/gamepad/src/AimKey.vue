@@ -2,8 +2,8 @@
 import { ref } from "vue";
 import ChunkyKey from "./ChunkyKey.vue";
 import { sendInput } from "./session.ts";
-import { aimSender, clampToRadius, stickVector } from "./stick.ts";
-import type { Point } from "./stick.ts";
+import { aimSender, clampToRadius, stickVector } from "@couch/pad";
+import type { Point } from "@couch/pad";
 
 /** The A key, which also reports where a held A is dragged. */
 

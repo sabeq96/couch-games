@@ -1,71 +1,64 @@
-import type { GameDefinition, GameInstance } from "../types.ts";
+import { Vector3 } from "three";
+import { defineGame } from "../game.ts";
+import type { Match, Stage } from "../game.ts";
+import { CONDITION_CHOICES, conditionsOf } from "../home/preview.ts";
 import { botPlayers, createBots } from "./bots.ts";
+import { config } from "./config.ts";
 import { createHud } from "./hud.ts";
 import { pickBathroom } from "./look.ts";
 import { menu } from "./menu.ts";
 import { PirateMatch } from "./match.ts";
 import { createRenderer } from "./render.ts";
 
-const MAX_DT = 1 / 20; // s of real time; a stalled tab resumes without a huge step
-const FILL_TO = 4; // ships; bots take the free places
+const AIR = [
+  { value: "clear", name: "Clear" },
+  { value: "steamy", name: "Steamy" },
+];
 
-export const pirates: GameDefinition = {
+function createMatch({ container, entrants, botIds, picked, camera, hud: shown }: Stage): Match {
+  const match = new PirateMatch(entrants.map((e) => e.id));
+  const driveBots = createBots(match, botIds);
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const renderer = createRenderer(
+    container,
+    match,
+    Object.fromEntries(entrants.map((e) => [e.id, e.color])),
+    picked
+      ? { time: conditionsOf(picked).time, steam: picked.weather === "steamy" }
+      : pickBathroom(Math.random),
+    calm || camera !== undefined,
+    camera,
+  );
+  const hud = shown ? createHud(container, match, entrants, calm) : null;
+
+  return {
+    input: (playerId, data) => match.input(playerId, data),
+    update(dt) {
+      driveBots(dt);
+      match.update(dt);
+      const events = match.takeEvents();
+      renderer.update(events, dt, dt);
+      hud?.update(events, dt);
+      return !events.some((e) => e.type === "end");
+    },
+    result: () => match.result(),
+    dispose() {
+      hud?.dispose();
+      renderer.dispose();
+    },
+  };
+}
+
+export const pirates = defineGame({
   id: "pirates",
   name: "Cork Pirates",
   minPlayers: 1,
   maxPlayers: 6,
   controller: "stick-aim",
   ...menu,
-  create(ctx): GameInstance {
-    const bots = botPlayers(
-      Math.max(0, FILL_TO - ctx.players.length),
-      ctx.players.flatMap((p) => [p.color, p.name]),
-    );
-    const entrants = [...ctx.players, ...bots];
-    const match = new PirateMatch(entrants.map((e) => e.id));
-    const driveBots = createBots(
-      match,
-      bots.map((b) => b.id),
-    );
-    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const colors = Object.fromEntries(entrants.map((e) => [e.id, e.color]));
-    const renderer = createRenderer(ctx.container, match, colors, pickBathroom(Math.random), calm);
-    const hud = createHud(ctx.container, match, entrants, calm);
-
-    /** The final order, with names for the bots. */
-    const result = () => ({
-      scores: match
-        .result()
-        .scores.map((s) => ({ ...s, name: bots.find((b) => b.id === s.playerId)?.name })),
-    });
-
-    let frame = 0;
-    let last: number | null = null;
-    const loop = (now: number) => {
-      frame = requestAnimationFrame(loop);
-      const dt = last === null ? 0 : Math.min((now - last) / 1000, MAX_DT);
-      last = now;
-      driveBots(dt);
-      match.update(dt);
-      const events = match.takeEvents();
-      renderer.update(events, dt, dt);
-      hud.update(events, dt);
-      if (events.some((e) => e.type === "end")) {
-        cancelAnimationFrame(frame);
-        ctx.end(result());
-      }
-    };
-    frame = requestAnimationFrame(loop);
-
-    return {
-      input(playerId, data) {
-        match.input(playerId, data);
-      },
-      stop() {
-        cancelAnimationFrame(frame);
-        hud.dispose();
-        renderer.dispose();
-      },
-    };
-  },
-};
+  config,
+  botPlayers,
+  choices: [CONDITION_CHOICES[0], { id: "weather", name: "Weather", options: AIR }],
+  view: { from: new Vector3(0, 26, 34), fov: 40, nearest: 3, farthest: 90 },
+  createMatch,
+});

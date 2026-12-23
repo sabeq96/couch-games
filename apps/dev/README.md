@@ -4,7 +4,7 @@ A web app for whoever makes the games: look around in each game's world, play it
 
 ## Features
 
-- **Worlds.** As a developer I want to fly around a game's whole world while bots play in it, pick its setting, and slow or pause it, so that I can judge models, light, glow and movement together instead of one by one.
+- **Worlds.** As a developer I want to fly around a game's whole world (drag to turn, WASD to move, zoom on the middle of the screen) while bots play in it, pick its setting, and slow or pause it, so that I can judge models, light, glow and movement together instead of one by one.
 - **As in the game.** As a developer I want to switch to the camera players get, so that I see what they see.
 - **Assets.** As a developer I want to see every model the games share, turn it around, hide its parts and know its size and who uses it, so that I can reuse one before making another.
 - **Play.** As a developer I want to play a match alone on the computer, against bots and with everything players see, so that I can test how a game feels without phones.

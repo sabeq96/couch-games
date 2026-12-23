@@ -1,7 +1,7 @@
 import type { Vec2 } from "./track.ts";
-import { KART, DRIFT, JUMP, BLAST } from "./config.ts";
+import { KART, DRIFT, BRAKE, JUMP, BLAST } from "./config.ts";
 
-export { KART, DRIFT, JUMP, BLAST };
+export { KART, DRIFT, BRAKE, JUMP, BLAST };
 
 export type ItemKind = "banana" | "bomb" | "rocket" | "shield" | "speed";
 
@@ -109,7 +109,9 @@ function nextSpeed(k: Kart, dt: number): number {
     return k.speed + KART.accel * dt;
   }
   if (brake) {
-    return Math.max(-KART.reverseMax, k.speed - KART.brake * dt);
+    // Gentle going forward; backing off from a stop is as quick as ever.
+    const slow = k.speed > 0 ? BRAKE.slow : KART.brake;
+    return Math.max(-KART.reverseMax, k.speed - slow * dt);
   }
   return toward(k.speed, 0, KART.drag * dt);
 }
@@ -127,6 +129,18 @@ function nextDrift(k: Kart): Kart["drift"] {
   return push >= DRIFT.on && k.speed >= DRIFT.speed ? side : 0;
 }
 
+/** Rad the kart is heading to run wide of where it points. */
+function slipTarget(k: Kart, steer: number, braking: boolean): number {
+  if (braking) {
+    return steer * BRAKE.slip;
+  }
+  if (k.drift !== 0) {
+    return k.drift * DRIFT.slip;
+  }
+  const fast = Math.max(0, Math.min(1, k.speed / KART.maxSpeed));
+  return k.spin > 0 || k.hop > 0 ? 0 : steer * fast * KART.slide;
+}
+
 /** Advances one kart by `dt` seconds of driving. Mutates `k`. */
 export function driveKart(k: Kart, dt: number, offRoad: boolean): void {
   if (k.air > 0) {
@@ -140,17 +154,20 @@ export function driveKart(k: Kart, dt: number, offRoad: boolean): void {
     k.speed = speed > cap ? Math.max(cap, Math.min(speed, k.speed - KART.brake * dt)) : speed;
 
     k.drift = nextDrift(k);
-    k.slip = toward(k.slip, k.drift * DRIFT.slip, (DRIFT.slip / DRIFT.ease) * dt);
-    if (k.spin <= 0 && k.hop <= 0) {
-      const steer = Math.abs(k.controls.steer) < KART.deadZone ? 0 : k.controls.steer;
+    const { gas, brake } = k.controls;
+    const steady = k.spin <= 0 && k.hop <= 0;
+    const steer = Math.abs(k.controls.steer) < KART.deadZone ? 0 : k.controls.steer;
+    const braking = steady && brake && !gas && k.speed >= BRAKE.speed;
+    k.slip = toward(k.slip, slipTarget(k, steer, braking), (DRIFT.slip / DRIFT.ease) * dt);
+    if (steady) {
       const s = Math.abs(k.speed);
       const rate = KART.turnLow + (KART.turnHigh - KART.turnLow) * Math.min(1, s / KART.maxSpeed);
-      const grip = k.drift === 0 ? 1 : DRIFT.turn;
+      const grip = braking ? BRAKE.turn : k.drift === 0 ? 1 : DRIFT.turn;
       k.heading += steer * rate * grip * Math.min(1, s / 4) * Math.sign(k.speed) * dt;
     }
   }
 
-  // A drifting kart travels a little outward of where it points.
+  // A sliding kart travels a little outward of where it points.
   const course = k.heading - k.slip;
   k.pos.x += (Math.cos(course) * k.speed + k.push.x) * dt;
   k.pos.y += (Math.sin(course) * k.speed + k.push.y) * dt;

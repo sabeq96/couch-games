@@ -47,8 +47,8 @@ export function viewRects(players: number, width: number, height: number): ViewL
 
 const CHASE = {
   fov: 70,
-  back: 7, // m behind the kart
-  up: 3.5, // m above the ground
+  back: 5.2, // m behind the kart
+  up: 2.7, // m above the ground
   ahead: 6, // m ahead of the kart, where the camera looks
   lag: 0.15, // s, exponential follow time constant
   /** m it rises and s it takes, to look down at a kart that dropped off the board. */

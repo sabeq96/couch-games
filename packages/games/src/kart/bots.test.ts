@@ -59,7 +59,7 @@ describe("bots", () => {
     expect(new Set([...taken, ...colors]).size).toBe(8);
   });
 
-  it("all get round three laps, using items on the way", () => {
+  it("all get round the race, using items on the way", () => {
     const { race, run } = field(7);
     const used = new Set<string>();
     for (let s = 0; s < 280; s++) {

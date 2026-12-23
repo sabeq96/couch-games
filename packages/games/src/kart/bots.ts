@@ -5,7 +5,7 @@ import { progress } from "./race.ts";
 import {
   CUT_LENGTH,
   PADS,
-  PAW,
+  POUNCE,
   SHORTCUT,
   alongDelta,
   angleDelta,
@@ -38,7 +38,7 @@ const BOT = {
   cutChance: 0.35,
   botchChance: 0.15,
   shy: 22,
-  /** It sees the cat's paw coming this often. */
+  /** It sees the cat's jump coming this often. */
   dodgeChance: 0.6,
   /** Seconds (from, to) it holds an item before using it. */
   hold: [0.5, 5] as const,
@@ -78,7 +78,7 @@ export function createBots(
     /** Whether it takes the shortcut this time round; null until it gets near. */
     cuts: null as boolean | null,
     botches: false,
-    /** Whether it keeps clear of the paw this swipe; null while the cat rests. */
+    /** Whether it keeps clear of the cat this jump; null while the cat rests. */
     dodges: null as boolean | null,
   }));
 
@@ -111,10 +111,10 @@ export function createBots(
           b.botches = b.cuts && random() < BOT.botchChance;
         }
       }
-      const toPaw = alongDelta(k.along, PAW.along);
-      b.dodges = race.paw.phase === "rest" ? null : (b.dodges ?? random() < BOT.dodgeChance);
-      // The outside of the cat's corner, while it warns or swipes.
-      const lane = b.dodges && toPaw > -8 && toPaw < 50 ? -PAW.side * 4 : b.lane;
+      const toCat = alongDelta(k.along, POUNCE.along);
+      b.dodges = race.cat.phase === "rest" ? null : (b.dodges ?? random() < BOT.dodgeChance);
+      // The outside of the cat's corner, while it warns or jumps.
+      const lane = b.dodges && toCat > -8 && toCat < 50 ? -race.cat.side * 4 : b.lane;
       /** How far along the board it aims; 0 or less: it aims along the road. */
       const d = k.cut !== null ? k.cut + BOT.look : b.cuts ? BOT.look - toCut : 0;
       const aim =

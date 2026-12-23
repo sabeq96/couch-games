@@ -4,12 +4,13 @@ import type { ItemKind, Kart } from "./kart.ts";
 import { BLAST, JUMP, KART } from "./kart.ts";
 import { ITEM } from "./items.ts";
 import {
-  BRIDGE,
+  BRIDGES,
+  KICKERS,
   CHECKPOINTS,
   FENCE,
   PAD,
   PADS,
-  PAW,
+  POUNCE,
   SHORTCUT,
   TRACK,
   TRACK_LENGTH,
@@ -301,7 +302,7 @@ describe("Race collisions", () => {
     for (const side of [1, -1]) {
       const race = started();
       const a = kart(race, "a");
-      place(a, 830);
+      place(a, 890);
       a.heading += (side * Math.PI) / 2;
       race.input("a", { button: "a", down: true });
       const bumps = [];
@@ -325,9 +326,9 @@ describe("Race collisions", () => {
   it("nothing on the verge stops a kart: scenery is not solid", () => {
     const race = started();
     const a = kart(race, "a");
-    const { pos, heading } = pointAt(830);
+    const { pos, heading } = pointAt(200);
     const verge = TRACK.width / 2 + 1.5;
-    place(a, 830);
+    place(a, 200);
     a.pos = {
       x: pos.x + Math.cos(heading + Math.PI / 2) * verge,
       y: pos.y + Math.sin(heading + Math.PI / 2) * verge,
@@ -679,7 +680,7 @@ describe("Race kicker", () => {
   it("throws a kart into the air without dropping it anywhere", () => {
     const race = started();
     const a = kart(race, "a");
-    place(a, 335, KART.maxSpeed);
+    place(a, KICKERS[0] - 10, KART.maxSpeed);
     race.input("a", { button: "a", down: true });
     race.update(3);
     const types = race.takeEvents().map((e) => e.type);
@@ -847,20 +848,20 @@ describe("Race bridge", () => {
   it("keeps karts on the bridge and under it out of each other's way", () => {
     const race = started();
     const [a, b] = [kart(race, "a"), kart(race, "b")];
-    place(a, BRIDGE.under);
-    place(b, BRIDGE.over);
+    place(a, BRIDGES[0].under);
+    place(b, BRIDGES[0].over);
     race.update(0.05);
     expect(race.takeEvents()).toEqual([]);
     place(b, 300);
-    drop(race, "banana", BRIDGE.over);
-    place(a, BRIDGE.under);
+    drop(race, "banana", BRIDGES[0].over);
+    place(a, BRIDGES[0].under);
     race.update(0.05);
     expect(a.spin).toBe(0);
     expect(race.traps).toHaveLength(1);
   });
 
   it("carries a kart through the crossing on its own road", () => {
-    for (const at of [BRIDGE.under, BRIDGE.over]) {
+    for (const at of [BRIDGES[0].under, BRIDGES[0].over]) {
       const race = started();
       const a = kart(race, "a");
       place(a, at - 20, KART.maxSpeed);
@@ -872,52 +873,64 @@ describe("Race bridge", () => {
   });
 });
 
-/** A race with the cat about to swipe, kart a `lateral` m off the middle of its corner. */
-function swiped(lateral: number) {
+/** A race with the cat about to jump, kart a `lateral` m off the middle of its corner. */
+function pounced(lateral: number) {
   const race = started();
   const a = kart(race, "a");
-  place(a, PAW.along);
-  a.pos = offset(PAW.along, lateral).pos;
-  race.paw = { phase: "warn", left: 0.01 };
+  place(a, POUNCE.along);
+  a.pos = offset(POUNCE.along, lateral).pos;
+  race.cat = { phase: "warn", left: 0.01, side: POUNCE.side };
   return { race, a };
 }
 
 describe("Race cat", () => {
-  it("rests, warns, swipes and rests again", () => {
+  it("rests, warns, jumps and rests again on the other side", () => {
     const race = started();
     const phases: Array<string> = [];
     for (let t = 0; t < CAT.rest[1] + CAT.warn + CAT.out + 0.1; t += 0.1) {
       race.update(0.1);
       for (const e of race.takeEvents()) {
-        if (e.type === "paw") {
+        if (e.type === "cat") {
           phases.push(e.phase);
         }
       }
     }
     expect(phases).toEqual(["warn", "out"]);
-    expect(race.paw.phase).toBe("rest");
-    expect(race.paw.left).toBeGreaterThan(CAT.rest[0] - 0.5);
+    expect(race.cat.phase).toBe("rest");
+    expect(race.cat.side).toBe(-POUNCE.side);
+    expect(race.cat.left).toBeGreaterThan(CAT.rest[0] - 0.5);
   });
 
-  it("spins a kart on the inside of the corner, once a swipe", () => {
-    const { race, a } = swiped(PAW.side * 3);
-    race.update(CAT.out);
+  it("spins a kart on the half it lands on, once a jump", () => {
+    const { race, a } = pounced(POUNCE.side * 3);
+    race.update(0.01);
+    race.update(CAT.leap + 0.1);
+    race.update(0.1);
     const hits = race.takeEvents().filter((e) => e.type === "hit");
-    expect(hits).toEqual([{ type: "hit", kartId: "a", by: "paw", blocked: false }]);
+    expect(hits).toEqual([{ type: "hit", kartId: "a", by: "cat", blocked: false }]);
     expect(a.spin).toBeGreaterThanOrEqual(0);
   });
 
-  it("misses the outside of the corner", () => {
-    const { race, a } = swiped(-PAW.side * 3);
-    race.update(0.2);
+  it("misses the far half", () => {
+    const { race, a } = pounced(-POUNCE.side * 3);
+    race.update(0.01);
+    race.update(CAT.leap + 0.1);
     expect(race.takeEvents().filter((e) => e.type === "hit")).toEqual([]);
     expect(a.spin).toBe(0);
   });
 
+  it("misses while the cat is still in the air", () => {
+    const { race, a } = pounced(POUNCE.side * 3);
+    race.update(0.01);
+    race.update(0.1);
+    expect(a.spin).toBe(0);
+  });
+
   it("is stopped by a shield", () => {
-    const { race, a } = swiped(PAW.side * 3);
+    const { race, a } = pounced(POUNCE.side * 3);
     a.shield = 5;
-    race.update(0.2);
+    race.update(0.01);
+    race.update(CAT.leap + 0.1);
     expect(a.spin).toBe(0);
     expect(a.shield).toBe(0);
   });

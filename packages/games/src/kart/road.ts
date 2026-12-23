@@ -1,7 +1,7 @@
 // The road of the yard and what carries it: paving and packed earth edged with lolly sticks, the
 // board ramp, the bridge and the slide on stacks of toy blocks, the sandbox dune, the kicker, the
 // shortcut board over the paddling pool, and the picket fences.
-import { Color, DoubleSide, MeshBasicMaterial } from "three";
+import { Color, DoubleSide, MeshBasicMaterial, Vector3 } from "three";
 import type { BufferGeometry, InstancedMesh, Matrix4, MeshStandardMaterial } from "three";
 import { PALETTE } from "@couch/theme";
 import type { Conditions } from "../home/conditions.ts";
@@ -15,6 +15,7 @@ import type { Air, Chunks } from "./shader.ts";
 import { RIM, shade } from "./shader.ts";
 import { boardHeight, roadHeight, roadSlope } from "./terrain.ts";
 import {
+  BRIDGES,
   CUT_LENGTH,
   FENCE,
   KICKERS,
@@ -34,10 +35,12 @@ const DECK = FENCE.offset + 0.4; // m either side of the middle that a raised ro
 const THICK = 0.8; // m, of the raised road's deck
 const STEP = 2; // m of road per piece
 /** The stretches of the lap by what they are made of. */
-const SANDBOX = [250, 392] as const;
-const PLANKS = [750, 920] as const;
-const SLIDE = [920, 1000] as const;
+const SANDBOX = [560, 705] as const;
+const PLANKS = [1205, 1580] as const;
+const SLIDE = [1580, 1705] as const;
 const PATIO = { from: -90, to: 120 };
+/** m of lap either side of the middle of the bridge that stands on flower pots. */
+const POTS = 50;
 
 const within = (a: number, [from, to]: readonly [number, number]) => a >= from && a < to;
 
@@ -152,8 +155,9 @@ export function clearOfOthers(p: { x: number; y: number }, along: number, room: 
   return true;
 }
 
-/** Stacks of toy blocks under the raised road. */
-function blocks(t: Tris): void {
+/** Stacks under the raised road: flower pots by the crossing, toy blocks elsewhere. */
+function blocks(t: Tris): Array<Matrix4> {
+  const pots: Array<Matrix4> = [];
   let next = 0;
   for (let a = 0; a < TRACK_LENGTH; a += 13) {
     const top = roadHeight(a) - THICK;
@@ -165,12 +169,22 @@ function blocks(t: Tris): void {
       if (!clearOfOthers(pos, a, DECK + 2.5)) {
         continue;
       }
+      if (BRIDGES.some(({ over }) => Math.abs(alongDelta(a, over)) < POTS)) {
+        // Squeezed a little, so that the stack ends right under the deck.
+        const n = Math.ceil(top / 2.4);
+        for (let i = 0; i < n; i++) {
+          const pot = stand(pos.x, (i * top) / n, pos.y, heading + (i * Math.PI) / 4);
+          pots.push(pot.scale(new Vector3(1, top / n / 2.4, 1)));
+        }
+        continue;
+      }
       for (let y = 0; y < top - 0.1; y += 2.4) {
         const turn = heading + ((next % 3) - 1) * 0.12;
         t.box(pos.x, pos.y, 2.4, 2.4, y, Math.min(top, y + 2.4), BLOCKS[next++ % 4], turn);
       }
     }
   }
+  return pots;
 }
 
 /** Arrows pointing on, on whatever is at height `y(a, l)`. */
@@ -369,7 +383,7 @@ export function buildRoad(conditions: Conditions, air: Air): Road {
       deck(frame, a0, a1, col);
     }
   }
-  blocks(frame);
+  const pots = blocks(frame);
   kickers(frame);
   board(frame);
   const lines = new Tris();
@@ -383,6 +397,13 @@ export function buildRoad(conditions: Conditions, air: Air): Road {
       frame.mesh(painted, true),
       lines.mesh(new MeshBasicMaterial({ vertexColors: true, ...OVER_GROUND })),
     ],
-    instanced: [copies(picket, solid(toyMaterial({ vertexColors: true }), "fence"), fences())],
+    instanced: [
+      copies(picket, solid(toyMaterial({ vertexColors: true }), "fence"), fences()),
+      copies(
+        mergeModel(MODELS.get("clay_pot")),
+        solid(toyMaterial({ vertexColors: true }), "pot"),
+        pots,
+      ),
+    ],
   };
 }

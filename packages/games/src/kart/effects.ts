@@ -252,7 +252,7 @@ export function createEffects(
     } else if (e.type === "hit" && e.by === "bomb") {
       const drop = { size: [1, 2], alpha: 0.9, glow: 0, life: 0.9, fall: 12, drag: 2 } as const;
       burst(at, 46, 14, drop, water);
-    } else if (e.type === "hit" && (e.by === "banana" || e.by === "paw")) {
+    } else if (e.type === "hit" && (e.by === "banana" || e.by === "cat")) {
       sparks(at, 12, [PARTY[0]]);
     } else if (e.type === "hit") {
       const big = e.by === "bomb" ? 1 : 0.6;

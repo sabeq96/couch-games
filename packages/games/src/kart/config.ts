@@ -9,11 +9,13 @@ export const KART = {
   catchUpPlaces: 3,
   accel: 18,
   brake: 30,
+  /** Rad the kart runs wide of where it points, at full stick and top speed. */
+  slide: 0.05,
   reverseMax: 6,
   drag: 8,
   offRoadMax: 12,
   turnLow: 2.4,
-  turnHigh: 1.3,
+  turnHigh: 1.05,
   deadZone: 0.08,
   boostMax: 36,
   spinDrag: 30,
@@ -30,10 +32,16 @@ export const DRIFT = {
   off: 0.6,
   speed: 15,
   end: 10,
-  turn: 1.35,
-  slip: 0.3,
-  ease: 0.15,
+  turn: 1.15,
+  slip: 0.2,
+  ease: 0.18,
 };
+
+/**
+ * Braking: `slow` m/s² off the speed. At `speed` m/s or more the tail also steps out, up to `slip`
+ * rad at full stick, and the kart turns `turn` times as hard.
+ */
+export const BRAKE = { slow: 17, speed: 10, slip: 0.42, turn: 1.2 };
 
 /**
  * Flight seconds per m/s at launch, off the board's jump and off a kicker on the road (short, so a
@@ -63,7 +71,7 @@ export const ITEM = {
 export const RACE = {
   /** Karts on the grid: bots take the places players leave empty. */
   karts: 8,
-  laps: 3,
+  laps: 2,
   countdown: 3,
   finishTimeout: 30,
   step: 1 / 120,
@@ -71,8 +79,11 @@ export const RACE = {
   bumpKeep: 0.6,
 };
 
-/** The cat: seconds (from, to) it rests, then warns, then has its paw out. */
-export const CAT = { rest: [6, 10] as const, warn: 1.5, out: 1.2 };
+/**
+ * The cat: seconds (from, to) it rests, then warns, then takes to jump across. Of those, `leap` in the
+ * air at either end; between them it is down on the half of the road it came from.
+ */
+export const CAT = { rest: [6, 10] as const, warn: 1.5, out: 1.4, leap: 0.35 };
 
 export const config = {
   /** Bots take the free places up to this many. */

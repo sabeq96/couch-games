@@ -47,18 +47,18 @@ Layout `stick-abx`, read in `Race.input`.
 
 ## Architecture
 
-| Part                       | Modules                                                                                                                                                          |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rules, pure                | `race.ts` (laps, places, falls, the paw, items in play), `kart.ts` (driving), `track.ts` (the lap, the shortcut, fences), `items.ts`                             |
-| Bots                       | `bots.ts`, through the same input as players                                                                                                                     |
-| What is where, pure        | `terrain.ts`, `pose.ts`                                                                                                                                          |
-| Drawing: light and shaders | `look.ts` (light, sky and haze of a race), `shader.ts` (what every lit material shares), `picture.ts` (all views on one canvas)                                  |
-| Drawing: the world         | `world.ts` with `road.ts`, `yard.ts`, `sky.ts` (rain, snow, fireflies), `cat.ts`, `pads.ts`, `mesh.ts`, `canvas.ts`                                              |
-| Drawing: cars and effects  | `actors.ts`, `kartModel.ts`, `itemModels.ts`, `effects.ts`, `skids.ts`                                                                                           |
-| Models                     | `models.ts` lists `../assets/<asset>/` (see [games](../../README.md)); weather and time come from [the home](../../README.md#the-home)                           |
-| Views and HUD              | `views.ts`, `labels.ts`, `hud.ts`                                                                                                                                |
-| Sound                      | `sound.ts`                                                                                                                                                       |
-| Wiring                     | `raceScene.ts` (everything drawn, without cameras and HUD), `index.ts` (the game), `menu.ts` (the manual and box on the menu), `preview.ts` (the dev app's view) |
+| Part                       | Modules                                                                                                                                                         |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rules, pure                | `race.ts` (laps, places, falls, the paw, items in play), `kart.ts` (driving), `track.ts` (the lap, the shortcut, fences), `items.ts`                            |
+| Bots                       | `bots.ts`, through the same input as players                                                                                                                    |
+| What is where, pure        | `terrain.ts`, `pose.ts`                                                                                                                                         |
+| Drawing: light and shaders | `look.ts` (light, sky and haze of a race), `shader.ts` (what every lit material shares), `picture.ts` (all views on one canvas)                                 |
+| Drawing: the world         | `world.ts` with `road.ts`, `yard.ts`, `sky.ts` (rain, snow, fireflies), `cat.ts`, `pads.ts`, `mesh.ts`, `canvas.ts`                                             |
+| Drawing: cars and effects  | `actors.ts`, `kartModel.ts`, `itemModels.ts`, `effects.ts`, `skids.ts`                                                                                          |
+| Models                     | `models.ts` lists `../assets/<asset>/` (see [games](../../README.md)); weather and time come from [the home](../../README.md#the-home)                          |
+| Views and HUD              | `views.ts`, `labels.ts`, `hud.ts`                                                                                                                               |
+| Sound                      | `sound.ts`                                                                                                                                                      |
+| Wiring                     | `raceScene.ts` (everything drawn, without cameras and HUD), `index.ts` (the game), `menu.ts` (the manual and box on the menu), `config.ts` (the values to tune) |
 
 The rules see a flat track: a place on it is how far along the lap (or the shortcut) and how far across. That is what keeps the two levels at the bridge apart. Heights, weather and time of day are only drawn, so they never change how a car drives.
 

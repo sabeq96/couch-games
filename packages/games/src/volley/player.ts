@@ -1,18 +1,9 @@
 import { BALL } from "./ball.ts";
 import { COURT } from "./court.ts";
 import type { Team } from "./court.ts";
+import { PLAYER, NET_GAP, DIVE, STILL_STICK } from "./config.ts";
 
-/** `reach` m across the sand, `bumpHeight` m up: how near the ball has to come. */
-export const PLAYER = { speed: 5, jump: 5, height: 1.6, reach: 0.9, bumpHeight: 1.6 };
-/** How near the net a player may stand. */
-export const NET_GAP = 0.5;
-/**
- * A dive moves at `speed` m/s for `time` s and plays a ball within `reach` m across the sand, which
- * then flies `lob` s. It ends on the sand: `missed` s without the ball, `saved` s with it.
- */
-export const DIVE = { speed: 9, time: 0.35, reach: 1.4, missed: 0.8, saved: 0.3, lob: 1.9 };
-/** A stick pushed less than this is at rest. */
-export const STILL_STICK = 0.2;
+export { PLAYER, NET_GAP, DIVE, STILL_STICK };
 
 export type Mode = "stand" | "air" | "dive" | "down";
 

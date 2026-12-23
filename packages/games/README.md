@@ -24,7 +24,7 @@ The contract also names the controller layouts and what they send:
 
 ### Rules every game follows
 
-- A game imports only its own folder and what games share: `../types.ts`, `../colors.ts`, `../stl.ts`, `../look.ts`, `../hudKit.ts`, `../home/`, `@couch/theme`, `../assets/`, `../sound/`, and for its preview `../preview.ts` and `../freeCamera.ts`. Never another game.
+- A game imports only its own folder and what games share: `../types.ts`, `../colors.ts`, `../stl.ts`, `../look.ts`, `../hudKit.ts`, `../home/`, `@couch/theme`, `../assets/`, `../sound/`, `../game.ts`, and the types in `../preview.ts`. Never another game.
 - Its rules are pure TypeScript modules with unit tests. Three.js is a thin drawing layer over them.
 - Rules report what happened as plain events, which the drawing takes each frame to drive effects.
 - Input comes from outside, so a game ignores what it does not understand.
@@ -38,7 +38,7 @@ A thing with a shape of its own is a model: a folder `src/assets/<asset>/`, with
 
 ### The home
 
-Games share one home: `src/home/` picks a match's weather and time of day (`conditions.ts`), lights a room with it (`light.ts`), paints a loaded model in one piece (`model.ts`), builds coloured shapes in code (`shapes.ts`) and gives a preview its time and weather controls (`preview.ts`). A game builds its own room. Only drawn: no rules read it.
+Games share one home: `src/home/` picks a match's weather and time of day (`conditions.ts`), lights a room with it (`light.ts`), paints a loaded model in one piece (`model.ts`), builds coloured shapes in code (`shapes.ts`) and names the time and weather a game lets the dev app pick (`preview.ts`). A game builds its own room. Only drawn: no rules read it.
 
 ### Sound
 
@@ -46,18 +46,32 @@ A game's music and effects are in its `sound.ts`, as a `GameSound`: a song writt
 
 No game plays its sound yet; only the [dev app](../../apps/dev/README.md) does.
 
-### Previews
+### One runner
 
-A game's `preview.ts` shows its whole world with bots playing in it, to look around in. It runs the game's own rules and drawing, never a copy, so whatever changes in the game shows in the preview: new models, glow, movement. That needs the drawing to be separate from the wiring in `index.ts`, and to take a camera from outside. `@couch/games/previews` lists them all.
+A game describes itself once, with `defineGame` in `game.ts`, and never runs its own frame loop. The description holds:
+
+| Field                | What it is                                                               |
+| -------------------- | ------------------------------------------------------------------------ |
+| `id` … `box`         | The menu entry and controller layout, as in the contract above.          |
+| `config`             | From `config.ts`; `fillTo` is how many seats bots fill.                  |
+| `load`               | Models that must be there before a match is drawn. Optional.             |
+| `botPlayers`         | Names and colours for bots.                                              |
+| `choices`, `view`    | What can be picked about the setting, and where the free camera starts.  |
+| `createMatch(stage)` | The match: `input`, `update(dt)` (false once over), `result`, `dispose`. |
+
+`create(ctx)`, which the launcher calls, is built from it: loading, bots, the frame loop and the end of a match. `watch.ts` (`@couch/games/previews`) builds the [dev app](../../apps/dev/README.md)'s view from the same description, with bots in every seat, so whatever changes in a game shows there too. That needs the drawing to take a camera from outside.
+
+### Config
+
+The values worth tuning are in each game's `config.ts`, and only there: the rules import them.
 
 ### Adding a game
 
-1. Make `src/<game>/` with an `index.ts` that exports its `GameDefinition`, using an existing layout, and a `menu.ts` with its manual and box.
-2. Add it to the list in `src/index.ts`.
-3. Give it a `sound.ts` and a `preview.ts`, and add them to the lists in `src/sound/index.ts` and `src/previews.ts`. If it has models, add them to the list in `src/assetList.ts`.
-4. Give it a `README.md` with its features, controls, code layout and words, and link it above.
+1. Make `src/<game>/` with an `index.ts` that exports `defineGame({...})`, using an existing layout, a `config.ts`, a `menu.ts` with its manual and box, and a `sound.ts`.
+2. Add it to the lists in `src/index.ts`, `src/sound/index.ts` and, if it has models, `src/assetList.ts`. Those are apart so that the launcher does not load sound or the model list.
+3. Give it a `README.md` with its features, controls, code layout and words, and link it above.
 
-Nothing else in the repo should need to change.
+The types check the description, and `game.test.ts` checks the files and lists. Nothing else in the repo should need to change.
 
 ## Glossary
 

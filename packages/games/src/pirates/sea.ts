@@ -1,8 +1,8 @@
 import { PIRATES } from "./ship.ts";
 import type { Ship, Vec2 } from "./ship.ts";
+import { SEA } from "./config.ts";
 
-/** m; the middle is (0, 0). */
-export const SEA = { width: 72, height: 42 };
+export { SEA };
 
 export interface Island {
   pos: Vec2;

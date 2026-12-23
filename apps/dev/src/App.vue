@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from "vue";
-import { sounds } from "@couch/games/sound";
-import { player, stop } from "./player.ts";
 import { screens } from "./screens.ts";
 
 const hash = ref(location.hash.slice(1));
@@ -10,7 +8,6 @@ addEventListener("hashchange", read);
 onUnmounted(() => removeEventListener("hashchange", read));
 
 const screen = computed(() => screens.find((s) => s.id === hash.value) ?? screens[0]);
-const song = computed(() => sounds.find((s) => s.id === player.playing)?.song);
 </script>
 
 <template>
@@ -25,7 +22,6 @@ const song = computed(() => sounds.find((s) => s.id === player.playing)?.song);
         >{{ s.name }}</a
       >
     </nav>
-    <button v-if="song" class="song" @click="stop">Stop {{ song.name }}</button>
   </header>
   <main><component :is="screen.component" /></main>
 </template>
@@ -58,11 +54,6 @@ a {
 }
 a[aria-current="page"] {
   color: var(--wood);
-}
-.song {
-  margin-left: auto;
-  background: var(--brick);
-  color: var(--cream);
 }
 main {
   flex: 1;

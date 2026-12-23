@@ -1,3 +1,7 @@
+import { COURT } from "./config.ts";
+
+export { COURT };
+
 export type Team = "left" | "right";
 
 /** A place on the sand. */
@@ -5,9 +9,6 @@ export interface Spot {
   x: number;
   z: number;
 }
-
-// Metres. x runs along the court with the net at 0, z is depth, toward the camera.
-export const COURT = { halfLength: 8, halfWidth: 4, netHeight: 2, chase: 2 }; // chase: m a player may leave the court
 
 export const sideOf = (x: number): Team => (x < 0 ? "left" : "right");
 

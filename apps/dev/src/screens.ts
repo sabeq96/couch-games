@@ -7,5 +7,5 @@ import WorldsScreen from "./screens/WorldsScreen.vue";
 export const screens: Array<{ id: string; name: string; component: Component }> = [
   { id: "worlds", name: "Worlds", component: WorldsScreen },
   { id: "assets", name: "Assets", component: AssetsScreen },
-  { id: "music", name: "Music", component: MusicScreen },
+  { id: "mixtape", name: "Mixtape", component: MusicScreen },
 ];

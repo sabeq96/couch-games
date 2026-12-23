@@ -1,4 +1,7 @@
 import { COURT } from "./court.ts";
+import { BALL } from "./config.ts";
+
+export { BALL };
 
 export interface Vec3 {
   x: number;
@@ -20,9 +23,6 @@ export interface Landing {
   z: number;
   time: number;
 }
-
-/** `netBounce` = share of the speed along the court that comes back off the net. */
-export const BALL = { radius: 0.3, gravity: 9, netBounce: 0.3 };
 
 /**
  * A flight clears the net by `margin` m; its time grows by `step` s until it does, giving up at

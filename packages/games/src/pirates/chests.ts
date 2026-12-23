@@ -1,16 +1,12 @@
 import { SEA } from "./sea.ts";
 import type { Island } from "./sea.ts";
 import type { Vec2 } from "./ship.ts";
+import { CHESTS, START_AREA, SUNK_AREA } from "./config.ts";
+
+export { CHESTS, START_AREA, SUNK_AREA };
 
 export const CHEST_KINDS = ["small", "medium", "big"] as const;
 export type ChestKind = (typeof CHEST_KINDS)[number];
-
-/** `points` a second for the holder's bar, and the share of speed it costs. */
-export const CHESTS: Record<ChestKind, { points: number; slow: number }> = {
-  small: { points: 1, slow: 0.05 },
-  medium: { points: 2, slow: 0.1 },
-  big: { points: 3, slow: 0.15 },
-};
 
 export interface Chest {
   kind: ChestKind;
@@ -24,14 +20,11 @@ export interface Chest {
 }
 
 /** m from where chests come to where they may land, and between them. */
-interface Area {
+export interface Area {
   near: number;
   far: number;
   apart: number;
 }
-/** A match starts with them round the middle; those of a sunk ship land anywhere but near it. */
-export const START_AREA: Area = { near: 7, far: 14, apart: 8 };
-export const SUNK_AREA: Area = { near: 12, far: Infinity, apart: 14 };
 
 const CLEAR = { edge: 3, island: 2 }; // m
 const TRIES = 400;

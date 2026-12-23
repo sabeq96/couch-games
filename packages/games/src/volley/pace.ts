@@ -5,12 +5,9 @@ import { worthOf, HOOKS } from "./hooks.ts";
 import { MATCH } from "./match.ts";
 import type { VolleyMatch } from "./match.ts";
 import { PLAYER } from "./player.ts";
+import { PACE } from "./config.ts";
 
-/**
- * A deciding ball runs `slow` times as fast for `slowFor` s of real time, from `lead` s before it
- * comes down: less than the slow motion covers, so that one ball starts it once.
- */
-export const PACE = { slow: 0.4, slowFor: 0.8, lead: 0.3 };
+export { PACE };
 
 /** How fast the match runs against real time; `sinceBigMoment` = real seconds since one began. */
 export function paceOf(sinceBigMoment: number): number {

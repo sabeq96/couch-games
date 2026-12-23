@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { sendInput } from "./session.ts";
-import { clampToRadius, stickSender, stickVector } from "./stick.ts";
-import type { Point } from "./stick.ts";
+import { clampToRadius, stickSender, stickVector } from "@couch/pad";
+import type { Point } from "@couch/pad";
 import { useLetGo } from "./useLetGo.ts";
 
 const RADIUS = 64; // px of thumb travel from the centre to the rim

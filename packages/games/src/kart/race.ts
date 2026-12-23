@@ -27,20 +27,9 @@ import {
   offset,
   pointAt,
 } from "./track.ts";
+import { RACE, CAT } from "./config.ts";
 
-export const RACE = {
-  /** Karts on the grid: bots take the places players leave empty. */
-  karts: 8,
-  laps: 3,
-  countdown: 3,
-  finishTimeout: 30,
-  step: 1 / 120,
-  bump: 8,
-  bumpKeep: 0.6,
-};
-
-/** The cat: seconds (from, to) it rests, then warns, then has its paw out. */
-export const CAT = { rest: [6, 10] as const, warn: 1.5, out: 1.2 };
+export { RACE, CAT };
 
 export type Harm = "banana" | "bomb" | "rocket" | "paw";
 

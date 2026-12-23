@@ -30,11 +30,11 @@ function createMatch({ container, entrants, botIds, picked, camera, hud: shown }
   return {
     input: (playerId, data) => match.input(playerId, data),
     update(real) {
-      const dt = pace(real);
+      const dt = pace.step(real);
       driveBots(dt);
       match.update(dt);
       const events = match.takeEvents();
-      renderer.update(events, dt);
+      renderer.update(events, dt, pace.focus, real);
       hud?.update(events, real);
       return !events.some((e) => e.type === "end");
     },

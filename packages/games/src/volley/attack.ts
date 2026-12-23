@@ -3,7 +3,7 @@ import type { Ball } from "./ball.ts";
 import { COURT, sideOf } from "./court.ts";
 import type { Spot, Team } from "./court.ts";
 import { HOOKS } from "./hooks.ts";
-import { DIVE, PLAYER } from "./player.ts";
+import { DIVE, PLAYER, fromBody } from "./player.ts";
 import type { Player } from "./player.ts";
 import { TOUCH, across, nearest } from "./touch.ts";
 import type { Touches } from "./touch.ts";
@@ -49,13 +49,13 @@ export function spiker(players: Array<Player>, ball: Ball, touches: Touches): Pl
 }
 
 /**
- * Hits the ball over, where the stick aims. `quicker` multiplies the flight time. With `charged`,
- * anything but a drop shot is a super spike. Both speed up the arc that clears the net.
+ * Hits the ball over, where the stick aims. `quicker` multiplies the flight time. When `timed`,
+ * anything but a drop shot is `big`: at super speed. Both speed up the arc that clears the net.
  */
-export function spike(ball: Ball, p: Player, quicker: number, charged: boolean) {
+export function spike(ball: Ball, p: Player, quicker: number, timed: boolean) {
   const power = spikePower(p);
   const drop = p.stick.x * toward(p.team) <= -ATTACK.pulled;
-  const big = charged && !drop;
+  const big = timed && !drop;
   const to = aimOf(p.team, p.stick);
   if (Math.abs(ball.pos.x) < ATTACK.netZone) {
     ball.pos.y = Math.max(ball.pos.y, ATTACK.lift);
@@ -96,12 +96,12 @@ export function rebound(ball: Ball, p: Player, quicker: number): void {
 
 /** Who plays the ball out of a dive. */
 export function diver(players: Array<Player>, ball: Ball, touches: Touches): Player | undefined {
-  if (ball.vel.y >= 0 || ball.pos.y > PLAYER.bumpHeight) {
+  if (ball.vel.y >= 0 || ball.pos.y > DIVE.height) {
     return undefined;
   }
   return nearest(
     players.filter(
-      (p) => p.mode === "dive" && mayPlay(p, ball, touches) && across(p, ball) <= DIVE.reach,
+      (p) => p.mode === "dive" && mayPlay(p, ball, touches) && fromBody(p, ball.pos) <= DIVE.reach,
     ),
     ball,
   );

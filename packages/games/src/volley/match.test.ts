@@ -167,7 +167,8 @@ describe("bumps", () => {
     ]) {
       expect(feed(m, id)).toMatchObject({ id, clean: true });
       const to = landing(m.ball);
-      const near = get(m, mate).pos;
+      // Perfect: level with the team mate, by the net.
+      const near = { x: TOUCH.netSpot, z: get(m, mate).pos.z };
       expect(Math.hypot(to.x - near.x, to.z - near.z)).toBeLessThan(0.5);
       expect(sideOf(to.x)).toBe("right");
     }

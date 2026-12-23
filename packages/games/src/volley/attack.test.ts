@@ -6,6 +6,7 @@ import { MATCH, VolleyMatch } from "./match.ts";
 import type { VolleyEvent } from "./match.ts";
 import { NET_GAP, PLAYER, jump, newPlayer, stepPlayer } from "./player.ts";
 import type { Player } from "./player.ts";
+import { TOUCH } from "./touch.ts";
 
 const PRESS = { button: "a", down: true };
 const JUMP = { button: "b", down: true };
@@ -199,7 +200,7 @@ describe("spike", () => {
 function hitsPass(far: number, wait: number, pressing: (c: Player) => boolean): boolean {
   const m = rally();
   put(m, "a", -4, -far / 2);
-  const c = put(m, "c", -4, far / 2);
+  const c = put(m, "c", -TOUCH.netSpot, far / 2);
   ballAt(m, -4, PLAYER.bumpHeight - 0.1, -far / 2, 0, -1);
   expect(find(steps(m, MATCH.step), "bump")).toMatchObject({ id: "a" });
   steps(m, wait * MATCH.step);
@@ -472,6 +473,25 @@ describe("dive", () => {
     const m = new VolleyMatch(["a", "b"], () => 0.5);
     m.input("b", PRESS);
     expect(find(steps(m, MATCH.step), "dive")).toBeUndefined();
+  });
+
+  it("leaves whoever saved unable to jump until the ball has crossed the net", () => {
+    const m = rally();
+    const c = put(m, "c", -4, 0);
+    m.input("c", { stick: { x: -1, y: 0 } });
+    ballAt(m, -5, 1, 0, 0, -2);
+    m.input("c", PRESS);
+    expect(find(steps(m, MATCH.step), "bump")).toMatchObject({ id: "c", save: true });
+    expect(c.dizzy).toBe(true);
+    park(m);
+    steps(m, DIVE.time + DIVE.saved);
+    expect(c.mode).toBe("stand");
+    m.input("c", JUMP);
+    expect(c.mode).toBe("stand");
+    ballAt(m, -0.1, 5, 0, 6, 0);
+    steps(m, MATCH.step);
+    m.input("c", JUMP);
+    expect(c.mode).toBe("air");
   });
 
   it("keeps the diver within the court and on their side", () => {

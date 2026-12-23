@@ -1,4 +1,4 @@
-import { clearingTime, launch, stretch } from "./ball.ts";
+import { clearingTime, landing, launch, stretch } from "./ball.ts";
 import type { Ball } from "./ball.ts";
 import { COURT, sideOf } from "./court.ts";
 import type { Spot, Team } from "./court.ts";
@@ -56,7 +56,7 @@ export function nearest(players: Array<Player>, ball: Ball): Player | undefined 
 }
 
 /** A pass to the team mate, nudged by the stick but kept on their side and inside the lines. */
-export function passTarget(p: Player, mate: Player): Spot {
+export function passTarget(p: Player, mate: { pos: Spot }): Spot {
   const side = p.team === "left" ? -1 : 1;
   const out = (mate.pos.x + p.stick.x * TOUCH.nudge) * side;
   const depth = COURT.halfWidth - TOUCH.margin;
@@ -66,11 +66,50 @@ export function passTarget(p: Player, mate: Player): Spot {
   };
 }
 
-/** Plays the ball up and onto `to`; says whether it was clean. */
-export function bump(ball: Ball, p: Player, to: Spot): boolean {
-  const time = clearingTime(ball.pos, to, TOUCH.flight * stretch(ball), ball.gravity);
+/** Where the ball at `from` comes down again when played straight up, on `team`'s side of the net. */
+export function straightUp(team: Team, from: Spot): Spot {
+  const side = team === "left" ? -1 : 1;
+  return { x: side * Math.max(from.x * side, NET_GAP), z: from.z };
+}
+
+export interface Pass {
+  to: Spot;
+  /** Seconds. */
+  flight: number;
+  /** A perfect one. */
+  clean: boolean;
+}
+
+/**
+ * Where a pass goes and how long it flies, by how well its player is placed. With `shaken` it cannot
+ * be perfect.
+ */
+export function receive(p: Player, mate: Player, ball: Ball, shaken = false): Pass {
+  const side = p.team === "left" ? -1 : 1;
+  const down = landing(ball);
+  const dx = down.x - p.pos.x;
+  const dz = down.z - p.pos.z;
+  const away = Math.hypot(dx, dz);
+  const over = Math.max(0, away - TOUCH.sweet);
+  if (over === 0 && !shaken && p.stillFor >= TOUCH.still) {
+    const out = Math.min(mate.pos.x * side, TOUCH.netSpot);
+    const to = passTarget(p, { pos: { x: side * out, z: mate.pos.z } });
+    return { to, flight: TOUCH.perfectFlight, clean: true };
+  }
+  const to = passTarget(p, mate);
+  if (over > 0) {
+    // Off their arms: on past them, and maybe over a line, but never over the net.
+    const far = Math.min(over * TOUCH.spray, TOUCH.most) / away;
+    to.x = side * clamp((to.x + dx * far) * side, NET_GAP, COURT.halfLength + 1);
+    to.z = clamp(to.z + dz * far, -COURT.halfWidth - 1, COURT.halfWidth + 1);
+  }
+  return { to, flight: Math.max(TOUCH.low, TOUCH.flight - over * TOUCH.lower), clean: false };
+}
+
+/** Plays the ball up and onto `to`, in `flight` s or what the net asks for. */
+export function bump(ball: Ball, to: Spot, flight: number = TOUCH.flight): void {
+  const time = clearingTime(ball.pos, to, flight * stretch(ball), ball.gravity);
   ball.vel = launch(ball.pos, to, time, ball.gravity, ball.drift);
-  return p.stillFor >= TOUCH.still;
 }
 
 const clamp = (value: number, min: number, max: number): number =>

@@ -28,7 +28,7 @@ const BOT = {
   /** Seconds before it has seen where a new flight of the ball goes. */
   reaction: [0.3, 0.6] as Range,
   /** m it may be wrong by about where the ball lands. */
-  error: 0.92,
+  error: 0.7,
   /** Seconds it waits before it serves. */
   serve: [0.8, 2] as Range,
   /** How far the stick goes, either way, to aim a serve: depth and across. */
@@ -37,14 +37,18 @@ const BOT = {
   idle: 0.5,
   /** m from its goal at which it stands still. */
   there: 0.15,
+  /** m it keeps from where its own ball comes down: it may not touch it again. */
+  aside: 1.3,
   /** Share of third balls it tries to spike; the others it just bumps over. */
   spikes: 0.75,
+  /** Share of those it goes for off the first touch already, if the pass is high enough. */
+  early: 0.25,
   /** How early it takes off, in rises of a jump: under 1 it is late. */
   takeOff: [0.5, 1.2] as Range,
   /** Share of its attacks that are drop shots. */
   drops: 0.4,
   /** Share of its spikes it holds back to the top of the jump. */
-  patient: 0.1,
+  patient: 0.05,
   /** Share of flights on which it will dive for a ball it cannot walk to. */
   dives: 0.5,
   /** How far the stick goes across to aim an attack. */
@@ -52,7 +56,7 @@ const BOT = {
   /** m from the meeting point at which it will still jump for it. */
   jumpFrom: 0.9,
   /** Share of attacks against its side that it goes to the net for. */
-  blocks: 0.2,
+  blocks: 0.35,
   /** Seconds before a ball reaches the net at which a blocker takes off. */
   blockIn: 0.3,
 };
@@ -86,6 +90,8 @@ interface Bot {
   off: Spot;
   /** Whether it goes for a spike off this flight, and how early it takes off for it. */
   spikes: boolean;
+  /** Whether it goes for it on the second touch. */
+  early: boolean;
   /** Whether it holds that spike back to the best moment. */
   patient: boolean;
   /** Whether it dives for this flight if it has to. */
@@ -130,6 +136,7 @@ export function createBots(
       spot: null,
       off: { x: 0, z: 0 },
       spikes: false,
+      early: false,
       patient: false,
       dives: false,
       takeOff: 1,
@@ -171,6 +178,7 @@ export function createBots(
       b.off = { x: Math.cos(angle) * off, z: Math.sin(angle) * off };
       b.spot = { x: to.x + b.off.x, z: to.z + b.off.z };
       b.spikes = random() < BOT.spikes;
+      b.early = random() < BOT.early;
       b.patient = random() < BOT.patient;
       b.dives = random() < BOT.dives;
       b.takeOff = between(BOT.takeOff);
@@ -218,6 +226,22 @@ export function createBots(
     }
   };
 
+  /** Steps away from where the ball it has just played comes down, if that is on top of it. */
+  const clear = (me: Player): void => {
+    const at = landing(match.ball);
+    const dx = me.pos.x - at.x;
+    const dz = me.pos.z - at.z;
+    const away = Math.hypot(dx, dz);
+    if (away >= BOT.aside) {
+      steer(me, 0, 0);
+    } else if (away > 0) {
+      steer(me, dx / away, dz / away);
+    } else {
+      // Right on the spot: back, away from the net.
+      steer(me, me.team === "left" ? -1 : 1, 0);
+    }
+  };
+
   const press = (me: Player, button: "a" | "b") => match.input(me.id, { button, down: true });
 
   /** Aims short or anywhere deeper, and swings. */
@@ -248,11 +272,14 @@ export function createBots(
     );
   };
 
-  /** Under the third ball, up to meet it: takes off early enough, or a bit late, and swings. */
+  /** Under a ball to attack, up to meet it: takes off early enough, or a bit late, and swings. */
   const attack = (b: Bot): boolean => {
     const { me, spot } = b;
-    const third = match.touches.team === me.team && match.touches.count === MATCH.touches - 1;
-    if (!third || !spot || !b.spikes || !mine(me, spot)) {
+    const { team, count } = match.touches;
+    // With a dizzy team mate the second ball is the only one anyone can jump for.
+    const forced = match.players.some((p) => p.team === me.team && p.dizzy);
+    const due = count === MATCH.touches - 1 || (count === 1 && (b.early || forced));
+    if (team !== me.team || !due || me.dizzy || !spot || !(b.spikes || forced) || !mine(me, spot)) {
       return false;
     }
     if (me.mode === "air") {
@@ -285,7 +312,10 @@ export function createBots(
     const { touches, ball } = match;
     // Only while the ball is still theirs: once it is over, it is played like any other.
     const coming = touches.team !== me.team && sideOf(ball.pos.x) !== me.team;
-    if (!coming || touches.count < MATCH.touches - 1) {
+    // A second ball attack shows only once someone on that side is in the air.
+    const early =
+      touches.count === 1 && match.players.some((p) => p.team !== me.team && p.mode === "air");
+    if (!coming || (touches.count < MATCH.touches - 1 && !early)) {
       b.blocks = null;
       return false;
     }
@@ -316,7 +346,7 @@ export function createBots(
     const dz = spot.z - me.pos.z;
     const away = Math.hypot(dx, dz);
     const walks = PLAYER.reach + PLAYER.speed * time;
-    const dives = DIVE.reach + DIVE.speed * time;
+    const dives = DIVE.front + DIVE.speed * time;
     if (me.mode !== "stand" || time > DIVE.time || away <= walks || away > dives) {
       return false;
     }
@@ -332,7 +362,9 @@ export function createBots(
     }
     // On its own side it goes for its ball, and otherwise holds still for the pass.
     if (spot && sideOf(spot.x) === me.team) {
-      if (mine(me, spot)) {
+      if (match.touches.last === me.id) {
+        clear(me);
+      } else if (mine(me, spot)) {
         if (!b.dives || !lunge(me, spot)) {
           go(me, spot);
         }

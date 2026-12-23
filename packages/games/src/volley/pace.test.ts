@@ -1,89 +1,54 @@
 import { describe, expect, it } from "vite-plus/test";
-import { BALL } from "./ball.ts";
-import { HOOKS } from "./hooks.ts";
 import { MATCH, VolleyMatch } from "./match.ts";
-import { PACE, createPacer, isDeciding, paceOf } from "./pace.ts";
+import { DIVE } from "./player.ts";
+import { PACE, createPacer, paceOf, saving } from "./pace.ts";
 
-/** A rally with the ball high over an empty spot of the right half. */
-function falling(): VolleyMatch {
+/** A rally with the ball low over `x` of the left half, "a" having just dived for it from x = -4. */
+function dived(x: number): VolleyMatch {
   const m = new VolleyMatch(["a", "b", "c", "d"], () => 0.5);
   m.input("a", { button: "a", down: true });
-  Object.assign(m.ball.pos, { x: 6.5, y: 4, z: 0 });
-  Object.assign(m.ball.vel, { x: 0, y: 0, z: 0 });
-  m.update(MATCH.step);
+  Object.assign(m.ball.pos, { x, y: 1.6, z: 0 });
+  Object.assign(m.ball.vel, { x: 0, y: -3, z: 0 });
+  Object.assign(m.players[0], { pos: { x: -4, z: 0 }, mode: "dive", heading: { x: -1, z: 0 } });
+  m.touches = { team: "right", count: 1, last: "b" };
   return m;
 }
 
-/** Steps to the point; the height of the ball when it was first deciding. */
-function firstDeciding(m: VolleyMatch): number | null {
-  let height: number | null = null;
-  for (let i = 0; i < 600 && m.phase === "rally"; i++) {
-    if (height === null && isDeciding(m)) {
-      height = m.ball.pos.y;
-    }
-    m.update(MATCH.step);
-  }
-  expect(m.phase).toBe("point");
-  return height;
-}
-
 describe("slow motion", () => {
-  it("runs at 0.4 for 0.8 s, then as usual", () => {
-    expect(PACE).toMatchObject({ slow: 0.4, slowFor: 0.8 });
-    expect(paceOf(0)).toBe(0.4);
-    expect(paceOf(0.79)).toBe(0.4);
-    expect(paceOf(0.8)).toBe(1);
+  it("runs slower for a while, then as usual", () => {
+    expect(paceOf(0)).toBe(PACE.slow);
+    expect(paceOf(PACE.slowFor)).toBe(1);
     expect(paceOf(Infinity)).toBe(1);
-    // One ball starts it once.
     expect(PACE.lead).toBeLessThan(PACE.slow * PACE.slowFor);
   });
 
-  it("starts while the last ball of a hot rally is still in the air", () => {
-    const m = falling();
-    m.crossings = HOOKS.hotAt;
-    expect(isDeciding(m)).toBe(false); // still high
-    expect(firstDeciding(m)).toBeGreaterThan(BALL.radius + 0.5);
-    expect(isDeciding(m)).toBe(false); // it is down
+  it("is for a diver about to reach the ball", () => {
+    const m = dived(-5);
+    expect(saving(m)).toBe(m.players[0]);
   });
 
-  it("is not for an ordinary point", () => {
-    expect(firstDeciding(falling())).toBeNull();
+  it("is not for a dive that will miss", () => {
+    expect(saving(dived(-7.5))).toBeDefined(); // within reach of where the slide ends
+    expect(saving(dived(-0.5))).toBeUndefined(); // behind them
   });
 
-  it("starts for the ball that wins the match", () => {
-    const m = falling();
+  it("is not without a dive, even for the ball that wins the match", () => {
+    const m = dived(-5);
+    m.players[0].mode = "stand";
     m.time = MATCH.length;
-    expect(firstDeciding(m)).toBeGreaterThan(BALL.radius + 0.5);
+    expect(saving(m)).toBeUndefined();
   });
 
-  it("is not for a late ball that only levels the score", () => {
-    const m = falling();
-    m.time = MATCH.length;
-    m.score.right = 2; // the left side is about to make it 2 all
-    expect(firstDeciding(m)).toBeNull();
-  });
-
-  it("waits while someone stands under the ball", () => {
-    const m = falling();
-    m.crossings = HOOKS.hotAt;
-    Object.assign(m.players[1].pos, { x: 6.5, z: 0 });
-    for (let i = 0; i < 600 && m.ball.vel.y <= 0; i++) {
-      expect(isDeciding(m)).toBe(false);
-      m.update(MATCH.step);
-    }
-    expect(m.ball.vel.y).toBeGreaterThan(0); // bumped
-  });
-
-  it("slows the frames for a deciding ball, unless calm", () => {
-    const m = falling();
-    m.time = MATCH.length;
+  it("starts once for a dive, looking at the diver, unless calm", () => {
+    const m = dived(-5);
     const pace = createPacer(m, false);
     const calm = createPacer(m, true);
-    while (!isDeciding(m)) {
-      expect(pace(MATCH.step)).toBe(MATCH.step);
-      m.update(MATCH.step);
-    }
-    expect(pace(MATCH.step)).toBeCloseTo(MATCH.step * PACE.slow);
-    expect(calm(MATCH.step)).toBe(MATCH.step);
+    expect(pace.step(MATCH.step)).toBeCloseTo(MATCH.step * PACE.slow);
+    expect(pace.focus).toBe(m.players[0].pos);
+    expect(calm.step(MATCH.step)).toBe(MATCH.step);
+    expect(calm.focus).toBeNull();
+    m.players[0].downFor = DIVE.saved;
+    expect(pace.step(PACE.slowFor)).toBe(PACE.slowFor);
+    expect(pace.focus).toBeNull();
   });
 });

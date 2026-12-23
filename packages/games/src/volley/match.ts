@@ -9,7 +9,7 @@ import { HOOKS, ODD, flightFactor, worthOf } from "./hooks.ts";
 import type { Kind } from "./hooks.ts";
 import { DIVE, STILL_STICK, dive, jump, knockDown, newPlayer, stepPlayer } from "./player.ts";
 import type { Player } from "./player.ts";
-import { bump, bumper, crossed, noTouches, passTarget, touch } from "./touch.ts";
+import { bump, bumper, crossed, noTouches, receive, straightUp, touch } from "./touch.ts";
 import { MATCH } from "./config.ts";
 
 export { MATCH };
@@ -18,8 +18,8 @@ export type How = "spike" | "drop" | "block" | "super" | "serve" | "error";
 
 export type VolleyEvent =
   | { type: "serve"; id: string }
-  | { type: "bump"; id: string; clean: boolean }
-  | { type: "spike"; id: string; power: number; drop: boolean }
+  | { type: "bump"; id: string; clean: boolean; save: boolean }
+  | { type: "spike"; id: string; power: number; drop: boolean; perfect: boolean }
   | { type: "block"; id: string }
   | { type: "super"; id: string }
   | { type: "hot" }
@@ -60,6 +60,8 @@ export class VolleyMatch {
   crossings = 0;
   /** The ball in flight is a super spike nobody has played yet. */
   superBall = false;
+  /** The ball in flight was hit at the best moment, and nobody has played it yet. */
+  fireBall = false;
   /** What is being played with in this rally. */
   kind: Kind = "ball";
   readonly crab = new Crab();
@@ -268,15 +270,18 @@ export class VolleyMatch {
         }
         this.steady();
         const third = touches.count === MATCH.touches;
-        const charged = third && this.clean === MATCH.touches - 1 && this.timed.has(attacker.id);
-        const { power, drop, big } = spike(ball, attacker, flightFactor(this.crossings), charged);
-        this.attacks[attacker.team] = big ? "super" : drop ? "drop" : "spike";
-        this.superBall = big;
+        const timed = this.timed.has(attacker.id);
+        const charged = timed && third && this.clean === MATCH.touches - 1;
+        const { power, drop, big } = spike(ball, attacker, flightFactor(this.crossings), timed);
+        const floors = big && charged;
+        this.attacks[attacker.team] = floors ? "super" : drop ? "drop" : "spike";
+        this.superBall = floors;
+        this.fireBall = big;
         this.clean = 0;
         this.events.push(
-          big
+          floors
             ? { type: "super", id: attacker.id }
-            : { type: "spike", id: attacker.id, power, drop },
+            : { type: "spike", id: attacker.id, power, drop, perfect: big },
         );
       }
       return;
@@ -295,30 +300,36 @@ export class VolleyMatch {
       // The ball going back over is no attack: the point is not called by an earlier one.
       delete this.attacks[p.team];
     }
-    const to = last ? aimOf(p.team, p.stick) : passTarget(p, mate);
+    const pass = last || saver ? null : receive(p, mate, ball, floored);
+    // Out of a dive it goes straight up, unless it has to go over.
+    const up = saver && !last ? straightUp(p.team, ball.pos) : null;
+    const to = up ?? pass?.to ?? aimOf(p.team, p.stick);
     // Only a ball going over is sped up: a pass needs its height for the attack.
     const quicker = last ? flightFactor(this.crossings) : 1;
     this.steady();
-    let clean = false;
+    const clean = pass?.clean ?? false;
     if (saver) {
       const time = clearingTime(ball.pos, to, DIVE.lob * stretch(ball), ball.gravity);
       ball.vel = launch(ball.pos, to, time, ball.gravity, ball.drift);
       p.downFor = DIVE.saved;
+      p.dizzy = true;
     } else {
-      clean = bump(ball, p, to) && !floored;
+      bump(ball, to, pass?.flight);
     }
     hurry(ball, quicker);
     if (floored) {
       knockDown(p, HOOKS.knockDown, way);
     }
     this.superBall = false;
+    this.fireBall = false;
     this.clean = clean ? this.clean + 1 : 0;
-    this.events.push({ type: "bump", id: p.id, clean });
+    this.events.push({ type: "bump", id: p.id, clean, save: saver !== undefined });
   }
 
   /** The ball has gone over the net. */
   private cross(): void {
     crossed(this.touches);
+    this.steadyPlayers();
     this.clean = 0;
     this.crossings++;
     if (this.crossings === HOOKS.hotAt) {
@@ -349,6 +360,7 @@ export class VolleyMatch {
     this.steady();
     rebound(this.ball, p, flightFactor(this.crossings));
     this.superBall = false;
+    this.fireBall = false;
     this.touches = { team: p.team, count: 0, last: null };
     this.unreturned = false;
     this.attacks[p.team] = "block";
@@ -414,6 +426,7 @@ export class VolleyMatch {
             modeFor: 0,
             stillFor: 0,
             armed: 0,
+            dizzy: false,
           });
         });
     }
@@ -454,6 +467,13 @@ export class VolleyMatch {
     return from + Math.floor(this.random() * (to - from + 1));
   }
 
+  /** Nobody is dizzy any more. */
+  private steadyPlayers(): void {
+    for (const p of this.players) {
+      p.dizzy = false;
+    }
+  }
+
   /** Takes the hurry off the ball, before it is launched again; an odd one stays odd. */
   private steady(): void {
     const odd = this.kind === "ball" ? null : ODD[this.kind];
@@ -466,6 +486,7 @@ export class VolleyMatch {
     this.steady();
     this.crossings = 0;
     this.superBall = false;
+    this.fireBall = false;
     this.clean = 0;
     this.timed.clear();
   }

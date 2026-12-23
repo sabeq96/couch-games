@@ -7,17 +7,21 @@ Stick: walk and aim
 B: jump
 A: serve, or attack in the air
 Stick back + A: drop shot
-A on the sand: dive
+A on the sand: dive, ball goes up
+but no jumping till it is over
 
 The game
 Two against two, 4 minutes.
-Stand under the ball to bump it.
+Stand still under it: perfect pass.
+Off it, or running: a worse one.
 Three touches, then over the net.
+Nobody touches it twice in a row.
+A at the top of a jump: fire ball.
 Jump at the net to block.
 Last 30 s: points count double.
 
 Things
-Sand ring: where the ball lands
+Ball's shadow: right under it
 Glowing ball: worth 2 points
 Balloon: floats and drifts
 Potato: heavy, drops fast

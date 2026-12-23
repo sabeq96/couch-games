@@ -129,7 +129,9 @@ export function createHud(
     if (e.type === "serve") {
       sand = null;
     } else if (e.type === "spike" && !e.drop) {
-      shout("SPIKE!", "");
+      shout(e.perfect ? "PERFECT!" : "SPIKE!", "");
+    } else if (e.type === "bump" && e.save) {
+      shout("SAVE!", "");
     } else if (e.type === "block") {
       shout("BLOCK!", "");
     } else if (e.type === "super") {

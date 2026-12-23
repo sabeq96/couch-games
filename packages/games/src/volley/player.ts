@@ -26,6 +26,8 @@ export interface Player {
   heading: { x: number; z: number };
   /** Seconds they stay down, once on the sand. */
   downFor: number;
+  /** Shaken by a save: cannot jump until the ball has crossed the net. */
+  dizzy: boolean;
 }
 
 export function newPlayer(id: string, team: Team): Player {
@@ -42,6 +44,7 @@ export function newPlayer(id: string, team: Team): Player {
     armed: 0,
     heading: { x: 0, z: 0 },
     downFor: DIVE.missed,
+    dizzy: false,
   };
 }
 
@@ -76,9 +79,9 @@ function enter(p: Player, mode: Mode): void {
   p.modeFor = 0;
 }
 
-/** Takes off, if standing. */
+/** Takes off, if standing and not dizzy. */
 export function jump(p: Player): boolean {
-  if (p.mode !== "stand") {
+  if (p.mode !== "stand" || p.dizzy) {
     return false;
   }
   enter(p, "air");
@@ -119,3 +122,11 @@ function move(p: Player, way: { x: number; z: number }, far: number): void {
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, value));
+
+/** m across the sand from a diving player's body to `spot`. */
+export function fromBody(p: Player, spot: { x: number; z: number }): number {
+  const dx = spot.x - p.pos.x;
+  const dz = spot.z - p.pos.z;
+  const along = clamp(dx * p.heading.x + dz * p.heading.z, -DIVE.back, DIVE.front);
+  return Math.hypot(dx - p.heading.x * along, dz - p.heading.z * along);
+}

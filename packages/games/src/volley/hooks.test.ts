@@ -110,7 +110,8 @@ function bumpTime(crossings: number, count: number): number {
 function spikeTime(crossings: number): number {
   const m = rally();
   m.crossings = crossings;
-  expect(types(attack(m, RISE, -4))).toContain("spike");
+  // Off the best moment: a perfect one has one speed, however long the rally.
+  expect(types(attack(m, RISE - ATTACK.perfect - 3 * MATCH.step, -4))).toContain("spike");
   return landing(m.ball).time;
 }
 
@@ -186,7 +187,7 @@ function twoClean(): VolleyMatch {
 function fromBumps(clean: boolean) {
   const m = rally();
   const a = put(m, "a", -1.5, 0);
-  const c = put(m, "c", -4, 1);
+  const c = put(m, "c", -1.5, 1);
   const bumped = () => steps(m, MATCH.step).some((e) => e.type === "bump");
   ballAt(m, a.pos.x, PLAYER.bumpHeight - 0.1, a.pos.z, 0, -1);
   expect(bumped()).toBe(true);
@@ -223,13 +224,12 @@ describe("super spike", () => {
     expect(landing(m.ball).time + MATCH.step).toBeCloseTo(HOOKS.super, 1);
   });
 
-  it("is far quicker than the same swing uncharged, off two real bumps", () => {
+  it("is a perfect spike, not a super one, off a receive that was not", () => {
     const charged = fromBumps(true);
     const plain = fromBumps(false);
     expect(charged.type).toBe("super");
     expect(plain.type).toBe("spike");
-    expect(charged.time).toBeCloseTo(HOOKS.super);
-    expect(charged.time).toBeLessThan(plain.time * 0.6);
+    expect(plain.time).toBeCloseTo(HOOKS.super);
   });
 
   it("is a normal spike when pressed off the best moment", () => {

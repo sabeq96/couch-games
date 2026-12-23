@@ -300,3 +300,20 @@ describe("bots", () => {
     expect(rallies.filter((n) => n >= 3).length).toBeGreaterThan(30);
   }, 60_000);
 });
+
+describe("after its touch", () => {
+  it("a bot steps out from under the ball", () => {
+    const { match, frame } = field(1);
+    const [a] = match.players;
+    match.phase = "rally";
+    Object.assign(a.pos, { x: -4, z: 0 });
+    Object.assign(match.ball.pos, { x: -4, y: 2, z: 0 });
+    Object.assign(match.ball.vel, { x: 0, y: 6, z: 0 }); // straight up off its arms
+    match.touches = { team: "left", count: 1, last: a.id };
+    for (let t = 0; t < SEEN + 0.5; t += FRAME) {
+      frame();
+    }
+    const to = landing(match.ball);
+    expect(Math.hypot(a.pos.x - to.x, a.pos.z - to.z)).toBeGreaterThan(PLAYER.reach);
+  });
+});

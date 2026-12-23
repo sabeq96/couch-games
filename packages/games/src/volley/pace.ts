@@ -1,10 +1,9 @@
 import { landing } from "./ball.ts";
-import { isIn, sideOf } from "./court.ts";
-import type { Team } from "./court.ts";
-import { worthOf, HOOKS } from "./hooks.ts";
-import { MATCH } from "./match.ts";
+import { sideOf } from "./court.ts";
+import type { Spot } from "./court.ts";
 import type { VolleyMatch } from "./match.ts";
-import { PLAYER } from "./player.ts";
+import { DIVE, fromBody } from "./player.ts";
+import type { Player } from "./player.ts";
 import { PACE } from "./config.ts";
 
 export { PACE };
@@ -14,49 +13,63 @@ export function paceOf(sinceBigMoment: number): number {
   return sinceBigMoment < PACE.slowFor ? PACE.slow : 1;
 }
 
-/**
- * Turns the real seconds of a frame into seconds of the match, slowing for a deciding ball; call it
- * once a frame, before the match moves. `calm` = never slow.
- */
-export function createPacer(match: VolleyMatch, calm: boolean): (real: number) => number {
-  let sinceBig = Infinity;
-  return (real) => {
-    sinceBig += real;
-    if (sinceBig >= PACE.slowFor && isDeciding(match)) {
-      sinceBig = 0;
-    }
-    return real * paceOf(calm ? Infinity : sinceBig);
-  };
+export interface Pacer {
+  /** Seconds of the match for `real` seconds of a frame. */
+  step(real: number): number;
+  /** Where to look while it is slowed. */
+  focus: Spot | null;
 }
 
-const other = (team: Team): Team => (team === "left" ? "right" : "left");
-
 /**
- * The ball is about to come down where nobody stands for it, and the point is a big one: the rally
- * is hot, or it ends the match.
+ * Slows the match for a dive that saves the ball; call `step` once a frame, before the match moves.
+ * `calm` = never slow.
  */
-export function isDeciding(match: VolleyMatch): boolean {
+export function createPacer(match: VolleyMatch, calm: boolean): Pacer {
+  let sinceBig = Infinity;
+  /** Whose dive is being shown, so that one dive starts it once. */
+  let shown: Player | null = null;
+  const pacer: Pacer = {
+    focus: null,
+    step(real) {
+      sinceBig += real;
+      const diver = calm ? undefined : saving(match);
+      if (diver && diver !== shown) {
+        sinceBig = 0;
+        shown = diver;
+      } else if (shown && shown.mode === "stand") {
+        shown = null;
+      }
+      pacer.focus = sinceBig < PACE.slowFor && shown ? shown.pos : null;
+      return real * paceOf(sinceBig);
+    },
+  };
+  return pacer;
+}
+
+/** The diver who has just reached the ball, or is about to. */
+export function saving(match: VolleyMatch): Player | undefined {
   const { ball, touches } = match;
-  if (match.phase !== "rally" || ball.vel.y >= 0) {
-    return false;
+  if (match.phase !== "rally") {
+    return undefined;
   }
   const at = landing(ball);
   const side = sideOf(at.x);
-  const reached = match.players.some(
-    (p) =>
+  return match.players.find((p) => {
+    if (p.mode !== "dive") {
+      return false;
+    }
+    if (p.downFor === DIVE.saved) {
+      return true; // they have it
+    }
+    // Their body as it will be: further on by what is left of the slide before the ball is down.
+    const far = DIVE.speed * Math.max(0, Math.min(at.time, DIVE.time - p.modeFor));
+    const then = { x: at.x - p.heading.x * far, z: at.z - p.heading.z * far };
+    return (
+      ball.vel.y < 0 &&
+      at.time <= PACE.lead &&
       p.team === side &&
       p.id !== touches.last &&
-      p.mode === "stand" &&
-      Math.hypot(p.pos.x - at.x, p.pos.z - at.z) <= PLAYER.reach,
-  );
-  if (at.time > PACE.lead || reached) {
-    return false;
-  }
-  if (match.crossings >= HOOKS.hotAt) {
-    return true;
-  }
-  const timeLeft = MATCH.length - (match.time + at.time);
-  const winner = other(isIn(at.x, at.z) ? side : touches.team!);
-  const score = match.score[winner] + worthOf(match.crossings, timeLeft);
-  return timeLeft <= 0 && score !== match.score[other(winner)];
+      Math.min(fromBody(p, at), fromBody(p, then)) <= DIVE.reach
+    );
+  });
 }

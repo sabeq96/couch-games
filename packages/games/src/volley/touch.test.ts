@@ -4,7 +4,17 @@ import type { Ball } from "./ball.ts";
 import { COURT, sideOf } from "./court.ts";
 import { NET_GAP, PLAYER, newPlayer } from "./player.ts";
 import type { Player } from "./player.ts";
-import { TOUCH, bump, bumper, crossed, noTouches, passTarget, touch } from "./touch.ts";
+import {
+  TOUCH,
+  bump,
+  bumper,
+  crossed,
+  noTouches,
+  passTarget,
+  receive,
+  straightUp,
+  touch,
+} from "./touch.ts";
 
 function falling(x: number, z: number, y = PLAYER.bumpHeight - 0.1): Ball {
   return { pos: { x, y, z }, vel: { x: 0, y: -1, z: 0 }, gravity: BALL.gravity, drift: 0 };
@@ -84,17 +94,55 @@ describe("passTarget", () => {
 describe("bump", () => {
   it("sends the ball onto the target", () => {
     const ball = falling(-4, 0);
-    bump(ball, at("a", -4, 0), { x: 4, z: 1 });
+    bump(ball, { x: 4, z: 1 });
     const { x, z, time } = landing(ball);
     expect(x).toBeCloseTo(4);
     expect(z).toBeCloseTo(1);
     expect(time).toBeGreaterThanOrEqual(TOUCH.flight - 1e-9);
   });
+});
 
-  it("is clean only from a player who stood still", () => {
-    const p = at("a", -4, 0);
-    const to = { x: -4, z: 2 };
-    expect(bump(falling(-4, 0), { ...p, stillFor: TOUCH.still }, to)).toBe(true);
-    expect(bump(falling(-4, 0), { ...p, stillFor: TOUCH.still - 0.01 }, to)).toBe(false);
+/** Coming down `x`, `z` m from the player receiving. */
+const coming = (x: number, z: number) => falling(-4 + x, z);
+
+describe("receive", () => {
+  const mate = at("c", -5, 2);
+  const still = { ...at("a", -4, 0), stillFor: TOUCH.still };
+  it("is perfect from a player still under it: high, to the team mate's side by the net", () => {
+    expect(receive(still, mate, coming(TOUCH.sweet - 0.05, 0))).toEqual({
+      to: { x: -TOUCH.netSpot, z: 2 },
+      flight: TOUCH.perfectFlight,
+      clean: true,
+    });
+  });
+
+  it("is a plain pass to the team mate from a player on the move under it", () => {
+    expect(receive({ ...still, stillFor: 0 }, mate, coming(0, 0))).toEqual({
+      to: { x: -5, z: 2 },
+      flight: TOUCH.flight,
+      clean: false,
+    });
+  });
+
+  it("drifts past a player who is off it, and flies lower the farther off", () => {
+    const off = receive(still, mate, coming(0, -0.7));
+    const further = receive(still, mate, coming(0, -0.9));
+    expect(off.clean).toBe(false);
+    expect(off.to.x).toBeCloseTo(-5);
+    expect(off.to.z).toBeLessThan(2);
+    expect(further.to.z).toBeLessThan(off.to.z);
+    expect(further.flight).toBeLessThan(off.flight);
+    expect(further.flight).toBeGreaterThanOrEqual(TOUCH.low);
+  });
+
+  it("never sends a pass over the net, however far off", () => {
+    expect(receive(still, at("c", -0.5, 0), coming(3, 0)).to.x).toBeLessThanOrEqual(-NET_GAP);
+  });
+});
+
+describe("straightUp", () => {
+  it("comes down where it was played, but never over the net", () => {
+    expect(straightUp("left", { x: -3, z: 1 })).toEqual({ x: -3, z: 1 });
+    expect(straightUp("right", { x: 0.1, z: -2 })).toEqual({ x: NET_GAP, z: -2 });
   });
 });

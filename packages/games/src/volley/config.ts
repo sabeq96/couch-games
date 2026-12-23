@@ -4,16 +4,27 @@ export const config = {
 };
 
 /** `reach` m across the sand, `bumpHeight` m up: how near the ball has to come. */
-export const PLAYER = { speed: 5, jump: 5, height: 1.6, reach: 0.9, bumpHeight: 1.6 };
+export const PLAYER = { speed: 5, jump: 5, height: 1.6, reach: 0.7, bumpHeight: 1.7 };
 
 /** How near the net a player may stand. */
 export const NET_GAP = 0.5;
 
 /**
- * A dive moves at `speed` m/s for `time` s and plays a ball within `reach` m across the sand, which
- * then flies `lob` s. It ends on the sand: `missed` s without the ball, `saved` s with it.
+ * A dive moves at `speed` m/s for `time` s. It plays a ball up to `height` m up and within `reach` m
+ * of the body, which lies from `back` m behind its middle to `front` m ahead, arms out; the ball then
+ * flies `lob` s. It ends on the sand: `missed` s without the ball, `saved` s with it.
  */
-export const DIVE = { speed: 9, time: 0.35, reach: 1.4, missed: 0.8, saved: 0.3, lob: 1.9 };
+export const DIVE = {
+  speed: 9,
+  time: 0.35,
+  reach: 0.8,
+  back: 0.8,
+  front: 1.2,
+  height: 1.4,
+  missed: 1.1,
+  saved: 0.9,
+  lob: 1.9,
+};
 
 /** A stick pushed less than this is at rest. */
 export const STILL_STICK = 0.2;
@@ -33,14 +44,13 @@ export const CRAB = { x: 4, speed: 1.2, radius: 0.6, trip: 0.8, immune: 2, grace
 
 /**
  * A press of A in the air counts for `armed` s, and hits a ball within `reach` m of the raised hand.
- * A spike flies `slow` s at take-off down to `fast` s at the top of the jump, longer if the net asks
- * for it. With the stick pulled back past `pulled` it is a drop shot and flies `drop` s. `perfect` =
- * s either side of the top that count as the best moment. A ball met within `netZone` m of the net is
+ * A spike pressed within `perfect` s of the top flies `HOOKS.super` s. Any other flies `slow` s at take-off down to `fast` s at the top of the jump, longer if the net asks
+ * for it. With the stick pulled back past `pulled` it is a drop shot and flies `drop` s. A ball met within `netZone` m of the net is
  * hit from at least `lift` m up, or it could only be lobbed over.
  */
 export const ATTACK = {
   armed: 0.25,
-  reach: 1.6,
+  reach: 1.3,
   slow: 0.8,
   fast: 0.45,
   drop: 1.1,
@@ -55,7 +65,7 @@ export const ATTACK = {
  * across and no more than `above` m over their head. It comes back to `back` m from the net in
  * `flight` s.
  */
-export const BLOCK = { near: 1.2, wide: 0.9, above: 0.5, back: 2.5, flight: 0.7 };
+export const BLOCK = { near: 1.2, wide: 0.7, above: 0.4, back: 2.5, flight: 0.7 };
 
 /**
  * `length` s of play; the server has `serveWait` s before the ball serves itself, and for `serveGrace` s after it their A does not
@@ -74,7 +84,8 @@ export const MATCH = {
 /**
  * From the `hotAt`th crossing of the net the ball is hot; each crossing shortens the flight of a shot
  * over the net by `speedUp`, at most `maxSpeedUps` times. In the last `rush` s every point is worth 2, as is one with
- * a hot ball. A super spike flies `super` s and keeps its receiver down for `knockDown` s.
+ * a hot ball. A perfect spike flies `super` s; a
+ * super one also keeps its receiver down for `knockDown` s.
  */
 export const HOOKS = {
   hotAt: 6,
@@ -96,13 +107,31 @@ export const ODD = {
 };
 
 /**
- * A bumped ball flies `flight` s; the stick moves a pass by `nudge` m. Aimed balls stay `margin` m inside the side lines. A bump is clean from a player who
- * stood still for `still` s.
+ * A bumped ball flies `flight` s; the stick moves a pass by `nudge` m. Aimed balls stay `margin` m
+ * inside the side lines.
+ *
+ * A receive is clean, which is perfect, from a player who stood still for `still` s within `sweet` m
+ * of where the ball was coming down: it flies `perfectFlight` s to `netSpot` m from the net. Every m
+ * beyond `sweet` carries the pass `spray` m past them, `most` at most, and takes `lower` s off its
+ * flight, down to `low` s.
  */
-export const TOUCH = { flight: 1.6, nudge: 1.5, margin: 0.5, still: 0.25 };
+export const TOUCH = {
+  flight: 1.6,
+  nudge: 1.5,
+  margin: 0.5,
+  still: 0.25,
+  sweet: 0.35,
+  perfectFlight: 1.8,
+  netSpot: 1.5,
+  spray: 4,
+  most: 2.5,
+  lower: 1,
+  low: 1.2,
+};
 
 /**
- * A deciding ball runs `slow` times as fast for `slowFor` s of real time, from `lead` s before it
- * comes down: less than the slow motion covers, so that one ball starts it once.
+ * For a dive that saves the ball the match runs `slow` times as fast for `slowFor` s of real time,
+ * from at most `lead` s before the ball is down: less than the slow motion covers, so that one dive
+ * starts it once.
  */
-export const PACE = { slow: 0.4, slowFor: 0.8, lead: 0.3 };
+export const PACE = { slow: 0.25, slowFor: 1.5, lead: 0.3 };

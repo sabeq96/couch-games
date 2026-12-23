@@ -75,6 +75,23 @@ describe("a king", () => {
     expect(king.pos.x).toBeGreaterThan(tile.at.x + SIDE);
   });
 
+  it("keeps to the planks of a bridge", () => {
+    const match = field();
+    const tile = match.board.hoard;
+    Object.assign(tile, { ground: "river", bridge: true, deck: 0 });
+    stand(match, "a", tile);
+    match.input("a", { stick: { x: 0, y: 1 } });
+    run(match, 2);
+    const { pos } = match.king("a")!;
+    expect(match.board.at(pos)).toBe(tile);
+    expect(pos.y - tile.at.y).toBeCloseTo(0.8);
+    // Nor does one step onto it over its side.
+    stand(match, "a", tile.next[1]!);
+    match.input("a", { stick: { x: -HEADINGS[1].x, y: -HEADINGS[1].y } });
+    run(match, 2);
+    expect(match.board.at(match.king("a")!.pos)).not.toBe(tile);
+  });
+
   it("is stopped by mountains and the river, not by bridges", () => {
     for (const [ground, bridge, passes] of [
       ["mountain", false, false],
@@ -361,21 +378,21 @@ describe("a castle", () => {
 });
 
 describe("the dragon", () => {
-  it("comes at minute 10; its gold is won by 30 s in one go", () => {
+  it("comes at minute 10; its gold is won by holding it in one go", () => {
     const match = field();
     const { hoard } = match.board;
     match.time = FLIPSIDE.dragon.at - 1;
     stand(match, "a", hoard);
     const unit = match.join("a", "spearman", hoard.at.x, hoard.at.y);
     expect(types(run(match, 1.1))).toContain("dragon");
-    run(match, 20);
+    run(match, FLIPSIDE.dragon.hold / 2);
     const other = hoard.next[0]!;
     unit.pos = { ...other.at };
     stand(match, "a", other);
     run(match, 1);
     expect(hoard.taking).toBe(0);
     stand(match, "a", hoard);
-    run(match, 29);
+    run(match, FLIPSIDE.dragon.hold - 1);
     expect(match.phase).toBe("play");
     run(match, 4);
     expect(match.winner).toEqual({ id: "a", how: "capture" });

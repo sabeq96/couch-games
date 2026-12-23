@@ -1,5 +1,4 @@
-import type { BoardSize } from "./config.ts";
-import { FLIPSIDE } from "./config.ts";
+import { BOARD, FLIPSIDE } from "./config.ts";
 import { HEADINGS, SIDE, WAYS, centre, column, distance, hexAt } from "./hex.ts";
 import type { Hex, Vec2 } from "./hex.ts";
 
@@ -21,6 +20,8 @@ export interface Tile {
   at: Vec2;
   ground: Ground;
   bridge: boolean;
+  /** The way (0…2) a bridge runs. */
+  deck: number;
   place: PlaceKind | null;
   /** Who holds it, or whose castle it is. */
   owner: string | null;
@@ -48,7 +49,17 @@ export interface Board {
   at(p: Vec2): Tile | null;
 }
 
+/** m from the middle of a bridge one can walk. */
+const PLANKS = 0.8;
+
 const slot = ({ q, r }: Hex): number => (r + 12) * 64 + q + 24;
+
+/** The hex beside `tile` that way, unless it is over the side of a bridge. */
+export function beyond(tile: Tile, way: number): Tile | null {
+  const n = tile.next[way];
+  const along = (t: Tile) => !t.bridge || t.deck === way % 3;
+  return n && along(tile) && along(n) ? n : null;
+}
 
 /** Whether anyone could ever walk there. */
 export const solid = (t: Tile): boolean =>
@@ -68,7 +79,8 @@ export function steps(from: Tile): Map<Tile, number> {
   const far = new Map([[from, 0]]);
   const queue = [from];
   for (const tile of queue) {
-    for (const n of tile.next) {
+    for (let i = 0; i < 6; i++) {
+      const n = beyond(tile, i);
       if (n && !solid(n) && !far.has(n)) {
         far.set(n, far.get(tile)! + 1);
         queue.push(n);
@@ -87,7 +99,8 @@ export function unfair(tile: Tile, castles: ReadonlyArray<Tile>): number {
 
 /**
  * Moves from `pos` by `by`, sliding along hexes that are not `free`; `size` is kept from them.
- * Gives the way (index in `WAYS`) of the ones it ran into.
+ * Whoever is `afoot` keeps to the planks of a bridge. Gives the way (index in `WAYS`) of the ones it
+ * ran into.
  */
 export function slide(
   board: Board,
@@ -95,17 +108,19 @@ export function slide(
   by: Vec2,
   size: number,
   free: (t: Tile) => boolean,
+  afoot = true,
 ): Array<number> {
   const from = board.at(pos);
   const p = { x: pos.x + by.x, y: pos.y + by.y };
+  const next = (t: Tile, i: number) => (afoot ? beyond(t, i) : t.next[i]);
   let tile = board.at(p);
-  if (!tile || (tile !== from && !free(tile))) {
+  if (tile !== from && (!tile || !free(tile) || (from && !next(from, from.next.indexOf(tile))))) {
     tile = from;
   }
   const hit: Array<number> = [];
   if (tile) {
     for (let i = 0; i < 6; i++) {
-      const n = tile.next[i];
+      const n = next(tile, i);
       if (n && free(n)) {
         continue;
       }
@@ -118,17 +133,31 @@ export function slide(
       }
     }
   }
+  if (tile?.bridge && afoot) {
+    const way = HEADINGS[tile.deck];
+    const [x, y] = [p.x - tile.at.x, p.y - tile.at.y];
+    const along = Math.abs(x * way.x + y * way.y);
+    const aside = y * way.x - x * way.y;
+    // Wider at the ends, to be led onto it.
+    const room = PLANKS + 1.6 * Math.max(0, along - SIDE + PLANKS);
+    const over = aside - Math.max(-room, Math.min(room, aside));
+    p.x += way.y * over;
+    p.y -= way.x * over;
+    if (over !== 0) {
+      hit.push(...tile.next.flatMap((_, i) => (i % 3 === tile.deck ? [] : [i])));
+    }
+  }
   pos.x = p.x;
   pos.y = p.y;
   return hit;
 }
 
-function lay(size: BoardSize): Board {
+function lay(): Board {
   const slots: Array<Tile | undefined> = [];
   const tiles: Array<Tile> = [];
-  const last = size.rows.length - 1;
+  const last = BOARD.rows.length - 1;
   for (let r = -last; r <= last; r++) {
-    const count = size.rows[Math.abs(r)];
+    const count = BOARD.rows[Math.abs(r)];
     for (let i = 0; i < count; i++) {
       const hex = { q: i - (count - 1) / 2 - r / 2, r };
       const tile: Tile = {
@@ -136,6 +165,7 @@ function lay(size: BoardSize): Board {
         at: centre(hex),
         ground: "grass",
         bridge: false,
+        deck: 0,
         place: null,
         owner: null,
         taker: null,
@@ -207,13 +237,19 @@ function line(
   return null;
 }
 
+/** Whether a road crosses the river without a bend, so that a bridge fits. */
+const straight = (road: ReadonlyArray<Tile>): boolean =>
+  road.every((t, i) => {
+    return t.ground !== "river" || road[i - 1].next.indexOf(t) === t.next.indexOf(road[i + 1]);
+  });
+
 /** One try at a board; null if it did not work out. */
-function attempt(size: BoardSize, kings: ReadonlyArray<string>, random: () => number) {
-  const board = lay(size);
+function attempt(kings: ReadonlyArray<string>, random: () => number) {
+  const board = lay();
   const { tiles, hoard } = board;
   const pick = <T>(from: ReadonlyArray<T>): T | undefined =>
     from[Math.floor(random() * from.length)];
-  const { column: cx, row: cy } = size.castle;
+  const { column: cx, row: cy } = BOARD.castle;
   // Opposite corners first, so that two kings start far apart.
   const corners = [
     [-1, -1],
@@ -229,9 +265,9 @@ function attempt(size: BoardSize, kings: ReadonlyArray<string>, random: () => nu
 
   // The river, from edge to edge between the castles, and two roads that cross it.
   const upright = random() < 0.5;
-  const last = size.rows.length - 1;
+  const last = BOARD.rows.length - 1;
   const across = (t: Tile) => (upright ? column(t.hex) : t.hex.r);
-  const along = (t: Tile) => (upright ? t.hex.r / last : column(t.hex) / (size.rows[0] / 2));
+  const along = (t: Tile) => (upright ? t.hex.r / last : column(t.hex) / (BOARD.rows[0] / 2));
   const edge = (side: number) =>
     tiles.filter((t) => t.next.includes(null) && Math.abs(across(t)) <= 1 && along(t) * side > 0.7);
   const bend = random() < 0.5 ? -1 : 1;
@@ -260,12 +296,13 @@ function attempt(size: BoardSize, kings: ReadonlyArray<string>, random: () => nu
         ? Infinity
         : (t.ground === "river" ? 6 : 1) + noise.get(t)!;
     });
-    if (!road) {
+    if (!road || !straight(road)) {
       return null;
     }
-    for (const t of road) {
+    for (const [i, t] of road.entries()) {
       if (t.ground === "river") {
         t.bridge = true;
+        t.deck = road[i - 1].next.indexOf(t) % 3;
       } else if (t.place === null) {
         t.ground = "road";
       }
@@ -287,10 +324,10 @@ function attempt(size: BoardSize, kings: ReadonlyArray<string>, random: () => nu
 
   // Deserts with a rich mine in each, one on each side of the river.
   const sides = [-1, 1];
-  for (let i = 0; i < size.deserts; i++) {
+  for (let i = 0; i < BOARD.deserts; i++) {
     const mine = put(
       "gem_mine",
-      (t) => home(t) >= size.wild && across(t) * sides[i % 2] > 0 && near(t, hoard) >= 2,
+      (t) => home(t) >= BOARD.wild && across(t) * sides[i % 2] > 0 && near(t, hoard) >= 2,
     );
     if (!mine) {
       return null;
@@ -318,14 +355,14 @@ function attempt(size: BoardSize, kings: ReadonlyArray<string>, random: () => nu
   }
   for (const kind of ["tradecamp", "barracks", "elves", "bank"] as const) {
     placed.push(
-      put(kind, (t) => home(t) >= size.wild && near(t, hoard) >= 1 && unfair(t, corners) <= 4),
+      put(kind, (t) => home(t) >= BOARD.wild && near(t, hoard) >= 1 && unfair(t, corners) <= 4),
     );
   }
   for (const side of sides) {
-    placed.push(put("gold_mine", (t) => home(t) >= size.wild && across(t) * side >= 0));
+    placed.push(put("gold_mine", (t) => home(t) >= BOARD.wild && across(t) * side >= 0));
   }
-  const mouth = put("tunnel", (t) => home(t) >= size.wild);
-  placed.push(mouth, mouth && put("tunnel", (t) => home(t) >= size.wild && near(t, mouth) >= 4));
+  const mouth = put("tunnel", (t) => home(t) >= BOARD.wild);
+  placed.push(mouth, mouth && put("tunnel", (t) => home(t) >= BOARD.wild && near(t, mouth) >= 4));
   if (placed.includes(null)) {
     return null;
   }
@@ -334,7 +371,7 @@ function attempt(size: BoardSize, kings: ReadonlyArray<string>, random: () => nu
     const far = steps(corners[0]);
     return tiles.every((t) => t.place === null || far.has(t));
   };
-  for (let i = 0; i < size.mountains; i++) {
+  for (let i = 0; i < BOARD.mountains; i++) {
     const tile = pick(tiles.filter((t) => plain(t) && home(t) >= 2 && near(t, hoard) >= 2));
     if (tile) {
       tile.ground = "mountain";
@@ -344,8 +381,8 @@ function attempt(size: BoardSize, kings: ReadonlyArray<string>, random: () => nu
     }
   }
   for (const [ground, patches] of [
-    ["woods", size.woods],
-    ["hills", size.hills],
+    ["woods", BOARD.woods],
+    ["hills", BOARD.hills],
   ] as const) {
     for (let i = 0; i < patches; i++) {
       const tile = pick(tiles.filter((t) => plain(t) && home(t) >= 1));
@@ -370,13 +407,9 @@ function attempt(size: BoardSize, kings: ReadonlyArray<string>, random: () => nu
 }
 
 /** A new board with a castle for each of `kings`, all face down but the castles and round them. */
-export function makeBoard(
-  size: BoardSize,
-  kings: ReadonlyArray<string>,
-  random: () => number,
-): Board {
+export function makeBoard(kings: ReadonlyArray<string>, random: () => number): Board {
   for (;;) {
-    const board = attempt(size, kings, random);
+    const board = attempt(kings, random);
     if (!board) {
       continue;
     }

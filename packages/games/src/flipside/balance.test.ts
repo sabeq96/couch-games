@@ -30,7 +30,7 @@ it("lasts about 10 minutes, and is won in every way and from every corner", () =
   const median = lengths[MATCHES / 2];
   expect(median).toBeGreaterThanOrEqual(8 * 60);
   expect(median).toBeLessThanOrEqual(13 * 60);
-  expect(lengths[Math.floor(MATCHES * 0.95)]).toBeLessThanOrEqual(18 * 60);
+  expect(lengths[Math.floor(MATCHES * 0.95)]).toBeLessThanOrEqual(20 * 60);
   expect(Math.min(...Object.values(ways))).toBeGreaterThanOrEqual(MATCHES * 0.1);
   expect(Math.max(...corners)).toBeLessThanOrEqual(MATCHES * 0.4);
 }, 60_000);

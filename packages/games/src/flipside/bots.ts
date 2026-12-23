@@ -82,6 +82,8 @@ export function botPlayers(count: number, taken: ReadonlyArray<string>): Array<P
   }));
 }
 
+const score = ({ worth, far }: { worth: number; far: number }): number => worth / (BOT.start + far);
+
 const strength = (units: ReadonlyArray<Unit>): number =>
   units.reduce((sum, u) => sum + 0.3 + (0.7 * u.health) / FLIPSIDE.unit.health, 0);
 
@@ -220,7 +222,6 @@ export function createBots(
   };
 
   function decide(bot: Bot): void {
-    const score = ({ worth, far }: { worth: number; far: number }) => worth / (BOT.start + far);
     const all = options(bot).sort((a, b) => score(b) - score(a));
     const best = all[0];
     if (bot.plan && holds(bot, bot.plan)) {
@@ -271,7 +272,7 @@ export function createBots(
       if (tile === here) {
         return true;
       }
-      const way = findWay(board, here, tile, match.free(id), wayCost(false));
+      const way = findWay(here, tile, match.free(id), wayCost(false));
       if (way) {
         // Straight at the next hex, so that a face-down one is pushed against.
         steer(way[0].at);

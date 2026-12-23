@@ -1,11 +1,11 @@
-import type { Board, Tile } from "./board.ts";
+import { beyond } from "./board.ts";
+import type { Tile } from "./board.ts";
 
 /**
  * The cheapest way from `from` to `to`, without `from` itself, over hexes that are `free`. `to` need
  * not be free. Null if there is none.
  */
 export function findWay(
-  board: Board,
   from: Tile,
   to: Tile,
   free: (t: Tile) => boolean,
@@ -25,7 +25,8 @@ export function findWay(
       break;
     }
     const { sum } = best.get(tile)!;
-    for (const n of tile.next) {
+    for (let i = 0; i < 6; i++) {
+      const n = beyond(tile, i);
       if (!n || (n !== to && !free(n))) {
         continue;
       }

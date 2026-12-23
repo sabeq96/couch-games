@@ -1,10 +1,10 @@
 import type { GameResult } from "../types.ts";
-import { isHeld, flip, makeBoard, open, slide, unfair } from "./board.ts";
+import { beyond, isHeld, flip, makeBoard, open, slide, unfair } from "./board.ts";
 import type { Board, PlaceKind, Tile } from "./board.ts";
 import { newCaravan } from "./caravan.ts";
 import type { Caravan } from "./caravan.ts";
-import { FLIPSIDE, KINDS, LARGE } from "./config.ts";
-import type { BoardSize, Kind } from "./config.ts";
+import { FLIPSIDE, KINDS } from "./config.ts";
+import type { Kind } from "./config.ts";
 import { HEADINGS, SIDE, apart, distance } from "./hex.ts";
 import type { Vec2 } from "./hex.ts";
 import { findWay, wayCost } from "./path.ts";
@@ -118,13 +118,9 @@ export class FlipsideMatch {
   private nextId = 1;
   private nextWanderer = 0;
 
-  constructor(
-    ids: ReadonlyArray<string>,
-    random: () => number = Math.random,
-    size: BoardSize = LARGE,
-  ) {
+  constructor(ids: ReadonlyArray<string>, random: () => number = Math.random) {
     this.random = random;
-    this.board = makeBoard(size, ids, random);
+    this.board = makeBoard(ids, random);
     this.bank = this.board.tiles.find((t) => t.place === "bank")!;
     this.castles = this.board.castles.map((tile) => ({
       owner: tile.owner!,
@@ -397,7 +393,7 @@ export class FlipsideMatch {
     const free = king.boat
       ? (t: Tile) => t.ground === "river" && t.faceUp && t.age >= FLIPSIDE.flip
       : land;
-    const hit = slide(this.board, king.pos, by, size, free);
+    const hit = slide(this.board, king.pos, by, size, free, !king.boat);
     // The face-down hex it pushes against most straight on turns over.
     const here = this.board.at(king.pos)!;
     let dark: Tile | null = null;
@@ -650,7 +646,10 @@ export class FlipsideMatch {
     const all = this.followers(king);
     const i = all.indexOf(unit) - (all.length - 1) / 2;
     const angle = king.heading + Math.PI + i * 0.75;
-    const at = { x: king.pos.x + Math.cos(angle) * 1.4, y: king.pos.y + Math.sin(angle) * 1.4 };
+    const at = {
+      x: king.pos.x + Math.cos(angle) * FLIPSIDE.beside,
+      y: king.pos.y + Math.sin(angle) * FLIPSIDE.beside,
+    };
     const tile = this.board.at(at);
     return tile && this.free(king.id)(tile) ? at : king.pos;
   }
@@ -731,10 +730,10 @@ export class FlipsideMatch {
     let aim = to;
     if (end && end !== from) {
       const free = this.free(unit.owner);
-      if (!from.next.includes(end)) {
+      if (!from.next.some((n, i) => n === end && beyond(from, i))) {
         const { way } = unit;
         if (way?.from !== from || way.to !== end || way.version !== this.board.version) {
-          const found = findWay(this.board, from, end, free, wayCost(unit.kind === "cavalry"));
+          const found = findWay(from, end, free, wayCost(unit.kind === "cavalry"));
           unit.way = { from, to: end, version: this.board.version, next: found?.[0] ?? null };
         }
         const next = unit.way!.next;
@@ -867,7 +866,7 @@ export class FlipsideMatch {
   private plan(c: Caravan, here: Tile): Array<Tile> {
     const free = this.free(c.side);
     const cost = wayCost(true);
-    const to = (tile: Tile) => (tile === here ? [] : findWay(this.board, here, tile, free, cost));
+    const to = (tile: Tile) => (tile === here ? [] : findWay(here, tile, free, cost));
     if (!c.toBank && c.gems < FLIPSIDE.caravan.load) {
       const ways = this.board.tiles
         .filter((t) => t.place === "gem_mine" && t.owner === c.side && t.gems > 0)
@@ -941,7 +940,9 @@ export class FlipsideMatch {
         w.pos.x += (w.to.at.x - w.pos.x) * k;
         w.pos.y += (w.to.at.y - w.pos.y) * k;
       } else if (w.to.faceUp) {
-        const ways = w.to.next.filter((n) => n && open(n) && n.place !== "castle");
+        const ways = w.to.next.filter(
+          (n, i) => n && beyond(w.to, i) && open(n) && n.place !== "castle",
+        );
         w.to = ways[Math.floor(this.random() * ways.length)] ?? w.to;
       }
     }

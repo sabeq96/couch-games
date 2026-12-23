@@ -1,6 +1,7 @@
 /// <reference types="vite-plus/client" />
 import { Box3, Vector3 } from "three";
 import type { BufferGeometry } from "three";
+import { MODELS as flipside } from "./flipside/models.ts";
 import { MODELS as kart } from "./kart/models.ts";
 import { MODELS as pirates } from "./pirates/models.ts";
 import { SCALE, partUrl, toGeometry } from "./stl.ts";
@@ -18,6 +19,7 @@ const GAMES = [
   { id: "sumo", name: "Sumo", uses: Object.keys(sumo.colors) },
   { id: "pirates", name: "Cork Pirates", uses: Object.keys(pirates) },
   { id: "volley", name: "Beach Volley", uses: Object.keys(volley.colors) },
+  { id: "flipside", name: "Flipside", uses: Object.keys(flipside.colors) },
 ];
 
 /** The games an asset can be used by. */

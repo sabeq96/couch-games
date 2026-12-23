@@ -56,7 +56,7 @@ A wheel (`cyl` turned on its side) rests on a flat: put its centre at z = r·cos
 - Pieces sink ≥1 mm into what holds them. Flush is not attached.
 - Two colours never share a visible face: a detail stands ≥0.6 mm proud. A window is a frame proud of the wall, glass proud of the frame. In rows of tiles, bricks or planks, vary the offset.
 - Nothing thinner than 2% of the longest side (1% in a scene); it vanishes in game.
-- Facets show only where faces meet at over 40°: `sides` ≤8, `detail: 0`, or `jitter`. Flatter edges are drawn smooth.
+- Every face is drawn flat, so every edge shows. Build from few big blocks with crisp cuts and clear gaps; what should look round needs 12 or more `sides`, or `detail: 2`.
 
 **Look:** chunky, oversized features (big wheels, big head, thick frames). Warm pastels, no black (darkest about `#3a3f4a`), neighbours differ clearly in lightness. One main colour, one or two support, small bright accents. Detail in three sizes: the mass, then parts (doors, wheels), then trinkets (knob, lamp, grass tuft). Every side gets something, the back too.
 

@@ -1,17 +1,16 @@
 import type { BufferGeometry } from "three";
+import { shadeCorners } from "./corners.ts";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
-import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Models the games load from files: a folder per asset in `assets/`, with an STL file per part
 // and `colors.json`. The files are in mm, up is z, the front toward -y.
 
 /** m per mm of a model. */
 export const SCALE = 0.01;
-const CREASE = 0.7; // rad; softer edges than this are drawn round
 
-/** Reads a part: in metres, up is y, and its front (-y in the file) faces +z. */
+/** Reads a part, every face flat: in metres, up is y, and its front (-y in the file) faces +z. */
 export function toGeometry(data: ArrayBuffer): BufferGeometry {
-  const geometry = toCreasedNormals(new STLLoader().parse(data), CREASE);
+  const geometry = new STLLoader().parse(data);
   return geometry.rotateX(-Math.PI / 2).scale(SCALE, SCALE, SCALE);
 }
 
@@ -50,6 +49,7 @@ export function modelSet<Asset extends string>(colors: Record<Asset, Record<stri
         return [part, { geometry, color }] as const;
       }),
     );
+    shadeCorners(parts.map(([, { geometry }]) => geometry));
     loaded.set(asset, new Map(parts));
   };
 

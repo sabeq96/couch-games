@@ -9,7 +9,7 @@ import {
 import type { MeshStandardMaterialParameters, WebGLRenderer } from "three";
 import { LIGHT, ROUGHNESS } from "@couch/theme";
 
-/** Neutral tone mapping and soft shadows. No post-processing goes on top. */
+/** Neutral tone mapping and soft shadows. No glow or grading goes on top. */
 export function setupRenderer(renderer: WebGLRenderer): void {
   renderer.toneMapping = NeutralToneMapping;
   renderer.toneMappingExposure = LIGHT.exposure;

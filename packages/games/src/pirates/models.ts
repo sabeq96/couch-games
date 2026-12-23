@@ -1,6 +1,7 @@
 import { Box3, BufferAttribute, Color, Vector3 } from "three";
 import type { BufferGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { shadeCorners } from "../corners.ts";
 import { partUrl, toGeometry as readPart } from "../stl.ts";
 import bathTap from "../assets/bath_tap/colors.json";
 import bigChest from "../assets/big_chest/colors.json";
@@ -56,7 +57,10 @@ export function loadModel(asset: Asset): Promise<Parts> {
         const data = await (await fetch(partUrl(asset, part))).arrayBuffer();
         return [part, toGeometry(data, color)] as const;
       }),
-    ).then((all) => new Map(all));
+    ).then((all) => {
+      shadeCorners(all.map(([, geometry]) => geometry));
+      return new Map(all);
+    });
     loaded.set(asset, parts);
     parts.catch(() => loaded.delete(asset)); // the next match tries again
   }

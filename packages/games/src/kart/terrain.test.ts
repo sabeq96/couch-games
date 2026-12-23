@@ -1,52 +1,38 @@
 import { describe, expect, it } from "vite-plus/test";
-import { JUMP, KART } from "./kart.ts";
-import { RAMP } from "./pose.ts";
-import { HILLS, groundHeight, roadHeight, roadSlope } from "./terrain.ts";
-import { FENCE, JUMPS, TRACK_BOUNDS, TRACK_LENGTH, offset } from "./track.ts";
+import { BOARD, boardHeight, roadHeight, roadSlope, surfaceHeight } from "./terrain.ts";
+import { BRIDGE, CUT_LENGTH, KICKERS, TRACK_LENGTH } from "./track.ts";
 
-function expectFlat(from: number, to: number): void {
-  for (let a = from; a <= to; a++) {
-    expect(roadHeight(a)).toBe(0);
-  }
-}
-
-describe("road hills", () => {
-  it("rise between 4 and 6 m, never steeper than 16 %", () => {
-    for (const h of HILLS) {
-      const top = roadHeight((h.from + h.to) / 2);
-      expect(top).toBeGreaterThanOrEqual(4);
-      expect(top).toBeLessThanOrEqual(6);
-    }
+describe("road heights", () => {
+  it("are never steeper than 20 %", () => {
     for (let a = 0; a < TRACK_LENGTH; a++) {
-      expect(Math.abs(roadSlope(a))).toBeLessThan(0.16);
+      expect(Math.abs(roadSlope(a))).toBeLessThan(0.2);
     }
   });
 
-  it("leave the start, the ramps, the holes and every landing flat", () => {
-    expectFlat(-20, 20);
-    for (const j of JUMPS) {
-      expectFlat(j.along - RAMP.length, j.along + KART.boostMax ** 2 * JUMP.airPerSpeed + 5);
+  it("leave the start and the road under the bridge flat", () => {
+    for (let a = -20; a <= 20; a++) {
+      expect(roadHeight(a)).toBe(0);
+      expect(roadHeight(BRIDGE.under + a)).toBe(0);
     }
   });
 
-  it("carry the ground with them across the whole width between the fences", () => {
-    for (let a = 0; a < TRACK_LENGTH; a += 7) {
-      for (const l of [-FENCE.offset, 0, FENCE.offset]) {
-        const { pos } = offset(a, l);
-        expect(groundHeight(pos.x, pos.y)).toBeCloseTo(roadHeight(a), 1);
-      }
+  it("carry the bridge high enough to drive under", () => {
+    for (let a = -10; a <= 10; a++) {
+      expect(roadHeight(BRIDGE.over + a)).toBeGreaterThanOrEqual(8);
     }
   });
 
-  it("leave no cliffs in the ground, also between neighbouring stretches of road", () => {
-    const b = TRACK_BOUNDS;
-    for (let x = b.minX - 60; x < b.maxX + 60; x += 5) {
-      let last = groundHeight(x, b.minY - 60);
-      for (let y = b.minY - 59; y < b.maxY + 60; y++) {
-        const h = groundHeight(x, y);
-        expect(Math.abs(h - last)).toBeLessThan(0.9);
-        last = h;
-      }
+  it("lift the kicker out of the sandbox", () => {
+    for (const lip of KICKERS) {
+      expect(roadHeight(lip)).toBeGreaterThan(1);
     }
+  });
+
+  it("start and end the board at road level, and lie it low between", () => {
+    expect(boardHeight(0)).toBe(0);
+    expect(boardHeight(CUT_LENGTH)).toBe(0);
+    expect(boardHeight(CUT_LENGTH / 2)).toBeCloseTo(BOARD.height);
+    expect(surfaceHeight(300, null)).toBe(roadHeight(300));
+    expect(surfaceHeight(300, CUT_LENGTH / 2)).toBe(boardHeight(CUT_LENGTH / 2));
   });
 });

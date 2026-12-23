@@ -1,7 +1,7 @@
 import { computed, reactive } from "vue";
 import { joinHost } from "@couch/net";
 import type { HostMessage, PhoneLink } from "@couch/net";
-import type { AimInput, ButtonInput, DpadInput, StickInput, TiltInput } from "@couch/games";
+import type { AimInput, ButtonInput, DpadInput, StickInput } from "@couch/games";
 
 export const state = reactive<{
   status: "join" | "connecting" | "joined";
@@ -50,12 +50,6 @@ function handle(msg: HostMessage) {
   }
 }
 
-// iOS-only API, absent from the DOM typings (`prototype` keeps TS's weak-type check happy).
-interface MotionPermissionApi {
-  prototype?: unknown;
-  requestPermission?: () => Promise<"granted" | "denied">;
-}
-
 export async function join(code: string, name: string): Promise<void> {
   if (state.status !== "join") {
     return;
@@ -63,17 +57,6 @@ export async function join(code: string, name: string): Promise<void> {
   state.status = "connecting";
   state.name = name;
   localStorage.setItem("couch-name", name);
-  // iOS asks for motion access only from a tap, so this must run before any await.
-  const motionApi: MotionPermissionApi | undefined =
-    typeof DeviceOrientationEvent === "undefined" ? undefined : DeviceOrientationEvent;
-  const motion = motionApi?.requestPermission?.();
-  try {
-    if ((await motion) === "denied") {
-      showToast("Motion access is needed to play");
-    }
-  } catch {
-    showToast("Motion access is needed to play");
-  }
   try {
     const joined = await joinHost(code);
     joined.onMessage(handle);
@@ -93,7 +76,7 @@ export async function join(code: string, name: string): Promise<void> {
   }
 }
 
-export function sendInput(data: TiltInput | StickInput | AimInput | ButtonInput | DpadInput): void {
+export function sendInput(data: StickInput | AimInput | ButtonInput | DpadInput): void {
   link?.send({ type: "input", data });
 }
 

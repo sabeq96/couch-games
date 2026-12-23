@@ -12,7 +12,7 @@ const stubGame = (id: string): GameDefinition => ({
   name: id,
   minPlayers: 1,
   maxPlayers: 4,
-  controller: "tilt",
+  controller: "stick",
   manual: "",
   box: { color: "#000000", art: "none" },
   create: () => ({ input: () => {}, stop: () => {} }),
@@ -29,7 +29,7 @@ function setup(maxPlayers = 2) {
     name: "G",
     minPlayers: 2,
     maxPlayers,
-    controller: "tilt",
+    controller: "stick",
     manual: "",
     box: { color: "#000000", art: "none" },
     create: () => instance,
@@ -104,8 +104,8 @@ describe("session", () => {
     press("c1", "a");
     expect(session.state.screen).toBe("game");
     expect(session.state.gameId).toBe("g");
-    expect(last("c1", "layout")).toEqual({ type: "layout", layout: "tilt" });
-    expect(last("c2", "layout")).toEqual({ type: "layout", layout: "tilt" });
+    expect(last("c1", "layout")).toEqual({ type: "layout", layout: "stick" });
+    expect(last("c2", "layout")).toEqual({ type: "layout", layout: "stick" });
     expect(session.playing.map((p) => p.index)).toEqual([0, 1]);
   });
 
@@ -124,7 +124,7 @@ describe("session", () => {
     join("c3", "C");
     toGame();
     expect(last("c3", "layout")).toEqual({ type: "layout", layout: null });
-    session.handleMessage("c3", { type: "input", data: { tilt: 1 } });
+    session.handleMessage("c3", { type: "input", data: { stick: { x: 1, y: 0 } } });
     expect(input).not.toHaveBeenCalled();
   });
 
@@ -133,8 +133,8 @@ describe("session", () => {
     join("c1", "A");
     join("c2", "B");
     toGame();
-    session.handleMessage("c2", { type: "input", data: { tilt: 0.5 } });
-    expect(input).toHaveBeenCalledWith(session.room.players[1]?.id, { tilt: 0.5 });
+    session.handleMessage("c2", { type: "input", data: { stick: { x: 0.5, y: 0 } } });
+    expect(input).toHaveBeenCalledWith(session.room.players[1]?.id, { stick: { x: 0.5, y: 0 } });
   });
 
   test("quit from non-leader ignored; from leader stops and returns home, playing reset", () => {
@@ -284,7 +284,7 @@ describe("session", () => {
     expect(session.room.leader?.name).toBe("B");
     join("c9", "A");
     expect(last("c9", "welcome")).toEqual({ type: "welcome", playerId: id });
-    expect(last("c9", "layout")).toEqual({ type: "layout", layout: "tilt" });
+    expect(last("c9", "layout")).toEqual({ type: "layout", layout: "stick" });
     expect(session.room.leader?.name).toBe("A");
   });
 

@@ -1,6 +1,7 @@
 import {
   AdditiveBlending,
   Color,
+  DoubleSide,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -19,21 +20,20 @@ import type {
 import { toyMaterial } from "../look.ts";
 import { NO_COLOR } from "../colors.ts";
 import { canvasTexture } from "./canvas.ts";
-import { FUSE_TIP, bananaGeometry, bombGeometry, rocketGeometry } from "./itemModels.ts";
+import { balloonGeometry, bananaGeometry, planeGeometry } from "./itemModels.ts";
 import { JUMP, KART, grounded } from "./kart.ts";
 import { buildKartModel } from "./kartModel.ts";
 import { SHADOW } from "./mesh.ts";
 import { MODELS } from "./models.ts";
 import type { KartPose } from "./pose.ts";
-import { deckHeight, hopProgress, kartPose } from "./pose.ts";
+import { hopProgress, kartPose } from "./pose.ts";
 import type { Race } from "./race.ts";
 import type { Air } from "./shader.ts";
 import { RIM, shade } from "./shader.ts";
 import { ease } from "./views.ts";
-import type { TimeOfDay } from "./conditions.ts";
-import { groundHeight, roadHeight, roadSlope } from "./terrain.ts";
-import type { Vec2 } from "./track.ts";
-import { locate, pointAt } from "./track.ts";
+import type { Time } from "../home/conditions.ts";
+import { roadHeight, surfaceHeight } from "./terrain.ts";
+import { cutPointAt, pointAt } from "./track.ts";
 
 export interface Actors {
   /** Moves every mesh to match the race; call once per frame. Returns each kart's pose. */
@@ -48,7 +48,7 @@ const LEAN = { steer: 0.44, roll: 0.1, pitch: 0.05 };
 const BLINK_TIME = 1; // s of blinking after a respawn
 const BLINK_RATE = 40; // rad/s of the blink wave
 
-/** Shield bubble: clear in the middle, bright at the edge, with a honeycomb running over it. */
+/** Shield: a soap bubble, clear in the middle, its edge running through the colours. */
 const SHIELD_VERTEX = /* glsl */ `
   varying vec3 vSpot;
   varying vec3 vFacing;
@@ -66,28 +66,15 @@ const SHIELD_FRAGMENT = /* glsl */ `
   varying vec3 vSpot;
   varying vec3 vFacing;
   varying vec3 vToEye;
-  float cellEdge(vec2 p) {
-    vec2 s = vec2(1.0, 1.732);
-    vec2 a = mod(p, s) - 0.5 * s;
-    vec2 b = mod(p + 0.5 * s, s) - 0.5 * s;
-    vec2 q = abs(dot(a, a) < dot(b, b) ? a : b);
-    return max(q.x, dot(q, vec2(0.5, 0.866)));
-  }
   void main() {
     float edge = pow(1.0 - abs(dot(normalize(vFacing), normalize(vToEye))), 2.2);
-    vec2 around = vec2(atan(vSpot.z, vSpot.x) * 2.865, vSpot.y * 2.2);
-    float comb = smoothstep(0.42, 0.5, cellEdge(around));
-    float wave = 0.4 + 0.6 * pow(0.5 + 0.5 * sin(vSpot.y * 3.0 - surfaceTime * 5.0), 3.0);
-    gl_FragColor = vec4(vec3(0.2, 0.7, 1.1), 0.05 + 0.8 * edge + 0.3 * comb * wave);
+    float swirl = vSpot.y * 2.4 + sin(vSpot.x * 2.0 + surfaceTime * 1.7) + surfaceTime * 2.0;
+    vec3 sheen = 0.65 + 0.35 * cos(swirl + vec3(0.0, 2.1, 4.2));
+    gl_FragColor = vec4(sheen, 0.01 + 0.32 * edge);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `;
-
-/** Height of whatever a trap or rocket at `p` is on or over: ground, ramp or gorge. */
-function surfaceAt(p: Vec2): number {
-  return groundHeight(p.x, p.y) + deckHeight(locate(p).along);
-}
 
 function mesh(g: BufferGeometry, m: Material, shadow = true): Mesh {
   const out = new Mesh(g, m);
@@ -122,7 +109,7 @@ export function createActors(
   scene: Scene,
   race: Race,
   colors: Array<string>,
-  time: TimeOfDay,
+  time: Time,
   air: Air,
 ): Actors {
   const night = time === "night";
@@ -240,7 +227,7 @@ export function createActors(
       fading: [paint, trim, tyres, lamp, tail],
       roll: 0,
       pitch: 0,
-      tilt: 0,
+      steer: 0,
       speed: 0,
       wheelTurn: 0,
       fall: 0,
@@ -264,29 +251,22 @@ export function createActors(
     return box;
   });
 
-  const boxGround = race.boxes.map((b) => groundHeight(b.pos.x, b.pos.y));
+  const boxGround = race.boxes.map((b) => roadHeight(b.along));
 
   // Traps and rockets, keyed by id.
   const bananaGeo = geo(bananaGeometry());
-  const bombGeo = geo(bombGeometry());
-  const rocketGeo = geo(rocketGeometry());
-  const sparkGeo = geo(new SphereGeometry(0.09, 8, 6));
+  const balloonGeo = geo(balloonGeometry());
+  const planeGeo = geo(planeGeometry());
   const itemMat = mat({ vertexColors: true });
-  const bombMat = mat({ vertexColors: true, emissive: "#ff2a10", emissiveIntensity: 0 });
-  const sparkMat = new MeshBasicMaterial({ color: new Color("#ffc040").multiplyScalar(1.3) });
-  materials.push(sparkMat);
+  const planeMat = mat({ vertexColors: true, side: DoubleSide });
 
   const makeTrap = (kind: "banana" | "bomb"): Object3D => {
-    if (kind === "banana") {
-      return mesh(bananaGeo, itemMat);
-    }
-    const bomb = mesh(bombGeo, bombMat);
-    const spark = mesh(sparkGeo, sparkMat, false);
-    spark.position.copy(FUSE_TIP);
-    bomb.add(spark);
-    return bomb;
+    const trap = mesh(kind === "banana" ? bananaGeo : balloonGeo, itemMat);
+    // Drawn larger than they catch, to be seen coming.
+    trap.scale.setScalar(1.3);
+    return trap;
   };
-  const makeRocket = (): Object3D => mesh(rocketGeo, itemMat);
+  const makeRocket = (): Object3D => mesh(planeGeo, planeMat);
 
   const traps = new Map<number, Object3D>();
   const rockets = new Map<number, Object3D>();
@@ -319,10 +299,13 @@ export function createActors(
       const poses = race.karts.map((k, i) => {
         const kv = karts[i];
         const { group, pose, visual, chassis, shield, light } = kv;
-        const shape = kartPose(k, k.along);
-        group.position.set(k.pos.x, roadHeight(k.along), k.pos.y);
-        const slope = roadSlope(k.along);
-        const off = k.heading - pointAt(k.along).heading;
+        const shape = kartPose(k);
+        group.position.set(k.pos.x, surfaceHeight(k.along, k.cut), k.pos.y);
+        const at = (ahead: number) =>
+          surfaceHeight(k.along + ahead, k.cut === null ? null : k.cut + ahead);
+        const slope = at(0.5) - at(-0.5);
+        const way = k.cut === null ? pointAt(k.along) : cutPointAt(k.cut);
+        const off = k.heading - way.heading;
         group.rotation.set(
           Math.atan(slope * Math.sin(off)),
           -k.heading,
@@ -340,17 +323,17 @@ export function createActors(
           light.visible = onRoad && shape.lift < 0.1; // it lies on the road, under the ramp
         }
 
-        // Wheels roll with distance; front wheels steer with tilt; the body leans and squats.
+        // Wheels roll with distance; front wheels turn with the stick; the body leans and squats.
         kv.wheelTurn -= (k.speed * dt) / WHEEL_RADIUS;
         for (const w of kv.spinners) {
           w.rotation.z = kv.wheelTurn;
         }
-        kv.tilt += (k.controls.tilt - kv.tilt) * ease(dt, 0.08);
+        kv.steer += (k.controls.steer - kv.steer) * ease(dt, 0.08);
         for (const p of kv.steerers) {
-          p.rotation.y = -kv.tilt * LEAN.steer;
+          p.rotation.y = -kv.steer * LEAN.steer;
         }
         const fast = Math.min(1, Math.abs(k.speed) / KART.maxSpeed);
-        const roll = onRoad && k.spin === 0 ? kv.tilt * fast * LEAN.roll : 0;
+        const roll = onRoad && k.spin === 0 ? kv.steer * fast * LEAN.roll : 0;
         const accel = dt > 0 && onRoad ? (k.speed - kv.speed) / dt : 0;
         const squat = Math.max(-1, Math.min(1, accel / KART.brake)) * LEAN.pitch;
         kv.speed = k.speed;
@@ -386,15 +369,15 @@ export function createActors(
 
       reconcile(traps, race.traps, (t) => makeTrap(t.kind));
       for (const t of race.traps) {
-        traps.get(t.id)!.position.set(t.pos.x, surfaceAt(t.pos), t.pos.y);
+        traps.get(t.id)!.position.set(t.pos.x, surfaceHeight(t.along, t.cut), t.pos.y);
       }
-      bombMat.emissiveIntensity = Math.sin(clock * 10) > 0 ? 0.3 : 0;
 
       reconcile(rockets, race.rockets, makeRocket);
       for (const r of race.rockets) {
         const obj = rockets.get(r.id)!;
-        obj.position.set(r.pos.x, surfaceAt(r.pos) + 0.9, r.pos.y);
-        obj.rotation.set(clock * 9, -r.heading, 0, "YXZ");
+        obj.position.set(r.pos.x, roadHeight(r.along) + 1.4, r.pos.y);
+        // A paper plane rocks as it glides.
+        obj.rotation.set(Math.sin(clock * 6) * 0.3, -r.heading, 0, "YXZ");
       }
       return poses;
     },

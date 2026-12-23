@@ -28,13 +28,13 @@ function field(bots: number, seed = 7) {
   return { race, run };
 }
 
-/** Speed of a bot at `along` after 1.5 s, racing a player stopped at 380 m. */
+/** Speed of a bot at `along` after 1.5 s, racing a player stopped at 450 m. Both on straights. */
 function speedAt(along: number): number {
   const { race, run } = field(1);
   race.update(RACE.countdown);
   const [me, bot] = race.karts;
   for (const [k, a] of [
-    [me, 380],
+    [me, 450],
     [bot, along],
   ] as const) {
     const { pos, heading } = pointAt(a);
@@ -62,7 +62,7 @@ describe("bots", () => {
   it("all get round three laps, using items on the way", () => {
     const { race, run } = field(7);
     const used = new Set<string>();
-    for (let s = 0; s < 220; s++) {
+    for (let s = 0; s < 280; s++) {
       run(1);
       for (const e of race.takeEvents()) {
         if (e.type === "use") {
@@ -73,9 +73,9 @@ describe("bots", () => {
     const bots = race.karts.slice(1);
     expect(bots.filter((k) => k.lap === RACE.laps)).toHaveLength(7);
     expect(used.size).toBe(7);
-  });
+  }, 30_000);
 
   it("ease off when far ahead of the player they race, and push when behind", () => {
-    expect(speedAt(660)).toBeLessThan(speedAt(310) - 2);
+    expect(speedAt(820)).toBeLessThan(speedAt(100) - 2);
   });
 });

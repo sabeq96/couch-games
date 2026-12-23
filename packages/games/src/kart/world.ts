@@ -1,117 +1,31 @@
-import {
-  Color,
-  Float32BufferAttribute,
-  Fog,
-  Mesh,
-  OrthographicCamera,
-  PlaneGeometry,
-  Vector3,
-} from "three";
-import type { InstancedMesh, MeshStandardMaterial, Object3D, Scene, DirectionalLight } from "three";
-import { createLights, toyMaterial } from "../look.ts";
-import type { Conditions, Setting } from "./conditions.ts";
-import { buildEdge } from "./edge.ts";
-import { buildGrass } from "./grass.ts";
-import { GROUND_MARGIN, buildGround, groundPaint } from "./ground.ts";
-import { buildJumps } from "./jump.ts";
+import { Fog, OrthographicCamera, Vector3 } from "three";
+import type { DirectionalLight, Scene } from "three";
+import type { Conditions } from "../home/conditions.ts";
+import { createLights } from "../look.ts";
 import { lookOf } from "./look.ts";
-import type { WorldMesh } from "./mesh.ts";
-import { OVER_GROUND, SHADOW, Tris, side } from "./mesh.ts";
+import { SHADOW } from "./mesh.ts";
 import { buildPads } from "./pads.ts";
-import { PIT_DEPTH } from "./pose.ts";
-import { RED, WHITE, buildLampLight, buildScenery, checkerTexture } from "./scenery.ts";
+import { buildRoad } from "./road.ts";
 import type { Air } from "./shader.ts";
-import { createAir, shade } from "./shader.ts";
-import { createSurfaces } from "./surface.ts";
-import { roadSlope } from "./terrain.ts";
-import { JUMPS, TRACK, TRACK_BOUNDS, TRACK_LENGTH, pointAt } from "./track.ts";
-import { buildWeather } from "./weather.ts";
+import { createAir } from "./shader.ts";
+import { buildSpecks } from "./sky.ts";
+import { TRACK_BOUNDS } from "./track.ts";
+import { MARGIN, buildYard } from "./yard.ts";
 
 export interface World {
   /** For the materials of what drives through this world. */
   air: Air;
-  /** Call before drawing a view from `eye`; null for the overview, far above the haze and grass. */
+  /** Call before drawing a view from `eye`; null for the overview, far above the haze. */
   aim(eye: Vector3 | null): void;
-  /** Animates moving scenery, wind, water and the weather. */
+  /** Animates the water and what falls. */
   update(dt: number): void;
   dispose(): void;
 }
 
-const HALF = TRACK.width / 2;
-const KERB = 1; // m wide
 /** Fog distances (m) that leave everything clear. */
 const NO_FOG = [1e6, 2e6] as const;
 
-/** Colours of the road and of the cliffs in the gorge. */
-const ROAD: Record<Setting, { road: string; rock: string }> = {
-  meadow: { road: "#857c8c", rock: "#b08a66" },
-  desert: { road: "#8d7c80", rock: "#c87448" },
-  snow: { road: "#7f8ca6", rock: "#90a8c2" },
-  city: { road: "#7b7890", rock: "#a89a94" },
-};
-
-/** Along-track ranges with road under them: everything except the jump holes. */
-const OPEN: Array<readonly [number, number]> = (() => {
-  const jumps = [...JUMPS].sort((p, q) => p.along - q.along);
-  return jumps.map((j, i) => {
-    const next = jumps[(i + 1) % jumps.length];
-    return [j.along + j.gap, next.along + (i === jumps.length - 1 ? TRACK_LENGTH : 0)] as const;
-  });
-})();
-
-const kerb = (along: number) => (Math.floor(along / 2) % 2 === 0 ? RED : WHITE);
-
-/** Quads between two lateral offsets over the open road ranges, `colorOf(along)` per 2 m piece. */
-function strip(
-  from: number,
-  to: number,
-  y: number,
-  material: MeshStandardMaterial,
-  colorOf: (along: number) => Color,
-): WorldMesh {
-  const t = new Tris();
-  const normals: Array<number> = [];
-  for (const [start, end] of OPEN) {
-    const n = Math.ceil((end - start) / 2);
-    for (let i = 0; i < n; i++) {
-      const a0 = start + ((end - start) * i) / n;
-      const a1 = start + ((end - start) * (i + 1)) / n;
-      // Wound counter-clockwise seen from above (+y).
-      t.quad(side(a0, from, y), side(a0, to, y), side(a1, to, y), side(a1, from, y), colorOf(a0), [
-        [from, a0],
-        [to, a0],
-        [to, a1],
-        [from, a1],
-      ]);
-      // Smooth along the lap, so the shine of a wet road has no seams between pieces.
-      for (const a of [a0, a0, a1, a0, a1, a1]) {
-        const slope = roadSlope(a);
-        const { heading } = pointAt(a);
-        const n = new Vector3(-slope * Math.cos(heading), 1, -slope * Math.sin(heading));
-        normals.push(...n.normalize().toArray());
-      }
-    }
-  }
-  const mesh = t.mesh(material);
-  mesh.geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
-  return mesh;
-}
-
-function buildStartLine(air: Air): WorldMesh {
-  const { pos, heading } = pointAt(0);
-  const line = new Mesh(
-    new PlaneGeometry(TRACK.width, 2),
-    shade(toyMaterial({ map: checkerTexture() }), air, "line"),
-  );
-  line.rotation.x = -Math.PI / 2;
-  // After the X rotation the plane's width runs along Three x; turn it across the road.
-  line.rotation.z = -heading + Math.PI / 2;
-  line.position.set(pos.x, 0.06, pos.y);
-  line.receiveShadow = true;
-  return line;
-}
-
-/** Fits the sun's shadow camera around the whole ground and everything standing on it. */
+/** Fits the sun's shadow camera around the whole yard and everything standing in it. */
 function fitShadow(sun: DirectionalLight): void {
   const b = TRACK_BOUNDS;
   const view = new OrthographicCamera();
@@ -126,10 +40,9 @@ function fitShadow(sun: DirectionalLight): void {
     near: Infinity,
     far: -Infinity,
   };
-  const m = GROUND_MARGIN;
-  for (const x of [b.minX - m, b.maxX + m]) {
-    for (const z of [b.minY - m, b.maxY + m]) {
-      for (const y of [-PIT_DEPTH, 40]) {
+  for (const x of [b.minX - MARGIN, b.maxX + MARGIN]) {
+    for (const z of [b.minY - MARGIN, b.maxY + MARGIN]) {
+      for (const y of [0, 30]) {
         const p = new Vector3(x, y, z).applyMatrix4(view.matrixWorldInverse);
         box.minX = Math.min(box.minX, p.x);
         box.maxX = Math.max(box.maxX, p.x);
@@ -151,49 +64,23 @@ function fitShadow(sun: DirectionalLight): void {
   shadow.updateProjectionMatrix();
 }
 
-/** Builds the terrain, road, fences, jumps, scenery and lights into `scene`. */
+/** Builds the yard, its road, the light and the weather into `scene`. */
 export function buildWorld(scene: Scene, conditions: Conditions): World {
-  const { setting, time, weather } = conditions;
   const look = lookOf(conditions);
   const air = createAir(look);
-  const paint = groundPaint(setting);
-  const night = time === "night";
   const cx = (TRACK_BOUNDS.minX + TRACK_BOUNDS.maxX) / 2;
   const cy = (TRACK_BOUNDS.minY + TRACK_BOUNDS.maxY) / 2;
 
   scene.background = look.horizon;
   const fog = new Fog(look.horizon, ...look.fog);
   scene.fog = fog;
-  const sky = buildWeather(conditions, look, air);
 
-  const rain = weather === "wet" && setting !== "snow";
-  const asphalt = new Color(ROAD[setting].road).multiplyScalar(rain ? 0.85 : 1);
-  const surfaces = createSurfaces(conditions, air);
-  const tarmac = surfaces.road({ roughness: rain ? 0.45 : 0.75, ...OVER_GROUND });
-  const scenery = buildScenery(setting, night, air);
-  const grass = buildGrass(conditions, paint, air);
-  const meshes: Array<WorldMesh> = [
-    buildGround(paint, surfaces),
-    strip(-HALF, HALF, 0.03, tarmac, () => asphalt),
-    strip(-HALF - KERB, -HALF, 0.04, tarmac, kerb),
-    strip(HALF, HALF + KERB, 0.04, tarmac, kerb),
-    buildStartLine(air),
-    buildPads(),
-    ...buildJumps(paint, new Color(ROAD[setting].rock), surfaces),
-    ...scenery.meshes,
-    ...grass.meshes,
-    buildEdge(air),
-  ];
-  const instanced: Array<InstancedMesh> = [...scenery.instanced];
-  const lights: Array<Object3D> = [];
-  if (night) {
-    const lamps = buildLampLight(scenery.heads);
-    meshes.push(lamps.pools, lamps.cones);
-    instanced.push(lamps.pools, lamps.cones);
-    lights.push(...lamps.lights);
-  }
+  const road = buildRoad(conditions, air);
+  const yard = buildYard(conditions, air);
+  const pads = buildPads();
+  const specks = buildSpecks(conditions, air);
 
-  const { sun, sky: fill } = createLights(look);
+  const { sun, sky } = createLights(look);
   // Same place, no light of its own: the shadows of what moves (see `shader.ts`).
   const moving = createLights({ sun: { strength: 0 } }).sun;
   for (const light of [sun, moving]) {
@@ -210,45 +97,44 @@ export function buildWorld(scene: Scene, conditions: Conditions): World {
   sun.shadow.autoUpdate = false;
   sun.shadow.needsUpdate = true;
   moving.shadow.camera.layers.set(SHADOW.moving);
-  // The sun first: the shaders count on it.
-  lights.push(fill, sun, sun.target, moving, moving.target);
 
-  scene.add(...meshes, ...lights, ...sky.objects);
+  const objects = [
+    ...road.meshes,
+    ...road.instanced,
+    ...yard.objects,
+    pads,
+    ...(specks ? [specks] : []),
+    // The sun first: the shaders count on it.
+    sky,
+    sun,
+    sun.target,
+    moving,
+    moving.target,
+  ];
+  scene.add(...objects);
 
   return {
     air,
     aim(eye) {
-      grass.aim(eye);
-      scenery.aim(eye, look.fog[1]);
       [fog.near, fog.far] = eye ? look.fog : NO_FOG;
     },
     update(dt) {
-      scenery.update(dt);
       air.surfaceTime.value += dt;
     },
     dispose() {
-      sky.dispose();
+      yard.dispose();
+      for (const m of [...road.meshes, pads, ...(specks ? [specks] : [])]) {
+        m.geometry.dispose();
+        m.material.dispose();
+      }
+      for (const m of road.instanced) {
+        m.geometry.dispose();
+        m.dispose();
+      }
       air.noiseMap.value.dispose();
-      const geometries = new Set(meshes.map((m) => m.geometry));
-      const materials = new Set(meshes.map((m) => m.material));
-      for (const g of geometries) {
-        g.dispose();
-      }
-      for (const m of materials) {
-        if ("map" in m) {
-          m.map?.dispose();
-        }
-        if ("emissiveMap" in m) {
-          m.emissiveMap?.dispose();
-        }
-        m.dispose();
-      }
-      for (const m of instanced) {
-        m.dispose();
-      }
       sun.shadow.dispose();
       moving.shadow.dispose();
-      scene.remove(...meshes, ...lights, ...sky.objects);
+      scene.remove(...objects);
       scene.background = null;
       scene.fog = null;
     },

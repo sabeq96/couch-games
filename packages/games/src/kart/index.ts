@@ -1,7 +1,7 @@
+import { pickConditions } from "../home/conditions.ts";
 import { whenLoaded } from "../stl.ts";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { botPlayers, createBots } from "./bots.ts";
-import { pickConditions } from "./conditions.ts";
 import { createHud } from "./hud.ts";
 import { menu } from "./menu.ts";
 import { placeLabels } from "./labels.ts";
@@ -94,7 +94,7 @@ function start(ctx: GameContext): GameInstance {
     const poses = drawn.update(events, dt);
 
     race.players.forEach((k, i) => {
-      chases[i].follow(k.pos, k.heading, dt, poses[i].lift);
+      chases[i].follow(k, dt, poses[i].lift);
       hud.label(i, placeLabels(chases[i].camera, k.id, race, poses));
     });
     picture.draw(views());
@@ -120,7 +120,7 @@ export const kart: GameDefinition = {
   name: "Kart",
   minPlayers: 1,
   maxPlayers: 4,
-  controller: "tilt-abx",
+  controller: "stick-abx",
   ...menu,
   create(ctx): GameInstance {
     const game = whenLoaded(MODELS.load(), () => start(ctx));

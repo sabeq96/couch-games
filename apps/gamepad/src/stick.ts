@@ -1,4 +1,4 @@
-import { throttle } from "./tilt.ts";
+import { throttle } from "./throttle.ts";
 
 export interface Point {
   x: number;

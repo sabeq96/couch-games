@@ -67,9 +67,10 @@ describe("ChaseCamera", () => {
   const { pos, heading } = pointAt(30);
   const heightAfter = (lift: number) => {
     const chase = new ChaseCamera();
-    chase.follow(pos, heading, 0);
+    const kart = { pos, heading, slip: 0, along: 30, cut: null, fall: 0 };
+    chase.follow(kart, 0);
     for (let i = 0; i < 120; i++) {
-      chase.follow(pos, heading, 1 / 60, lift);
+      chase.follow(kart, 1 / 60, lift);
     }
     return chase.camera.position.y;
   };

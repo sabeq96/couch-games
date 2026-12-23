@@ -80,6 +80,20 @@ export const kartSound: GameSound = {
         }
       },
     },
+    splash: {
+      name: "Into the pool",
+      play: (o, t) => {
+        hiss(o, t, { type: "lowpass", from: 4000, to: 300, dur: 0.7, gain: 0.9, attack: 0.02 });
+        sweep(o, t, { from: 320, to: 70, dur: 0.3, gain: 0.3 });
+      },
+    },
+    meow: {
+      name: "Cat",
+      play: (o, t) => {
+        sweep(o, t, { type: "triangle", from: 520, to: 880, dur: 0.18, gain: 0.25, attack: 0.04 });
+        sweep(o, t + 0.16, { type: "triangle", from: 880, to: 430, dur: 0.42, gain: 0.25 });
+      },
+    },
     lap: {
       name: "Last lap",
       play: (o, t) =>

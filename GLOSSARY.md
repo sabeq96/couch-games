@@ -15,5 +15,5 @@ The words every workspace shares. Code, docs and UI use these names. Words of on
 | **Home**              | Launcher screen between games: the games, the QR and host code, and who is in the room.                                                                             |
 | **Summary**           | Standard end-of-game screen: winner and scores, with Play again (A) / Back to games (B).                                                                            |
 | **Controller layout** | The controls a gamepad shows. A game asks for one by name.                                                                                                          |
-| **Input**             | Plain data a layout sends to the host. The gamepad says what was pressed or tilted; only the game knows what it means.                                              |
+| **Input**             | Plain data a layout sends to the host. The gamepad says what was pressed or moved; only the game knows what it means.                                               |
 | **Quit**              | Standard action that stops the running game without a summary and returns to Home.                                                                                  |

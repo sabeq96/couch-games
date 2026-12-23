@@ -1,4 +1,13 @@
-import { BufferGeometry, Float32BufferAttribute, Mesh } from "three";
+import {
+  BufferGeometry,
+  Euler,
+  Float32BufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  Quaternion,
+  Vector3,
+} from "three";
 import type {
   Color,
   MeshBasicMaterial,
@@ -56,7 +65,7 @@ export class Tris {
     this.tri(a, c, d, col, lanes && [lanes[0], lanes[2], lanes[3]]);
   }
 
-  mesh<M extends WorldMaterial>(material: M): Mesh<BufferGeometry, M> {
+  mesh<M extends WorldMaterial>(material: M, cast = false): Mesh<BufferGeometry, M> {
     const geo = new BufferGeometry();
     geo.setAttribute("position", new Float32BufferAttribute(this.positions, 3));
     geo.setAttribute("color", new Float32BufferAttribute(this.colors, 3));
@@ -66,6 +75,67 @@ export class Tris {
     geo.computeVertexNormals();
     const mesh = new Mesh(geo, material);
     mesh.receiveShadow = true;
+    mesh.castShadow = cast;
+    mesh.layers.enable(SHADOW.still);
     return mesh;
   }
+
+  /** An upright box: its middle (x, z), `long` along `heading` and `wide` across, `low` to `high`. */
+  box(
+    x: number,
+    z: number,
+    long: number,
+    wide: number,
+    low: number,
+    high: number,
+    col: Color,
+    heading = 0,
+  ): void {
+    const [c, s] = [Math.cos(heading), Math.sin(heading)];
+    const corner = (a: number, b: number, y: number): P3 => [
+      x + (c * a * long) / 2 - (s * b * wide) / 2,
+      y,
+      z + (s * a * long) / 2 + (c * b * wide) / 2,
+    ];
+    const ring = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ] as const;
+    ring.forEach(([a, b], i) => {
+      const [d, e] = ring[(i + 1) % 4];
+      this.quad(corner(a, b, low), corner(a, b, high), corner(d, e, high), corner(d, e, low), col);
+    });
+    this.quad(
+      corner(-1, -1, high),
+      corner(-1, 1, high),
+      corner(1, 1, high),
+      corner(1, -1, high),
+      col,
+    );
+  }
+}
+
+/** Where one copy of a thing stands: Three (x, y, z), facing rule heading `heading`, nose up `pitch`. */
+export function stand(x: number, y: number, z: number, heading = 0, scale = 1, pitch = 0): Matrix4 {
+  // Forward is local +x, so heading h is a rotation of −h about y.
+  const turn = new Quaternion().setFromEuler(new Euler(0, -heading, pitch, "YZX"));
+  return new Matrix4().compose(new Vector3(x, y, z), turn, new Vector3(scale, scale, scale));
+}
+
+/** Copies of one shape in one draw call, casting their shadows with the still world's. */
+export function copies<M extends WorldMaterial>(
+  geometry: BufferGeometry,
+  material: M,
+  at: ReadonlyArray<Matrix4>,
+  cast = true,
+): InstancedMesh<BufferGeometry, M> {
+  const mesh = new InstancedMesh(geometry, material, at.length);
+  at.forEach((m, i) => mesh.setMatrixAt(i, m));
+  mesh.receiveShadow = true;
+  mesh.castShadow = cast;
+  mesh.layers.enable(SHADOW.still);
+  mesh.computeBoundingSphere();
+  return mesh;
 }

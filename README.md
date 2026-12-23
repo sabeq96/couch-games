@@ -19,7 +19,7 @@ npx vp run -r test   # unit tests
 npm run ready        # check + tests + build
 ```
 
-Tilt needs HTTPS on phones; production (GitHub Pages) is HTTPS.
+Keeping the screen awake needs HTTPS on phones; production (GitHub Pages) is HTTPS.
 
 ### On your LAN
 

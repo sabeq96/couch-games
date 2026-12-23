@@ -9,7 +9,6 @@ export type {
   GameResult,
   Player,
   StickInput,
-  TiltInput,
 } from "./types.ts";
 
 export { NO_COLOR, PLAYER_COLORS, playerColor } from "./colors.ts";

@@ -12,14 +12,14 @@ import {
   Vector3,
 } from "three";
 import type { Scene } from "three";
-import type { Conditions, Setting } from "./conditions.ts";
+import type { Conditions } from "../home/conditions.ts";
 import type { Kart } from "./kart.ts";
 import { KART, grounded } from "./kart.ts";
 import type { KartPose } from "./pose.ts";
 import type { Race, RaceEvent } from "./race.ts";
 import type { Air } from "./shader.ts";
 import { NOISE } from "./shader.ts";
-import { groundHeight, roadHeight } from "./terrain.ts";
+import { roadHeight, surfaceHeight } from "./terrain.ts";
 import { TRACK } from "./track.ts";
 
 const COUNT = 1400; // puffs alive at once; the oldest make room
@@ -82,14 +82,6 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
-/** Loose ground thrown up by wheels off the road. */
-const DUST: Record<Setting, string> = {
-  meadow: "#c0a070",
-  desert: "#e2b47c",
-  snow: "#f4fbff",
-  city: "#cbbfae",
-};
-
 const FIRE = [new Color("#ff8c14").multiplyScalar(1.1), new Color("#f0401c")];
 const FLAME = new Color("#2894f0");
 const SPARK = new Color("#ffd66b").multiplyScalar(1.3);
@@ -103,7 +95,7 @@ const from = (k: Kart, lift: number, ahead: number, up: number, right: number) =
   const [c, s] = [Math.cos(k.heading), Math.sin(k.heading)];
   return new Vector3(
     k.pos.x + c * ahead - s * right,
-    roadHeight(k.along) + lift + up,
+    surfaceHeight(k.along, k.cut) + lift + up,
     k.pos.y + s * ahead + c * right,
   );
 };
@@ -124,13 +116,15 @@ export interface Effects {
 export function createEffects(
   scene: Scene,
   race: Race,
-  { setting, time, weather }: Conditions,
+  { time, weather }: Conditions,
   air: Air,
 ): Effects {
   const dim = time === "night" ? 0.65 : 1;
   const dull = (color: string) => new Color(color).multiplyScalar(dim);
-  const dust = dull(DUST[setting]);
-  const spray = dull(setting === "snow" ? "#f4fbff" : "#a9c4d4");
+  // Loose ground thrown up by wheels off the road.
+  const dust = dull(weather === "snow" ? "#f4fbff" : "#b9a06e");
+  const spray = dull(weather === "snow" ? "#f4fbff" : "#a9c4d4");
+  const water = [dull("#bfe6f2"), dull("#f4fbff")];
   const smoke = dull("#f4ead0");
   const soot = dull("#7a5646");
 
@@ -182,10 +176,10 @@ export function createEffects(
         const size = [0.5, 1.9 + Math.random()] as const;
         const look = { color: dust, alpha: 0.3, glow: 0, life: 0.7, fall: 1, drag: 2 };
         add(wheel, drift(k, 0.25, 1.2, 1.8), { size, ...look });
-      } else if (k.spin > 0 || (Math.abs(k.controls.tilt) > 0.75 && fast > 0.7)) {
+      } else if (k.spin > 0 || k.drift !== 0) {
         const look = { color: smoke, alpha: 0.24, glow: 0, life: 0.6, fall: -0.6, drag: 2 };
         add(wheel, drift(k, 0.2, 0.8, 0.8), { size: [0.4, 1.7], ...look });
-      } else if (weather === "wet" && fast > 0.4) {
+      } else if ((weather === "rain" || weather === "snow") && fast > 0.4) {
         const look = { color: spray, alpha: 0.22 * fast, glow: 0, life: 0.45, fall: 5, drag: 1 };
         add(wheel, drift(k, 0.35, 0.8, 2.6), { size: [0.3, 1.5], ...look });
       }
@@ -229,17 +223,36 @@ export function createEffects(
 
   const happen = (e: RaceEvent) => {
     if (e.type === "bump") {
-      sparks(new Vector3(e.x, groundHeight(e.x, e.y) + 0.5, e.y), 10);
+      // As high as the karts that bumped: the nearest one.
+      const off = (k: Kart) => Math.hypot(k.pos.x - e.x, k.pos.y - e.y);
+      const by = race.karts.reduce((a, b) => (off(b) < off(a) ? b : a));
+      sparks(new Vector3(e.x, surfaceHeight(by.along, by.cut) + 0.5, e.y), 10);
       return;
     }
     const k = "kartId" in e ? race.karts.find((kart) => kart.id === e.kartId) : undefined;
     if (!k) {
       return;
     }
-    const at = new Vector3(k.pos.x, groundHeight(k.pos.x, k.pos.y) + 0.7, k.pos.y);
-    if (e.type === "pickup") {
+    const at = new Vector3(k.pos.x, surfaceHeight(k.along, k.cut) + 0.7, k.pos.y);
+    if (e.type === "respawn") {
+      sparks(at, 14, PARTY);
+    } else if (e.type === "fall") {
+      // Into the pool: a splash where the water is.
+      const drop = {
+        size: [0.9, 0.5],
+        alpha: 1,
+        glow: 0,
+        life: 0.9,
+        fall: 24,
+        drag: 1,
+      } as const;
+      burst(at.setY(1), 130, 19, drop, water);
+    } else if (e.type === "pickup") {
       sparks(at.setY(at.y + 0.5), 22, PARTY);
-    } else if (e.type === "hit" && e.by === "banana") {
+    } else if (e.type === "hit" && e.by === "bomb") {
+      const drop = { size: [1, 2], alpha: 0.9, glow: 0, life: 0.9, fall: 12, drag: 2 } as const;
+      burst(at, 46, 14, drop, water);
+    } else if (e.type === "hit" && (e.by === "banana" || e.by === "paw")) {
       sparks(at, 12, [PARTY[0]]);
     } else if (e.type === "hit") {
       const big = e.by === "bomb" ? 1 : 0.6;
@@ -262,14 +275,12 @@ export function createEffects(
         for (const r of race.rockets) {
           const back = new Vector3(
             r.pos.x - Math.cos(r.heading) * 0.7,
-            groundHeight(r.pos.x, r.pos.y) + 0.9,
+            roadHeight(r.along) + 0.9,
             r.pos.y - Math.sin(r.heading) * 0.7,
           );
           const still = () => new Vector3(spread(0.5), 0.3, spread(0.5));
-          const hot = { color: FIRE[0], alpha: 0.95, glow: 0.3, life: 0.14, fall: 0, drag: 0 };
-          add(back, still(), { size: [0.7, 0.2], ...hot });
-          const grey = { color: smoke, alpha: 0.35, glow: 0, life: 0.9, fall: -0.5, drag: 1 };
-          add(back.clone(), still(), { size: [0.4, 1.5], ...grey });
+          const grey = { color: smoke, alpha: 0.3, glow: 0, life: 0.6, fall: -0.5, drag: 1 };
+          add(back, still(), { size: [0.2, 0.8], ...grey });
         }
       }
       for (const p of puffs) {

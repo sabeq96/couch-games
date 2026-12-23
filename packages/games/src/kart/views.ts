@@ -1,8 +1,9 @@
 import { PerspectiveCamera } from "three";
-import { groundHeight } from "./terrain.ts";
+import type { Kart } from "./kart.ts";
+import { WEATHER_LAYER } from "./sky.ts";
+import { surfaceHeight } from "./terrain.ts";
 import type { Vec2 } from "./track.ts";
 import { TRACK_BOUNDS, angleDelta } from "./track.ts";
-import { WEATHER_LAYER } from "./weather.ts";
 
 /** Screen rectangle in CSS pixels, origin top-left. */
 export interface Rect {
@@ -50,6 +51,9 @@ const CHASE = {
   up: 3.5, // m above the ground
   ahead: 6, // m ahead of the kart, where the camera looks
   lag: 0.15, // s, exponential follow time constant
+  /** m it rises and s it takes, to look down at a kart that dropped off the board. */
+  peek: 4,
+  peekLag: 0.12,
 };
 
 /** Fraction to move toward a target this frame for an exponential follow with time constant `tau`. */
@@ -63,14 +67,31 @@ export class ChaseCamera {
   private pos: Vec2 | null = null;
   private heading = 0;
   private lift = 0;
+  /** Heights of what is driven on, under the camera and where it looks. */
+  private under = 0;
+  private there = 0;
+  /** How far it has risen to look into a fall, 0…1. */
+  private peek = 0;
 
   constructor() {
     this.camera.layers.enable(WEATHER_LAYER);
   }
 
   /** `lift`: m the kart is drawn above the road; the camera rises with it but never sinks. */
-  follow(pos: Vec2, heading: number, dt: number, lift = 0): void {
+  follow(
+    kart: Pick<Kart, "pos" | "heading" | "slip" | "along" | "cut" | "fall">,
+    dt: number,
+    lift = 0,
+  ): void {
+    const { pos, along, cut } = kart;
+    // Behind where the kart goes, not where it points, so a drift shows.
+    const heading = kart.heading - kart.slip;
+    this.peek += ((kart.fall > 0 ? 1 : 0) - this.peek) * ease(dt, CHASE.peekLag);
+    const height = (ahead: number) =>
+      surfaceHeight(along + ahead, cut === null ? null : cut + ahead);
+    const [under, there] = [height(-CHASE.back), height(CHASE.ahead)];
     if (this.pos === null) {
+      [this.under, this.there] = [under, there];
       this.pos = { x: pos.x, y: pos.y };
       this.heading = heading;
     } else {
@@ -79,14 +100,17 @@ export class ChaseCamera {
       this.pos.y += (pos.y - this.pos.y) * a;
       this.heading += angleDelta(this.heading, heading) * a;
       this.lift += (Math.max(0, lift) - this.lift) * a;
+      this.under += (under - this.under) * a;
+      this.there += (there - this.there) * a;
     }
     const fx = Math.cos(this.heading);
     const fy = Math.sin(this.heading);
-    // Rule (x, y) is Three (x, height, y); both ends follow the ground, so hills tilt the view.
+    // Rule (x, y) is Three (x, height, y); both ends follow the road, so hills tilt the view.
     const [x, y] = [this.pos.x - fx * CHASE.back, this.pos.y - fy * CHASE.back];
     const [tx, ty] = [this.pos.x + fx * CHASE.ahead, this.pos.y + fy * CHASE.ahead];
-    this.camera.position.set(x, groundHeight(x, y) + this.lift + CHASE.up, y);
-    this.camera.lookAt(tx, groundHeight(tx, ty) + this.lift, ty);
+    const rise = this.peek * CHASE.peek;
+    this.camera.position.set(x, this.under + this.lift + CHASE.up + rise, y);
+    this.camera.lookAt(tx, this.there + this.lift - rise / 2, ty);
   }
 }
 

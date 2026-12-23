@@ -75,11 +75,10 @@ function attack(m: VolleyMatch, after = RISE, from = -1.2): Array<VolleyEvent> {
 const types = (events: Array<VolleyEvent>) => events.map((e) => e.type);
 
 describe("what a point is worth", () => {
-  it("is 2 for a hot ball or in the final rush, and never more", () => {
-    expect(worthOf(HOOKS.hotAt, 100)).toBe(2);
-    expect(worthOf(0, HOOKS.rush)).toBe(2);
-    expect(worthOf(HOOKS.hotAt + 3, 10)).toBe(2);
-    expect(worthOf(HOOKS.hotAt - 1, HOOKS.rush + 1)).toBe(1);
+  it("is 2 for a hot ball, and never more", () => {
+    expect(worthOf(HOOKS.hotAt)).toBe(2);
+    expect(worthOf(HOOKS.hotAt + 3)).toBe(2);
+    expect(worthOf(HOOKS.hotAt - 1)).toBe(1);
   });
 
   it("is scored as such", () => {
@@ -162,16 +161,6 @@ describe("hot ball", () => {
   });
 });
 
-describe("final rush", () => {
-  it("is called once a match", () => {
-    const m = rally();
-    expect(types(steps(m, 0.1))).not.toContain("rush");
-    m.time = MATCH.length - HOOKS.rush;
-    const events = steps(m, 1);
-    expect(types(events).filter((t) => t === "rush")).toHaveLength(1);
-  });
-});
-
 /** A rally in which the left side has made two clean bumps. */
 function twoClean(): VolleyMatch {
   const m = rally();
@@ -237,6 +226,20 @@ describe("super spike", () => {
     expect(types(events)).toContain("spike");
     expect(types(events)).not.toContain("super");
   });
+
+  it.each([
+    [0, false, false],
+    [1, true, false],
+    [2, false, true],
+  ])(
+    "is by the touch: after %s, a timed spike is power %s, perfect %s",
+    (count, powered, perfect) => {
+      const m = rally();
+      m.touches = { team: "left", count, last: "c" };
+      const events = attack(m);
+      expect(events).toContainEqual(expect.objectContaining({ type: "spike", powered, perfect }));
+    },
+  );
 
   it.each(["a", "c"])("is a normal spike after an unclean bump by %s", (mover) => {
     const m = rally();
@@ -322,6 +325,8 @@ describe("odd balls", () => {
   ])("come with random %s after %s points, for one rally each", (random, every, kind) => {
     const m = new VolleyMatch(["a", "b", "c", "d"], () => random);
     for (let round = 0; round < 2; round++) {
+      // Short of the end of the match, however many points this takes.
+      Object.assign(m.score, { left: 0, right: 0 });
       for (let i = 1; i < every; i++) {
         expect(types(point(m))).not.toContain("odd");
         expect(m.kind).toBe("ball");

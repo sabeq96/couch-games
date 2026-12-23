@@ -19,11 +19,10 @@ export type How = "spike" | "drop" | "block" | "super" | "serve" | "error";
 export type VolleyEvent =
   | { type: "serve"; id: string }
   | { type: "bump"; id: string; clean: boolean; save: boolean }
-  | { type: "spike"; id: string; power: number; drop: boolean; perfect: boolean }
+  | { type: "spike"; id: string; power: number; drop: boolean; perfect: boolean; powered: boolean }
   | { type: "block"; id: string }
   | { type: "super"; id: string }
   | { type: "hot" }
-  | { type: "rush" }
   | { type: "odd"; kind: Exclude<Kind, "ball"> }
   | { type: "trip"; id: string }
   | { type: "dive"; id: string }
@@ -96,7 +95,6 @@ export class VolleyMatch {
   private timed = new Set<string>();
   /** Clean bumps in a row by the side that has the ball. */
   private clean = 0;
-  private rushed = false;
   /** Serves each team has had; its players take turns. */
   private serves: Record<Team, number> = { left: 0, right: 0 };
   /** Points to be played before the next odd ball. */
@@ -174,10 +172,6 @@ export class VolleyMatch {
     this.remember();
     this.time += dt;
     this.phaseTime += dt;
-    if (!this.rushed && MATCH.length - this.time <= HOOKS.rush + 1e-9) {
-      this.rushed = true;
-      this.events.push({ type: "rush" });
-    }
     for (const p of this.players) {
       // The server stays on the spot: their stick aims.
       if (this.phase !== "serve" || p.id !== this.server) {
@@ -193,8 +187,7 @@ export class VolleyMatch {
     if (this.phase === "rally") {
       this.rally(dt);
     } else if (this.phase === "serve") {
-      // Time may run out while the server waits.
-      if (!this.judge() && this.phaseTime >= MATCH.serveWait - 1e-9) {
+      if (this.phaseTime >= MATCH.serveWait - 1e-9) {
         this.serve();
       }
     } else if (this.winner) {
@@ -202,7 +195,7 @@ export class VolleyMatch {
         this.phase = "over";
         this.events.push({ type: "end" });
       }
-    } else if (this.phaseTime >= MATCH.pointPause - 1e-9 && !this.judge()) {
+    } else if (this.phaseTime >= MATCH.pointPause - 1e-9) {
       this.toServe(this.loser);
     }
     for (const p of this.players) {
@@ -271,8 +264,14 @@ export class VolleyMatch {
         this.steady();
         const third = touches.count === MATCH.touches;
         const timed = this.timed.has(attacker.id);
+        const strength = !timed ? null : third ? "super" : touches.count === 2 ? "power" : null;
         const charged = timed && third && this.clean === MATCH.touches - 1;
-        const { power, drop, big } = spike(ball, attacker, flightFactor(this.crossings), timed);
+        const { power, drop, big, powered } = spike(
+          ball,
+          attacker,
+          flightFactor(this.crossings),
+          strength,
+        );
         const floors = big && charged;
         this.attacks[attacker.team] = floors ? "super" : drop ? "drop" : "spike";
         this.superBall = floors;
@@ -281,7 +280,7 @@ export class VolleyMatch {
         this.events.push(
           floors
             ? { type: "super", id: attacker.id }
-            : { type: "spike", id: attacker.id, power, drop, perfect: big },
+            : { type: "spike", id: attacker.id, power, drop, perfect: big, powered },
         );
       }
       return;
@@ -380,7 +379,7 @@ export class VolleyMatch {
   /** `otherwise` = how it was won if the winners never attacked. */
   private point(team: Team, otherwise: How): void {
     const how = this.attacks[team] ?? otherwise;
-    const worth = worthOf(this.crossings, MATCH.length - this.time);
+    const worth = worthOf(this.crossings);
     this.score[team] += worth;
     this.untilOdd--;
     this.loser = other(team);
@@ -390,17 +389,14 @@ export class VolleyMatch {
     this.judge();
   }
 
-  /** Ends the match once time is up and one side leads; level, it plays on. */
-  private judge(): boolean {
+  /** Ends the match once a side has the points for it. */
+  private judge(): void {
     const { left, right } = this.score;
-    if (this.time < MATCH.length - 1e-9 || left === right) {
-      return false;
+    if (Math.max(left, right) < MATCH.points) {
+      return;
     }
     this.winner = left > right ? "left" : "right";
-    this.phase = "point";
-    this.phaseTime = 0;
     this.events.push({ type: "win", team: this.winner });
-    return true;
   }
 
   /** Puts everyone on their spot and hands the ball to the team's next server. */

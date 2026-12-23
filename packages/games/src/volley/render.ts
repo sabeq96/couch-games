@@ -1,5 +1,4 @@
 import { Scene, WebGLRenderer } from "three";
-import type { Spot } from "./court.ts";
 import type { Conditions } from "../home/conditions.ts";
 import type { FreeCamera } from "../freeCamera.ts";
 import { setupRenderer } from "../look.ts";
@@ -10,8 +9,8 @@ import { createPlayers } from "./playersView.ts";
 import { createScene } from "./scene.ts";
 
 export interface VolleyRenderer {
-  /** `dt` = seconds of the match in this frame, `real` in the room; `focus` = where to push in. */
-  update(events: Array<VolleyEvent>, dt: number, focus: Spot | null, real: number): void;
+  /** `dt` = seconds of the match in this frame. */
+  update(events: Array<VolleyEvent>, dt: number): void;
   dispose(): void;
 }
 
@@ -62,11 +61,10 @@ export function createRenderer(
   renderer.compile(scene, camera);
 
   return {
-    update(events, dt, focus, real) {
+    update(events, dt) {
       players.update(events, dt);
       sandbox.update(dt);
       fx.update(dt);
-      view.push(focus, real);
       free?.move(camera);
       renderer.render(scene, camera);
     },

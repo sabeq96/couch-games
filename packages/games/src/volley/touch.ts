@@ -1,5 +1,5 @@
 import { clearingTime, landing, launch, stretch } from "./ball.ts";
-import type { Ball } from "./ball.ts";
+import type { Ball, Vec3 } from "./ball.ts";
 import { COURT, sideOf } from "./court.ts";
 import type { Spot, Team } from "./court.ts";
 import { NET_GAP, PLAYER } from "./player.ts";
@@ -29,30 +29,40 @@ export function crossed(touches: Touches): void {
   touches.count = 0;
 }
 
-/** Who bumps the ball now: the nearest of those standing under it. */
+/** Whether the ball is at the height at which this player bumps it, standing or jumping. */
+function low(p: Player, { y }: Vec3): boolean {
+  if (p.mode === "stand") {
+    return y <= PLAYER.bumpHeight;
+  }
+  return p.mode === "air" && y >= p.y && y <= p.y + PLAYER.jumpPass;
+}
+
+/** Who bumps the ball now: the nearest of those under it, on the sand or in the air. */
 export function bumper(players: Array<Player>, ball: Ball, touches: Touches): Player | undefined {
-  if (ball.vel.y >= 0 || ball.pos.y > PLAYER.bumpHeight) {
+  if (ball.vel.y >= 0) {
     return undefined;
   }
   return nearest(
     players.filter(
       (p) =>
-        p.mode === "stand" &&
+        low(p, ball.pos) &&
         p.id !== touches.last &&
         p.team === sideOf(ball.pos.x) &&
-        across(p, ball) <= PLAYER.reach,
+        across(p, ball.pos) <= PLAYER.reach,
     ),
     ball,
   );
 }
 
-/** m across the sand between a player and the ball. */
-export const across = (p: Player, ball: Ball): number =>
-  Math.hypot(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z);
+/** m across the sand from a player to `spot`; depth counts for less, so that reach is an oval. */
+export const across = (p: Player, spot: Spot): number =>
+  Math.hypot(p.pos.x - spot.x, (p.pos.z - spot.z) / PLAYER.deep);
 
 /** The one of `players` nearest the ball across the sand; of two as near, the lower id. */
 export function nearest(players: Array<Player>, ball: Ball): Player | undefined {
-  return players.sort((a, b) => across(a, ball) - across(b, ball) || (a.id < b.id ? -1 : 1))[0];
+  return players.sort(
+    (a, b) => across(a, ball.pos) - across(b, ball.pos) || (a.id < b.id ? -1 : 1),
+  )[0];
 }
 
 /** A pass to the team mate, nudged by the stick but kept on their side and inside the lines. */

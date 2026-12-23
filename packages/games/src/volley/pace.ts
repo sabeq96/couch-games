@@ -1,6 +1,5 @@
 import { landing } from "./ball.ts";
 import { sideOf } from "./court.ts";
-import type { Spot } from "./court.ts";
 import type { VolleyMatch } from "./match.ts";
 import { DIVE, fromBody } from "./player.ts";
 import type { Player } from "./player.ts";
@@ -16,8 +15,6 @@ export function paceOf(sinceBigMoment: number): number {
 export interface Pacer {
   /** Seconds of the match for `real` seconds of a frame. */
   step(real: number): number;
-  /** Where to look while it is slowed. */
-  focus: Spot | null;
 }
 
 /**
@@ -28,8 +25,7 @@ export function createPacer(match: VolleyMatch, calm: boolean): Pacer {
   let sinceBig = Infinity;
   /** Whose dive is being shown, so that one dive starts it once. */
   let shown: Player | null = null;
-  const pacer: Pacer = {
-    focus: null,
+  return {
     step(real) {
       sinceBig += real;
       const diver = calm ? undefined : saving(match);
@@ -39,11 +35,9 @@ export function createPacer(match: VolleyMatch, calm: boolean): Pacer {
       } else if (shown && shown.mode === "stand") {
         shown = null;
       }
-      pacer.focus = sinceBig < PACE.slowFor && shown ? shown.pos : null;
       return real * paceOf(sinceBig);
     },
   };
-  return pacer;
 }
 
 /** The diver who has just reached the ball, or is about to. */

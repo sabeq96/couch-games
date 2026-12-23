@@ -3,8 +3,20 @@ export const config = {
   fillTo: 4,
 };
 
-/** `reach` m across the sand, `bumpHeight` m up: how near the ball has to come. */
-export const PLAYER = { speed: 5, jump: 5, height: 1.6, reach: 0.7, bumpHeight: 1.7 };
+/**
+ * A standing player plays a ball within an oval on the sand: `reach` m to either side, `deep` times
+ * that toward and away from the camera, where the slant of the view hides distance. `bumpHeight` m up.
+ * In the air they pass a ball only up to `jumpPass` m over their feet: higher up it is theirs to attack.
+ */
+export const PLAYER = {
+  speed: 5,
+  jump: 5,
+  height: 1.6,
+  reach: 0.8,
+  deep: 1.25,
+  bumpHeight: 1.7,
+  jumpPass: 1.2,
+};
 
 /** How near the net a player may stand. */
 export const NET_GAP = 0.5;
@@ -44,20 +56,29 @@ export const CRAB = { x: 4, speed: 1.2, radius: 0.6, trip: 0.8, immune: 2, grace
 
 /**
  * A press of A in the air counts for `armed` s, and hits a ball within `reach` m of the raised hand.
- * A spike pressed within `perfect` s of the top flies `HOOKS.super` s. Any other flies `slow` s at take-off down to `fast` s at the top of the jump, longer if the net asks
+ * A spike pressed within `perfect` s of the top of the jump is stronger on a side's second and third touch:
+ * on the second it is a power spike and flies `HOOKS.power` s, on the third a perfect one and flies
+ * `HOOKS.super` s. Any other flies `slow` s at take-off down to `fast` s at the top of the jump, longer if the net asks
  * for it. With the stick pulled back past `pulled` it is a drop shot and flies `drop` s. A ball met within `netZone` m of the net is
  * hit from at least `lift` m up, or it could only be lobbed over.
+ *
+ * `line` m from the net a line is drawn on each half; it changes nothing.
+ *
+ * However the speed-ups add up, a spike or a block is at least `quickest` s on its way down, so that there is
+ * time to answer it.
  */
 export const ATTACK = {
   armed: 0.25,
   reach: 1.3,
-  slow: 0.8,
-  fast: 0.45,
+  slow: 0.9,
+  fast: 0.65,
   drop: 1.1,
   pulled: 0.5,
-  perfect: 0.1,
+  perfect: 0.2,
   netZone: 1,
   lift: 2.6,
+  line: COURT.halfLength / 3,
+  quickest: 0.45,
 };
 
 /**
@@ -65,15 +86,15 @@ export const ATTACK = {
  * across and no more than `above` m over their head. It comes back to `back` m from the net in
  * `flight` s.
  */
-export const BLOCK = { near: 1.2, wide: 0.7, above: 0.4, back: 2.5, flight: 0.7 };
+export const BLOCK = { near: 1.2, wide: 0.8, above: 0.4, back: 2.5, flight: 0.7 };
 
 /**
- * `length` s of play; the server has `serveWait` s before the ball serves itself, and for `serveGrace` s after it their A does not
+ * The first side to `points` wins; the server has `serveWait` s before the ball serves itself, and for `serveGrace` s after it their A does not
  * dive. `touches` = the most a side may take.
  */
 export const MATCH = {
   step: 1 / 60,
-  length: 240,
+  points: 10,
   serveWait: 3,
   serveGrace: 0.6,
   pointPause: 1.5,
@@ -83,16 +104,15 @@ export const MATCH = {
 
 /**
  * From the `hotAt`th crossing of the net the ball is hot; each crossing shortens the flight of a shot
- * over the net by `speedUp`, at most `maxSpeedUps` times. In the last `rush` s every point is worth 2, as is one with
- * a hot ball. A perfect spike flies `super` s; a
+ * over the net by `speedUp`, at most `maxSpeedUps` times. A point with a hot ball is worth 2. A power spike flies `power` s, a perfect one `super` s; a
  * super one also keeps its receiver down for `knockDown` s.
  */
 export const HOOKS = {
   hotAt: 6,
   speedUp: 0.05,
   maxSpeedUps: 8,
-  rush: 30,
-  super: 0.35,
+  power: 0.58,
+  super: 0.52,
   knockDown: 1,
 };
 
@@ -134,4 +154,4 @@ export const TOUCH = {
  * from at most `lead` s before the ball is down: less than the slow motion covers, so that one dive
  * starts it once.
  */
-export const PACE = { slow: 0.25, slowFor: 1.5, lead: 0.3 };
+export const PACE = { slow: 0.6, slowFor: 0.8, lead: 0.3 };

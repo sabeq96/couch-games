@@ -21,6 +21,7 @@ import { lightOf } from "../home/light.ts";
 import { mergeModel } from "../home/model.ts";
 import { Shapes } from "../home/shapes.ts";
 import { createLights, toyMaterial } from "../look.ts";
+import { ATTACK } from "./config.ts";
 import { COURT } from "./court.ts";
 import { MODELS } from "./models.ts";
 
@@ -227,6 +228,9 @@ function groundShape({ weather }: Conditions, lawn: string, random: () => number
     [-l + n / 2, 0, n, 2 * w],
     [l - n / 2, 0, n, 2 * w],
     [0, 0, n, 2 * w],
+    // The attack lines, only to judge distance by.
+    [-ATTACK.line, 0, n, 2 * w],
+    [ATTACK.line, 0, n, 2 * w],
   ];
   for (const [x, z, wide, deep] of lines) {
     const along = wide > deep;

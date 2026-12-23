@@ -93,6 +93,8 @@ function crossings(seed: number, rallies: number): Array<number> {
     }
     if (events.some((e) => e.type === "point")) {
       out.push(count);
+      // Short of the end of the match, so that there are as many rallies as asked for.
+      Object.assign(match.score, { left: 0, right: 0 });
     }
   }
   return out;

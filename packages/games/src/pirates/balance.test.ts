@@ -1,7 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { createBots } from "./bots.ts";
 import { CHEST_KINDS } from "./chests.ts";
-import { LAYOUT_IDS } from "./sea.ts";
 import { seeded, started } from "./testing.ts";
 
 const MATCHES = 60;
@@ -17,7 +16,7 @@ function play(count: number) {
   let sinks = 0;
   for (let seed = 0; seed < MATCHES; seed++) {
     const random = seeded(seed + 1);
-    const match = started(ids, LAYOUT_IDS[seed % LAYOUT_IDS.length], random);
+    const match = started(ids, random);
     const drive = createBots(match, ids, random);
     const since = new Map(CHEST_KINDS.map((kind) => [kind, { holder: "", time: 0 }]));
     while (match.phase === "sail" && match.time < LONGEST + 10) {

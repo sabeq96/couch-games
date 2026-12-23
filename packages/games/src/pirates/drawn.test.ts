@@ -60,13 +60,13 @@ it("draws held chests stacked on the ship, and scattered ones hopping to where t
   expect([at.x, at.height]).toEqual([10, 0]);
 });
 
-it("draws a ship over the whale up in the air", () => {
+it("draws a ship over the duck up in the air", () => {
   const m = started(["a"]);
   const at = { x: 0, y: 0, heading: 0, height: 0 };
   const ship = place(m, "a", 0, 0);
   drawnAt(m, ship, at);
   expect(at.height).toBe(0);
-  ship.air = PIRATES.whale.air / 2;
+  ship.air = PIRATES.duck.air / 2;
   drawnAt(m, ship, at);
   expect(at.height).toBeGreaterThan(2);
 });

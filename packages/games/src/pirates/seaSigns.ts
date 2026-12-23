@@ -14,14 +14,14 @@ import {
 } from "three";
 import type { Scene } from "three";
 import type { PirateMatch } from "./match.ts";
-import { LAYOUTS, WAVE_WAY, crossing } from "./sea.ts";
+import { BATH, WAVE_WAY, crossing } from "./sea.ts";
 import { PIRATES } from "./ship.ts";
 import type { Vec2 } from "./ship.ts";
 
 const ARROWS = { gap: 3.2, size: 0.9 };
 const BUBBLES = 14;
 /** m above the water, in the order they cover each other. */
-const LEVEL = { lane: 0.03, arrow: 0.05, whale: 0.07, foam: 0.09 };
+const LEVEL = { lane: 0.03, arrow: 0.05, duck: 0.07, foam: 0.09 };
 
 /** An arrowhead lying on the water, pointing to +x. */
 function arrowhead(size: number): BufferGeometry {
@@ -53,9 +53,9 @@ function onLane(points: ReadonlyArray<Vec2>, along: number): Vec2 & { angle: num
   }
 }
 
-/** Shows what the sea is about to do: the current, where a wave will come from, the whale's shadow. */
+/** Shows what the sea is about to do: the current, where a wave will come from, the duck's shadow. */
 export function createSeaSigns(scene: Scene, match: PirateMatch) {
-  const { points, width } = LAYOUTS[match.layout].current;
+  const { points, width } = BATH.current;
   const flat = new MeshBasicMaterial({
     color: "#ffffff",
     transparent: true,
@@ -111,7 +111,7 @@ export function createSeaSigns(scene: Scene, match: PirateMatch) {
   return {
     update(dt: number) {
       time += dt;
-      const { wave, whale } = match;
+      const { wave, duck } = match;
       one.rotation.set(0, 0, 0);
       one.scale.setScalar(1);
       for (let i = 0; i < count; i++) {
@@ -143,20 +143,20 @@ export function createSeaSigns(scene: Scene, match: PirateMatch) {
         waveArrows.instanceMatrix.needsUpdate = true;
       }
 
-      below.visible = bubbles.visible = whale !== null;
-      if (whale) {
-        const near = 1 - whale.warning / PIRATES.whale.warning;
+      below.visible = bubbles.visible = duck !== null;
+      if (duck) {
+        const near = 1 - duck.warning / PIRATES.duck.warning;
         shadow.opacity = 0.25 + 0.45 * near;
-        below.position.set(whale.pos.x, LEVEL.whale, whale.pos.y);
-        below.scale.setScalar(PIRATES.whale.radius * (0.55 + 0.45 * near));
+        below.position.set(duck.pos.x, LEVEL.duck, duck.pos.y);
+        below.scale.setScalar(PIRATES.duck.radius * (0.55 + 0.45 * near));
         for (let i = 0; i < BUBBLES; i++) {
           const angle = i * 2.4;
-          const far = PIRATES.whale.radius * Math.sqrt((i + 0.5) / BUBBLES);
+          const far = PIRATES.duck.radius * Math.sqrt((i + 0.5) / BUBBLES);
           const k = (time * 1.6 + i * 0.37) % 1;
           one.position.set(
-            whale.pos.x + Math.cos(angle) * far,
+            duck.pos.x + Math.cos(angle) * far,
             0.5 * k,
-            whale.pos.y + Math.sin(angle) * far,
+            duck.pos.y + Math.sin(angle) * far,
           );
           one.scale.setScalar(0.34 * Math.sin(k * Math.PI) * (0.5 + near / 2) + 0.01);
           set(bubbles, i);

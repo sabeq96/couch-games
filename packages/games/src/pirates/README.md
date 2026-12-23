@@ -1,6 +1,6 @@
 # Cork Pirates
 
-Toy pirate ships fight over treasure chests, for 1–6 players on one shared screen. What every game shares: [games](../../README.md). Shared words: [glossary](../../../../GLOSSARY.md).
+Toy pirate ships fight over treasure chests in the bath, for 1–6 players on one shared screen. What every game shares: [games](../../README.md). Shared words: [glossary](../../../../GLOSSARY.md).
 
 ## Summary
 
@@ -11,8 +11,7 @@ Toy pirate ships fight over treasure chests, for 1–6 players on one shared scr
 - **Hits:** shots and rams do damage and bump ships. A sunk ship reappears in the middle.
 - **Chests:** small, medium and big fill the bar at different speeds. The more you hold, the slower you sail. When you sink, they fly to random places on the map.
 - **Islands:** they stop shots, and ships bounce off them like a ball off a wall.
-- **Sea:** a current carries ships, a wave sweeps in from a random side, and a whale throws ships into the air.
-- **Settings:** bath, tropic or arctic, each with its own look and islands.
+- **Sea:** a current carries ships, a wave sweeps in from a random side, and a rubber duck comes up and throws ships into the air.
 
 ## Features
 
@@ -24,10 +23,11 @@ Toy pirate ships fight over treasure chests, for 1–6 players on one shared scr
 - **Coming back.** As a player whose ship sank I want it back in the middle after 2 seconds, whole, so that I am never out for long.
 - **Chests.** As a player I want small, medium and big chests that slow me down as much as they are worth, and that fly to random places when a ship sinks, with a glow where each will land, so that being rich is a risk and everybody has a race to pick.
 - **Islands.** As a player I want islands to stop shots and to bounce my ship like a ball off a wall, so that I can hide behind them and bank off them on purpose.
-- **The sea.** As a player I want a current to ride, a wave from a side I am warned about, and a whale that throws up whoever is above it, so that the map is part of the plan. None of them does damage.
+- **The sea.** As a player I want a current to ride, a wave from a side I am warned about, and a rubber duck that throws up whoever is above it, so that the map is part of the plan. None of them does damage.
 - **Who has the treasure.** As a player I want golden rays round the ship that holds chests, a beam of light in its colour over it, a trail of glitter behind it and the same chests on its card, so that I can tell from the sofa.
 - **Bots.** As a player I want bots with their own names to fill the map to 4 ships, so that I can play alone.
-- **Variety.** As a player I want each match randomly in a bath, the tropics or the arctic, each a tub with its own tap, islands and current, so that matches feel different.
+- **Variety.** As a player I want each match in the same bath to be by day, evening or night, with nightlights after dark, and sometimes steamy round the rim, so that matches feel different while I still know the map.
+- **The cat.** As a player I want the cat sitting on the floor beside the tub, never reaching in, so that the bath is part of the same home as the other games.
 
 ## Controls
 
@@ -41,16 +41,16 @@ Layout `stick-aim`, read in `PirateMatch.input`.
 
 ## Architecture
 
-| Part               | Modules                                                                                                                                                                                   |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rules, pure        | `match.ts` (phases, shots, contacts, sinking, score), `ship.ts` (all tuning, and one ship), `sea.ts` (island layouts, bouncing, current, wave, whale), `chests.ts` (where chests scatter) |
-| Bots               | `bots.ts`, through the same input as players                                                                                                                                              |
-| Drawing: the sea   | `world.ts` with `water.ts`; colours and light of each setting in `look.ts`; `wave.ts` for the wave; `seaSigns.ts` for the current, where a wave will come from and the whale's shadow     |
-| Drawing: the ships | `shipModel.ts` (ships and chests), `marks.ts` (health, ram bar), `aim.ts`, `ramming.ts`, `treasure.ts` (light on whoever has chests)                                                      |
-| Drawing: the rest  | `render.ts`, `camera.ts`, `fx.ts` (shots, spray, the whale), `hud.ts`                                                                                                                     |
-| Models             | `models.ts` loads `../assets/<asset>/`: an STL file per part and `colors.json`, in mm, up is z, the front toward -y, the water at z = 0                                                   |
-| Sound              | `sound.ts`                                                                                                                                                                                |
-| Wiring             | `index.ts` (the game), `menu.ts` (the manual and box on the menu), `preview.ts` (the dev app's view)                                                                                      |
+| Part               | Modules                                                                                                                                                                                                                                            |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rules, pure        | `match.ts` (phases, shots, contacts, sinking, score), `ship.ts` (all tuning, and one ship), `sea.ts` (the islands, bouncing, current, wave, duck), `chests.ts` (where chests scatter)                                                              |
+| Bots               | `bots.ts`, through the same input as players                                                                                                                                                                                                       |
+| Drawing: the sea   | `world.ts` with `water.ts` and `steam.ts`; `look.ts` for the colours, the time of day and the steam (light from [the home](../../README.md#the-home)); `wave.ts`; `seaSigns.ts` for the current, where a wave will come from and the duck's shadow |
+| Drawing: the ships | `shipModel.ts` (ships and chests), `marks.ts` (health, ram bar), `aim.ts`, `ramming.ts`, `treasure.ts` (light on whoever has chests)                                                                                                               |
+| Drawing: the rest  | `render.ts`, `camera.ts`, `fx.ts` (shots, spray, the duck), `hud.ts`                                                                                                                                                                               |
+| Models             | `models.ts` loads `../assets/<asset>/`: an STL file per part and `colors.json`, in mm, up is z, the front toward -y, the water at z = 0                                                                                                            |
+| Sound              | `sound.ts`                                                                                                                                                                                                                                         |
+| Wiring             | `index.ts` (the game), `menu.ts` (the manual and box on the menu), `preview.ts` (the dev app's view)                                                                                                                                               |
 
 The rules run in fixed steps with a random source passed in, so a match can be replayed in a test. Drawing runs up to a step behind and blends the last two (`drawn.ts`). A ship is a circle in the rules, and so is an island: its model is stretched until its shore is that circle.
 
@@ -70,5 +70,4 @@ The rules run in fixed steps with a random source passed in, so a match can be r
 | **Scatter** | The chests of a sunk ship flying to random places on the map, away from it and from each other. They can be taken once they land. |
 | **Current** | A lane that carries ships along it.                                                                                               |
 | **Wave**    | Crosses the whole map from one side after a warning and carries ships with it.                                                    |
-| **Breach**  | The whale coming up. Ships above it fly for a second, steering nowhere and out of reach.                                          |
-| **Setting** | Bath, tropic or arctic. Each has its own look, islands and current; the rules are the same.                                       |
+| **Breach**  | The duck coming up. Ships above it fly for a second, steering nowhere and out of reach.                                           |

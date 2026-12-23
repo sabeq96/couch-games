@@ -1,7 +1,7 @@
 import { Color, DoubleSide, Mesh, MeshStandardMaterial, PlaneGeometry, Vector2 } from "three";
 import type { Scene } from "three";
 import { SWELL } from "./drawn.ts";
-import { LOOKS } from "./look.ts";
+import { LOOK } from "./look.ts";
 import type { PirateMatch } from "./match.ts";
 import { SEA, WAVE_WAY, crossing } from "./sea.ts";
 import { PIRATES } from "./ship.ts";
@@ -29,7 +29,7 @@ vec3 surf(vec2 p) {
 
 /** The wave: a wall of water that swells at the edge as a warning, then rolls across, foaming. */
 export function createWave(scene: Scene, match: PirateMatch) {
-  const { water } = LOOKS[match.layout];
+  const { water } = LOOK;
   const uniforms = {
     uTime: { value: 0 },
     uRise: { value: 0 },

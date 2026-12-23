@@ -4,43 +4,42 @@ import {
   ExtrudeGeometry,
   Group,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   Path,
   PlaneGeometry,
+  PointLight,
   RepeatWrapping,
   SRGBColorSpace,
   Shape,
   SphereGeometry,
 } from "three";
 import type { BufferGeometry, Scene } from "three";
+import { lightOf } from "../home/light.ts";
 import { createLights } from "../look.ts";
-import { LOOKS } from "./look.ts";
+import { LOOK } from "./look.ts";
+import type { Bathroom } from "./look.ts";
 import type { PirateMatch } from "./match.ts";
 import { join, loadModel, roundScale } from "./models.ts";
 import type { Asset } from "./models.ts";
-import { LAYOUTS, SEA } from "./sea.ts";
-import type { LayoutId } from "./sea.ts";
+import { BATH, SEA } from "./sea.ts";
+import { createSteam } from "./steam.ts";
 import { createWater } from "./water.ts";
 
-/**
- * What the islands of a setting are, taking turns. `shore` = the part ships bounce off, which is
- * stretched to a circle; `rider` = parts on top that must not be stretched with it.
- */
-export const ISLANDS: Record<
-  LayoutId,
-  Array<{ asset: Asset; shore: string; rider?: Array<string> }>
-> = {
-  bath: [
-    { asset: "sponge_island", shore: "scrub", rider: ["duck", "beak", "eyes", "ring"] },
-    { asset: "soap_island", shore: "soap" },
-  ],
-  tropic: [
-    { asset: "palm_island", shore: "wet_sand" },
-    { asset: "rock_island", shore: "base" },
-  ],
-  arctic: [{ asset: "ice_floe", shore: "band" }],
-};
-
+/** What the islands are, taking turns. `shore` = the part ships bounce off, stretched to a circle. */
+export const ISLANDS: Array<{ asset: Asset; shore: string }> = [
+  { asset: "sponge_island", shore: "scrub" },
+  { asset: "soap_island", shore: "soap" },
+];
+/** On the floor beside the tub; it never reaches over the water. */
+const CAT = { x: 43, z: -14, turn: -0.9, scale: 1.2 };
+/** Plugged in round the tub, lit in the evening and at night. */
+const NIGHTLIGHTS: Array<[number, number]> = [
+  [-41, 5],
+  [-24, -25],
+  [24, -25],
+  [41, 8],
+];
 const TAP = { scale: 2.1, back: 1.1 }; // m its plinth stands behind the edge of the water
 const HANDLES = ["left", "right"].map((side, i) => ({
   parts: [`handle_${side}`, i === 0 ? "cap_hot" : "cap_cold"],
@@ -58,14 +57,13 @@ function roundedRect<T extends Path>(path: T, width: number, height: number, cor
   return path;
 }
 
-/** The sea of a setting with its light, its islands and what is around it. */
-export function createWorld(scene: Scene, match: PirateMatch, setting: LayoutId) {
-  const look = LOOKS[setting];
-  const { islands } = LAYOUTS[setting];
+/** The bath with its light, its islands and what is around it. */
+export function createWorld(scene: Scene, match: PirateMatch, bathroom: Bathroom) {
+  const { islands } = BATH;
   const geometries: Array<BufferGeometry> = [];
   const group = new Group();
   scene.add(group);
-  scene.background = new Color(look.around);
+  scene.background = new Color(LOOK.around);
   const mesh = (geometry: BufferGeometry, material: MeshStandardMaterial) => {
     geometries.push(geometry);
     const m = new Mesh(geometry, material);
@@ -74,16 +72,17 @@ export function createWorld(scene: Scene, match: PirateMatch, setting: LayoutId)
     return m;
   };
 
-  const { sun, sky } = createLights(look);
-  sun.position.set(...look.sun.from);
+  const light = lightOf({ time: bathroom.time, weather: "clear" });
+  const { sun, sky } = createLights(light);
+  sun.position.set(...light.sun.from).multiplyScalar(40);
   Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 32, bottom: -32, far: 90 });
   group.add(sky, sun);
 
-  const water = createWater(look.water, islands);
+  const water = createWater(LOOK.water, islands);
   const sea = mesh(new PlaneGeometry(SEA.width, SEA.height).rotateX(-Math.PI / 2), water.material);
   sea.castShadow = false;
 
-  const { rim } = look;
+  const { rim } = LOOK;
   const bevel = 0.2;
   const outline = roundedRect(
     new Shape(),
@@ -106,57 +105,56 @@ export function createWorld(scene: Scene, match: PirateMatch, setting: LayoutId)
   edge.position.y = -1;
   const tiles = floorTiles();
   const floorMaterial = new MeshStandardMaterial({
-    color: look.around,
+    color: LOOK.around,
     map: tiles,
     roughness: 0.6,
   });
   const floor = mesh(new PlaneGeometry(240, 240).rotateX(-Math.PI / 2), floorMaterial);
   floor.position.y = -0.6;
 
-  if (setting === "arctic") {
-    const mound = new SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
-    for (let i = 0; i < 26; i++) {
-      const m = mesh(mound, rimMaterial);
-      const side = i % 2 === 0 ? -1 : 1;
-      const size = 1.6 + ((i * 7) % 5) * 0.7;
-      const along = ((i * 37) % 96) - 48;
-      m.position.set(along, rim.height, side * (SEA.height / 2 + size + 1 + ((i * 3) % 4)));
-      m.scale.set(size * 1.5, size * 0.45, size);
+  const glow = new MeshBasicMaterial({ color: "#ffd9a0" });
+  if (light.lamps > 0) {
+    const dome = new SphereGeometry(1.6, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+    geometries.push(dome);
+    for (const [x, z] of NIGHTLIGHTS) {
+      const shade = new Mesh(dome, glow);
+      shade.position.set(x, floor.position.y, z);
+      const lamp = new PointLight("#ffb050", light.lamps / 4, 40);
+      lamp.position.set(x, 4, z);
+      group.add(shade, lamp);
     }
+  }
+  const steam = bathroom.steam ? createSteam() : null;
+  if (steam) {
+    group.add(steam.group);
   }
 
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.65 });
   const keys: Array<Mesh> = [];
   let gone = false;
   const load = async () => {
-    const kinds = ISLANDS[setting];
-    const parts = await Promise.all(kinds.map(({ asset }) => loadModel(asset)));
+    const parts = await Promise.all(ISLANDS.map(({ asset }) => loadModel(asset)));
     const tap = await loadModel("bath_tap");
+    const cat = await loadModel("cat");
     if (gone) {
       return;
     }
-    const whole = kinds.map(({ shore, rider = [] }, i) => ({
-      geometry: join(
-        parts[i],
-        [...parts[i].keys()].filter((name) => !rider.includes(name)),
-      ),
-      rider: rider.length > 0 ? join(parts[i], rider) : null,
+    const whole = ISLANDS.map(({ shore }, i) => ({
+      geometry: join(parts[i]),
       round: roundScale(parts[i].get(shore)!),
     }));
     islands.forEach(({ pos, radius }, i) => {
-      const { geometry, rider, round } = whole[i % whole.length];
-      const size = ((round.x + round.z) / 2) * radius;
+      const { geometry, round } = whole[i % whole.length];
       const m = mesh(geometry, material);
       m.position.set(pos.x, 0, pos.y);
-      m.scale.set(round.x * radius, size, round.z * radius);
-      if (rider) {
-        const r = mesh(rider, material);
-        r.position.copy(m.position);
-        r.scale.setScalar(size);
-      }
+      m.scale.set(round.x * radius, ((round.x + round.z) / 2) * radius, round.z * radius);
     });
+    const sitting = mesh(join(cat), material);
+    sitting.position.set(CAT.x, floor.position.y, CAT.z);
+    sitting.rotation.y = CAT.turn;
+    sitting.scale.setScalar(CAT.scale);
     // At the side where the current starts, pouring into it.
-    const [source] = LAYOUTS[setting].current.points;
+    const [source] = BATH.current.points;
     const side = Math.sign(source.x);
     const stand = new Group();
     stand.position.set(side * (SEA.width / 2 + TAP.back), 0, source.y);
@@ -178,6 +176,7 @@ export function createWorld(scene: Scene, match: PirateMatch, setting: LayoutId)
     update(dt: number) {
       time += dt;
       water.time.value = time;
+      steam?.update(dt);
       // Someone turns the tap up before a wave comes.
       const turning = match.wave !== null && match.wave.warning > 0;
       keys.forEach((k, i) => (k.rotation.y += turning ? (i === 0 ? 1 : -1) * 4 * dt : 0));
@@ -185,7 +184,8 @@ export function createWorld(scene: Scene, match: PirateMatch, setting: LayoutId)
     dispose() {
       gone = true;
       geometries.forEach((g) => g.dispose());
-      [water.material, rimMaterial, floorMaterial, material].forEach((m) => m.dispose());
+      [water.material, rimMaterial, floorMaterial, material, glow].forEach((m) => m.dispose());
+      steam?.dispose();
       tiles.dispose();
       sun.dispose();
     },

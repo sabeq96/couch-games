@@ -1,9 +1,5 @@
 {
   "sponge": "#ffd66b",
   "pores": "#e3a93c",
-  "scrub": "#5f9c86",
-  "ring": "#a8432f",
-  "duck": "#f2c230",
-  "beak": "#e07b2a",
-  "eyes": "#333333"
+  "scrub": "#5f9c86"
 }

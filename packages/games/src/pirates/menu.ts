@@ -20,7 +20,7 @@ Sinking: your chests fly off
 Island: stops shots, bounces ships
 Current: carries you along
 Wave: sweeps in after a warning
-Whale: throws ships in the air`,
+Duck: throws ships in the air`,
   box: {
     color: "#4a7fb0",
     art: "radial-gradient(circle at 50% 100%, transparent 45%, #a5e6e4 46% 58%, transparent 59%)",

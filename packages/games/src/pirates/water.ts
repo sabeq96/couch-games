@@ -1,12 +1,12 @@
 import { Color, MeshStandardMaterial, Vector3 } from "three";
-import type { Look } from "./look.ts";
+import type { LOOK } from "./look.ts";
 import { SEA } from "./sea.ts";
 import type { Island } from "./sea.ts";
 
 const MOST_ISLANDS = 6;
 
 /** Lit water with drifting ripples, foam round the islands and along the rim; lies at y = 0. */
-export function createWater(look: Look["water"], islands: ReadonlyArray<Island>) {
+export function createWater(look: (typeof LOOK)["water"], islands: ReadonlyArray<Island>) {
   const uniforms = {
     uTime: { value: 0 },
     uDeep: { value: new Color(look.deep) },

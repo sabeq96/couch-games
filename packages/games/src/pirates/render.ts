@@ -5,10 +5,10 @@ import { createAim } from "./aim.ts";
 import { createCamera } from "./camera.ts";
 import { drawnAt } from "./drawn.ts";
 import { createFx } from "./fx.ts";
+import type { Bathroom } from "./look.ts";
 import { createMarks } from "./marks.ts";
 import type { PirateEvent, PirateMatch } from "./match.ts";
 import { createRamming } from "./ramming.ts";
-import type { LayoutId } from "./sea.ts";
 import { createSeaSigns } from "./seaSigns.ts";
 import { createShips } from "./shipModel.ts";
 import { createTreasureLight } from "./treasure.ts";
@@ -32,7 +32,7 @@ export function createRenderer(
   container: HTMLElement,
   match: PirateMatch,
   colors: Record<string, string>,
-  setting: LayoutId,
+  bathroom: Bathroom,
   calm: boolean,
   free?: FreeCamera,
 ): PirateRenderer {
@@ -47,14 +47,14 @@ export function createRenderer(
   setupRenderer(renderer);
 
   const scene = new Scene();
-  const world = createWorld(scene, match, setting);
+  const world = createWorld(scene, match, bathroom);
   const signs = createSeaSigns(scene, match);
   const wave = createWave(scene, match);
   const treasure = createTreasureLight(scene, match, colors);
   const ramming = createRamming(scene, match);
   const aim = createAim(scene, match, colors);
   const ships = createShips(scene, match, colors);
-  const fx = createFx(scene, match, setting);
+  const fx = createFx(scene, match);
   const marks = createMarks(scene, match);
   const view = createCamera();
   const { camera } = view;

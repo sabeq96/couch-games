@@ -12,9 +12,7 @@ import type { BufferGeometry, Scene } from "three";
 import { SWELL, drawnAt, shotHeight } from "./drawn.ts";
 import type { PirateEvent, PirateMatch } from "./match.ts";
 import { join, loadModel } from "./models.ts";
-import type { Asset } from "./models.ts";
 import { SEA, WAVE_WAY, crossing } from "./sea.ts";
-import type { LayoutId } from "./sea.ts";
 import { PIRATES } from "./ship.ts";
 import type { Vec2 } from "./ship.ts";
 
@@ -28,13 +26,7 @@ const WHITE = "#ffffff";
 const GOLD = "#ffd34d";
 const WOOD = ["#a8432f", "#d2a66b", "#8b3626"];
 
-const WHALES: Record<LayoutId, Asset> = {
-  bath: "windup_whale",
-  tropic: "whale",
-  arctic: "narwhal",
-};
 const JUMP = { time: 1.2, high: 5.4, deep: -4.4 }; // s, m
-const KEY = { y: 1.8, z: -0.3 }; // where the key of the wind-up whale sits
 
 interface Particle {
   x: number;
@@ -53,8 +45,8 @@ interface Particle {
 
 const around = (size: number) => (Math.random() * 2 - 1) * size;
 
-/** Shots and everything that sprays, puffs and sparkles, and the whale that comes up. */
-export function createFx(scene: Scene, match: PirateMatch, setting: LayoutId) {
+/** Shots and everything that sprays, puffs and sparkles, and the duck that comes up. */
+export function createFx(scene: Scene, match: PirateMatch) {
   const ball = new IcosahedronGeometry(1, 1);
   const soft = new MeshStandardMaterial({
     roughness: 0.8,
@@ -138,37 +130,22 @@ export function createFx(scene: Scene, match: PirateMatch, setting: LayoutId) {
   const cork = new MeshStandardMaterial({ color: "#d9a566", roughness: 0.9 });
   const corks: Array<Mesh> = [];
 
-  const whale = new Group();
-  whale.visible = false;
-  scene.add(whale);
-  const skin = new MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
-  const shapes: Array<BufferGeometry> = [];
-  let key: Mesh | null = null;
+  const duck = new Group();
+  duck.visible = false;
+  scene.add(duck);
+  const skin = new MeshStandardMaterial({ vertexColors: true, roughness: 0.4 });
+  let shape: BufferGeometry | null = null;
   let jump = JUMP.time; // s since it came up
   let gone = false;
-  const add = (geometry: BufferGeometry) => {
-    shapes.push(geometry);
-    const m = new Mesh(geometry, skin);
-    m.castShadow = true;
-    whale.add(m);
-    return m;
-  };
   const load = async () => {
-    const asset = WHALES[setting];
-    const parts = await loadModel(asset);
+    const parts = await loadModel("rubber_duck");
     if (gone) {
       return;
     }
-    add(
-      join(
-        parts,
-        [...parts.keys()].filter((name) => name !== "key"),
-      ),
-    );
-    if (parts.has("key")) {
-      key = add(join(parts, ["key"]).translate(0, -KEY.y, -KEY.z));
-      key.position.set(0, KEY.y, KEY.z);
-    }
+    shape = join(parts);
+    const m = new Mesh(shape, skin);
+    m.castShadow = true;
+    duck.add(m);
   };
   load().catch(console.error);
 
@@ -231,7 +208,7 @@ export function createFx(scene: Scene, match: PirateMatch, setting: LayoutId) {
       }
       case "breach":
         jump = 0;
-        whale.position.set(e.pos.x, JUMP.deep, e.pos.y);
+        duck.position.set(e.pos.x, JUMP.deep, e.pos.y);
         spray(e.pos, 46, [WHITE], 6, 11, 0.24);
         foam(e.pos, 14, 2.2, 1.1, 1.4);
         break;
@@ -343,19 +320,17 @@ export function createFx(scene: Scene, match: PirateMatch, setting: LayoutId) {
       });
 
       jump += dt;
-      whale.visible = jump < JUMP.time;
-      if (whale.visible) {
+      duck.visible = jump < JUMP.time;
+      if (duck.visible) {
         const k = jump / JUMP.time;
-        whale.position.y = JUMP.deep + JUMP.high * Math.sin(Math.PI * k);
-        whale.rotation.x = -1.2 + 1.7 * k; // nose up, then over
-      }
-      if (key) {
-        key.rotation.y = time * 7;
+        duck.position.y = JUMP.deep + JUMP.high * Math.sin(Math.PI * k);
+        duck.rotation.x = -1.2 + 1.7 * k; // nose up, then over
       }
     },
     dispose() {
       gone = true;
-      [ball, corkShape, ...shapes].forEach((g) => g.dispose());
+      [ball, corkShape].forEach((g) => g.dispose());
+      shape?.dispose();
       [soft, cork, skin].forEach((m) => m.dispose());
       mesh.dispose();
     },

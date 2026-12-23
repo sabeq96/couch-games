@@ -5,7 +5,10 @@ The web app on a player's phone: the join form, a waiting screen and the control
 ## Features
 
 - **Screen stays awake.** As a player I want my phone screen to stay on while I play so that the controller doesn't lock mid-game.
-- **Floating stick.** As a player I want the thumb stick to appear wherever my left thumb lands, with the phone sideways or upright, so that I can play without looking at my phone.
+- **Floating stick.** As a player I want the thumb stick to appear wherever my left thumb lands, so that I can play without looking at my phone.
+- **Play sideways.** As a player holding my phone upright during a game I want to be shown to turn it so that I get the controller as it is meant to be held.
+- **Install help.** As a player on a phone I want to be told how to put the gamepad on my home screen, with a button or pictured steps for my phone, so that I can play full screen.
+- **Install help again.** As a player who closed the install help I want an i button on the join, waiting and menu screens so that I can bring it back.
 
 ## Architecture
 
@@ -25,11 +28,19 @@ The web app on a player's phone: the join form, a waiting screen and the control
 
 The names and the shape of what they send are part of the contract in [`packages/games`](../../packages/games/README.md). To add a layout, add its name there and its component to the list in `App.vue`; an unknown name shows the waiting screen.
 
+### Installing
+
+`public/manifest.webmanifest` and the icons make the gamepad installable. The help opens by itself once per browser, never in the installed app, on a computer or over a game. The installed app does not get the host code, so the player types it.
+
+Android shows an Install button once Chrome allows it (after a tap and about 30 seconds on the page, over trusted HTTPS), and the menu steps until then. iPhone has no button: its steps are pictures in `install/`, taken from Safari in iOS 27, to retake when Safari's menus change.
+
 ### Parts
 
 | Module           | Does                                                                               |
 | ---------------- | ---------------------------------------------------------------------------------- |
 | `session.ts`     | Joining, what the host last said, and `sendInput`.                                 |
+| `install/`       | The install help, its i button and which phone this is.                            |
+| `rotate/`        | The turn-your-phone screen, shown in place of a game's layout on an upright phone. |
 | `layouts/`       | One component per layout.                                                          |
 | `ChunkyKey.vue`  | The look and touch handling of every key. Each key follows the first finger on it. |
 | `PadKey.vue`     | A key on a game's pad: a `ChunkyKey` that sends its press and release.             |

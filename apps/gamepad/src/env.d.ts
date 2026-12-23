@@ -6,3 +6,8 @@ declare module "*.vue" {
 
 /** App version from the root package.json, injected at build time. */
 declare const __APP_VERSION__: string;
+
+declare module "*.png" {
+  const url: string;
+  export default url;
+}

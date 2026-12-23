@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from "vue";
+import InfoButton from "./install/InfoButton.vue";
 import { isLeader, quit, state } from "./session.ts";
 
 let wakeLock: WakeLockSentinel | undefined;
@@ -44,8 +45,8 @@ function confirmQuit() {
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col">
-    <header class="flex items-center justify-between p-4">
+  <div class="flex min-h-dvh flex-col">
+    <header class="flex items-center justify-between p-4 landscape:py-1">
       <span class="text-xl font-black"
         ><span v-if="isLeader" title="Leader">👑 </span>{{ state.name }}</span
       >
@@ -56,6 +57,7 @@ function confirmQuit() {
       >
         Quit
       </button>
+      <InfoButton v-else-if="!state.room?.inGame" class="btn-sm text-lg" />
     </header>
     <slot />
   </div>

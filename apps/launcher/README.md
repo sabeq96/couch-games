@@ -6,6 +6,7 @@ The web app on the laptop or TV. It opens the room, shows the menus and the Summ
 
 - **Toy shelf.** As a player I want the games standing as toy boxes on a shelf, the picked one pulled out, so that choosing feels like getting a toy down.
 - **Manual.** As a player I want the picked game's controls, goal and things unfolded under the shelf, so that everyone can read them before we start.
+- **How to join.** As a player I want a line above the QR code that says to use the same Wi-Fi and scan with my camera so that I can join without being told.
 - **Mouse control.** As a person at the laptop I want to click a box to read it, Start, Play again, Back to games and Quit so that I can use the launcher without a phone.
 - **Keyboard control.** As a developer I want arrows / Enter / Esc to mirror D-pad / A / B so that I can test without a phone.
 - **See who plays.** As a player I want players beyond the highlighted game's `maxPlayers` greyed out on Home so that I know who will sit out.

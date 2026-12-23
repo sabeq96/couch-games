@@ -7,13 +7,14 @@ export type Ground = "grass" | "road" | "hills" | "woods" | "desert" | "mountain
 /** Places a king can hold. */
 export type Held = "gem_mine" | "gold_mine" | "tradecamp" | "barracks" | "elves";
 export type PlaceKind = Held | "castle" | "tavern" | "bank" | "tunnel" | "hoard";
-export const HELD: ReadonlySet<string> = new Set<Held>([
+const HELD: ReadonlySet<string> = new Set<Held>([
   "gem_mine",
   "gold_mine",
   "tradecamp",
   "barracks",
   "elves",
 ]);
+export const isHeld = (place: PlaceKind): place is Held => HELD.has(place);
 
 export interface Tile {
   hex: Hex;

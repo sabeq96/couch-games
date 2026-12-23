@@ -1,4 +1,4 @@
-export type ControllerLayout = "stick" | "stick-abx" | "stick-aim" | "dpad";
+export type ControllerLayout = "stick" | "stick-abx" | "stick-aim" | "stick-aim-bx" | "dpad";
 /** `stick` has length ≤ 1, x right and y down the TV. */
 export interface StickInput {
   stick: { x: number; y: number };

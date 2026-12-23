@@ -50,7 +50,7 @@ export const FLIPSIDE = {
   party: 5,
   unit: {
     size: 0.4,
-    health: 10,
+    health: 14,
     /** s between blows, and what one takes. */
     every: 1,
     blow: 1.8,
@@ -78,7 +78,7 @@ export const FLIPSIDE = {
   gold: { start: 10, most: 30, /** s for one from a mine. */ every: 3 },
   price: { spearman: 10, archer: 10, cavalry: 10 } satisfies Record<Kind, number>,
   /** s a mine takes for a gem, and in the desert; how many it keeps. */
-  gem: { every: 60, desert: 40, keep: 2 },
+  gem: { every: 280, desert: 210, keep: 2 },
   caravan: {
     speed: 2.6,
     road: 1.4,
@@ -97,9 +97,9 @@ export const FLIPSIDE = {
   elves: { capture: 1.6, wall: 1.4, hurt: 0.6 },
   castle: {
     /** What the outer and the inner wall take. */
-    walls: [45, 42],
+    walls: [44, 38],
     /** Its arbalests: what a shot takes, s between shots with the outer and the inner wall up. */
-    shot: 5,
+    shot: 7,
     every: [1.05, 0.75],
     range: 7,
     hold: 20,

@@ -4,6 +4,7 @@ import type { Component } from "vue";
 import { sendInput } from "../session.ts";
 import DpadLayout from "./DpadLayout.vue";
 import StickAbxLayout from "./StickAbxLayout.vue";
+import StickAimBxLayout from "./StickAimBxLayout.vue";
 import StickAimLayout from "./StickAimLayout.vue";
 import StickLayout from "./StickLayout.vue";
 
@@ -237,4 +238,21 @@ it.each(leaving)("stick-aim lets go of stick, A and B once when the page %s", (_
       { button: "b", down: false },
     ]),
   );
+});
+
+it("stick-aim-bx sends the last aim before the release of A, and X and B", () => {
+  mount(StickAimBxLayout);
+  const { calls } = vi.mocked(sendInput).mock;
+  touch(root, "a", "onPointerdown", 1, 0);
+  touch(root, "a", "onPointermove", 1, 64);
+  touch(root, "a", "onPointerup", 1, 64);
+  vi.advanceTimersByTime(2000);
+  expect(calls[0]).toEqual([{ button: "a", down: true }]);
+  expect(calls.slice(-2)).toEqual([[{ aim: { x: 1, y: 0 } }], [{ button: "a", down: false }]]);
+  for (const [i, button] of ["x", "b"].entries()) {
+    calls.length = 0;
+    touch(root, button, "onPointerdown", i + 2, 0);
+    touch(root, button, "onPointerup", i + 2, 0);
+    expect(calls).toEqual([[{ button, down: true }], [{ button, down: false }]]);
+  }
 });

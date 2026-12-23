@@ -15,12 +15,12 @@ The contract between the launcher and a game, the list of games, and the games. 
 
 The contract also names the controller layouts and what they send:
 
-| Input  | Example                             | From                                     |
-| ------ | ----------------------------------- | ---------------------------------------- |
-| Stick  | `{ stick: { x: 0, y: -1 } }`        | `stick`, `stick-abx`, `stick-aim`        |
-| Aim    | `{ aim: { x: 1, y: 0 } }`           | `stick-aim`, while A is held and dragged |
-| Button | `{ button: "a", down: true }`       | the stick layouts                        |
-| Menu   | `{ dpad: "up" }`, `{ button: "a" }` | `dpad`, for the launcher only            |
+| Input  | Example                             | From                                                     |
+| ------ | ----------------------------------- | -------------------------------------------------------- |
+| Stick  | `{ stick: { x: 0, y: -1 } }`        | `stick`, `stick-abx`, `stick-aim`, `stick-aim-bx`        |
+| Aim    | `{ aim: { x: 1, y: 0 } }`           | `stick-aim`, `stick-aim-bx`, while A is held and dragged |
+| Button | `{ button: "a", down: true }`       | the stick layouts                                        |
+| Menu   | `{ dpad: "up" }`, `{ button: "a" }` | `dpad`, for the launcher only                            |
 
 ### Rules every game follows
 

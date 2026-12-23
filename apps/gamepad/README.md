@@ -19,12 +19,13 @@ The web app on a player's phone: the join form, a waiting screen and the control
 
 ### Layouts
 
-| Layout      | Controls                                     | Sends                            |
-| ----------- | -------------------------------------------- | -------------------------------- |
-| `stick`     | Thumb stick and A                            | stick, presses and releases      |
-| `stick-abx` | Thumb stick and A, B, X                      | stick, presses and releases      |
-| `stick-aim` | Thumb stick, B, and an A that can be dragged | stick, aim, presses and releases |
-| `dpad`      | Arrows and A, B, for the menu                | presses only, without `down`     |
+| Layout         | Controls                                     | Sends                            |
+| -------------- | -------------------------------------------- | -------------------------------- |
+| `stick`        | Thumb stick and A                            | stick, presses and releases      |
+| `stick-abx`    | Thumb stick and A, B, X                      | stick, presses and releases      |
+| `stick-aim`    | Thumb stick, B, and an A that can be dragged | stick, aim, presses and releases |
+| `stick-aim-bx` | The same with X above B                      | stick, aim, presses and releases |
+| `dpad`         | Arrows and A, B, for the menu                | presses only, without `down`     |
 
 The names and the shape of what they send are part of the contract in [`packages/games`](../../packages/games/README.md). To add a layout, add its name there and its component to the list in `App.vue`; an unknown name shows the waiting screen.
 
@@ -50,8 +51,8 @@ Android shows an Install button once Chrome allows it (after a tap and about 30 
 
 ## Glossary
 
-| Term               | Meaning                                                                                                                                                                                                       |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Gamepad frame**  | The shared wrapper around every layout: player name (👑 for the leader) and the leader-only Quit button.                                                                                                      |
-| **Waiting screen** | What a phone shows when it has no layout: who is in the room and what everyone is waiting for.                                                                                                                |
-| **Stick layout**   | Controller layout with a thumb stick that appears under the left thumb, and one big A button on the right. `stick-abx` has X and B above it; `stick-aim` has B above it, and an A that can be dragged to aim. |
+| Term               | Meaning                                                                                                                                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Gamepad frame**  | The shared wrapper around every layout: player name (👑 for the leader) and the leader-only Quit button.                                                                                                                                    |
+| **Waiting screen** | What a phone shows when it has no layout: who is in the room and what everyone is waiting for.                                                                                                                                              |
+| **Stick layout**   | Controller layout with a thumb stick that appears under the left thumb, and one big A button on the right. `stick-abx` has X and B above it; `stick-aim` has B above it, and an A that can be dragged to aim; `stick-aim-bx` has X as well. |

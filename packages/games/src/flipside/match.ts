@@ -1,5 +1,5 @@
 import type { GameResult } from "../types.ts";
-import { HELD, flip, makeBoard, open, slide, unfair } from "./board.ts";
+import { isHeld, flip, makeBoard, open, slide, unfair } from "./board.ts";
 import type { Board, PlaceKind, Tile } from "./board.ts";
 import { newCaravan } from "./caravan.ts";
 import type { Caravan } from "./caravan.ts";
@@ -988,7 +988,7 @@ export class FlipsideMatch {
         this.events.push({ type: "gem", tile });
       }
     }
-    if (HELD.has(place)) {
+    if (isHeld(place)) {
       const { elves, capture } = FLIPSIDE;
       const quick = tile.taker && this.holds(tile.taker, "elves") ? elves.capture : 1;
       if (this.take(tile, dt * quick, capture)) {

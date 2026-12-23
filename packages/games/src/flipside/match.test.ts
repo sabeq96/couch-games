@@ -346,13 +346,12 @@ describe("a castle", () => {
     for (let trip = 0; trip < 8 && castle.walls[1] > 0; trip++) {
       match.units = [];
       wave(FLIPSIDE.unit.health);
-      run(match, 60, () => {
+      for (let i = 0; i < 1800 && match.units.length > 0 && castle.walls[1] > 0; i++) {
         const wall = castle.walls[0] > 0 ? 0 : 1;
         const { length } = match.units;
         match.update(FLIPSIDE.step);
         lost[wall] += length - match.units.length;
-        return match.units.length === 0 || castle.walls[1] === 0;
-      });
+      }
     }
     expect(lost[0]).toBeGreaterThanOrEqual(2);
     expect(lost[0]).toBeLessThanOrEqual(4);

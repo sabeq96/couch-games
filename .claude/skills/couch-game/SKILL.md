@@ -48,7 +48,7 @@ Try the idea in your head: a first-timer's opening seconds, the laziest way to w
 Build on your own and show the finished game, not test builds. Ask before pushing or merging.
 
 - [ ] **Code:** follow `packages/games/README.md`, test the rules, check length and balance with bot matches.
-- [ ] **3D assets:** reuse `packages/games/src/assets/` first. One private 3D Builds artifact per asset, a change is a new version; no weapons or projectiles. Export each part with the type's `cli.mjs` (`--stl`, `--body`), thin it with `import("in.stl", simplify: 0.15 mm)` and export again (the page's export is too heavy). STL per part and `colors.json`; mm, z up, front -y. Note the link in `docs/asset-links.md`.
+- [ ] **3D assets:** reuse `packages/games/src/assets/` first. Make or change one with the `asset-create` skill (100 mm = 1 m in game), export it to that folder, add its colours to the game's `modelSet` and run `npm run test -w @couch/games`.
 - [ ] **Dev page:** the preview with bots, sounds and models show up.
 - [ ] **Polish:** something to see and hear for every event, `DESIGN.md` checklist at TV size, README, `npm run ready`, version bump.
 - [ ] **Play it yourself,** every way that gets you closer to how it feels:

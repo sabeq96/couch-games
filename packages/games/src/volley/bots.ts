@@ -46,8 +46,6 @@ const BOT = {
   early: 0.25,
   /** How early it takes off, in rises of a jump: under 1 it is late. */
   takeOff: [0.5, 1.2] as Range,
-  /** Share of its attacks that are drop shots. */
-  drops: 0.45,
   /** Share of flights on which it will dive for a ball it cannot walk to. */
   dives: 0.5,
   /** Share of its spikes it holds back to the top of the jump. */
@@ -245,11 +243,10 @@ export function createBots(
 
   const press = (me: Player, button: "a" | "b") => match.input(me.id, { button, down: true });
 
-  /** Aims short or anywhere deeper, and swings. */
+  /** Aims anywhere, and swings. */
   const swing = (me: Player): void => {
     const over = me.team === "left" ? 1 : -1;
-    // Along the court: pulled right back, or anywhere short of a drop.
-    const along = random() < BOT.drops ? -1 : 1 - random() * (1 + ATTACK.pulled * 0.9);
+    const along = either(1);
     const across = either(BOT.aimAcross);
     const length = Math.max(1, Math.hypot(along, across));
     steer(me, (along * over) / length, across / length);

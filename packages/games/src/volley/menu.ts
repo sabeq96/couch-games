@@ -6,7 +6,6 @@ export const menu: Pick<GameDefinition, "manual" | "box"> = {
 Stick: walk and aim
 B: jump
 A: serve, or attack in the air
-Stick back + A: drop shot
 A on the sand: dive, ball goes up
 but no jumping till it is over
 

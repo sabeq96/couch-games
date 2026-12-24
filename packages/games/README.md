@@ -6,6 +6,7 @@ The contract between the launcher and a game, the list of games, and the games. 
 - [Sumo](src/sumo/README.md)
 - [Cork Pirates](src/pirates/README.md)
 - [Beach Volley](src/volley/README.md)
+- [Flipside](src/flipside/README.md)
 
 ## Architecture
 
@@ -15,16 +16,16 @@ The contract between the launcher and a game, the list of games, and the games. 
 
 The contract also names the controller layouts and what they send:
 
-| Input  | Example                             | From                                     |
-| ------ | ----------------------------------- | ---------------------------------------- |
-| Stick  | `{ stick: { x: 0, y: -1 } }`        | `stick`, `stick-abx`, `stick-aim`        |
-| Aim    | `{ aim: { x: 1, y: 0 } }`           | `stick-aim`, while A is held and dragged |
-| Button | `{ button: "a", down: true }`       | the stick layouts                        |
-| Menu   | `{ dpad: "up" }`, `{ button: "a" }` | `dpad`, for the launcher only            |
+| Input  | Example                             | From                                                     |
+| ------ | ----------------------------------- | -------------------------------------------------------- |
+| Stick  | `{ stick: { x: 0, y: -1 } }`        | `stick`, `stick-abx`, `stick-aim`, `stick-aim-bx`        |
+| Aim    | `{ aim: { x: 1, y: 0 } }`           | `stick-aim`, `stick-aim-bx`, while A is held and dragged |
+| Button | `{ button: "a", down: true }`       | the stick layouts                                        |
+| Menu   | `{ dpad: "up" }`, `{ button: "a" }` | `dpad`, for the launcher only                            |
 
 ### Rules every game follows
 
-- A game imports only its own folder and what games share: `../types.ts`, `../colors.ts`, `../stl.ts`, `../look.ts`, `../hudKit.ts`, `../home/`, `@couch/theme`, `../assets/`, `../sound/`, `../game.ts`, and the types in `../preview.ts`. Never another game.
+- A game imports only its own folder and what games share: `../types.ts`, `../colors.ts`, `../stl.ts`, `../corners.ts`, `../look.ts`, `../hudKit.ts`, `../home/`, `@couch/theme`, `../assets/`, `../sound/`, `../game.ts`, and the types in `../preview.ts`. Never another game.
 - Its rules are pure TypeScript modules with unit tests. Three.js is a thin drawing layer over them.
 - Rules report what happened as plain events, which the drawing takes each frame to drive effects.
 - Input comes from outside, so a game ignores what it does not understand.
@@ -32,7 +33,7 @@ The contract also names the controller layouts and what they send:
 
 ### Models
 
-A thing with a shape of its own is a model: a folder `src/assets/<asset>/`, with an STL file per part and their colours in `colors.json`, in mm, up is z, the front toward -y. All games share them, so an asset's name is unique and it does not belong to a game. A game lists the ones it uses in its `models.ts`, and `stl.ts` loads them all before it draws anything, so the game starts once they are there. A test reads them from disk. Surfaces (ground, road, water, sky) and particles are code.
+A thing with a shape of its own is a model: a folder `src/assets/<asset>/`, with an STL file per part and their colours in `colors.json`, in mm, up is z, the front toward -y. All games share them, so an asset's name is unique and it does not belong to a game. A game lists the ones it uses in its `models.ts`, and `stl.ts` loads them all before it draws anything, so the game starts once they are there. While loading, `corners.ts` works out the soft shadows in each model's corners. A test reads them from disk. Surfaces (ground, road, water, sky) and particles are code.
 
 `assetExplorer.ts` lists them all for the [dev app](../../apps/dev/README.md) as `@couch/games/assets`: what each is made of and who uses it (`assetList.ts`), and a viewer for one (`assetViewer.ts`).
 

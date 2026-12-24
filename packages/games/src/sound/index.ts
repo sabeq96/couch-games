@@ -1,3 +1,4 @@
+import { flipsideSound } from "../flipside/sound.ts";
 import { kartSound } from "../kart/sound.ts";
 import { piratesSound } from "../pirates/sound.ts";
 import { sumoSound } from "../sumo/sound.ts";
@@ -18,4 +19,5 @@ export const sounds: Array<GameSound> = [
   sumoSound,
   piratesSound,
   volleySound,
+  flipsideSound,
 ];

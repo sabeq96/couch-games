@@ -5,6 +5,7 @@ import type { ControllerLayout } from "@couch/games";
 import GamepadFrame from "./GamepadFrame.vue";
 import DpadLayout from "./layouts/DpadLayout.vue";
 import StickAbxLayout from "./layouts/StickAbxLayout.vue";
+import StickAimBxLayout from "./layouts/StickAimBxLayout.vue";
 import StickAimLayout from "./layouts/StickAimLayout.vue";
 import StickLayout from "./layouts/StickLayout.vue";
 import InfoButton from "./install/InfoButton.vue";
@@ -19,6 +20,7 @@ const layouts: Record<ControllerLayout, Component> = {
   stick: StickLayout,
   "stick-abx": StickAbxLayout,
   "stick-aim": StickAimLayout,
+  "stick-aim-bx": StickAimBxLayout,
 };
 /** The host's layout, or null (waiting screen) for none or one this gamepad doesn't know. */
 const layout = computed(() =>

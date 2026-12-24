@@ -1,6 +1,6 @@
 # Design
 
-How everything on the TV and the phones looks: **a cozy box of toys**. Smooth, saturated, sunny, chunky. Shared words: [glossary](GLOSSARY.md), boundaries: [architecture](ARCHITECTURE.md).
+How everything on the TV and the phones looks: **a cozy box of toys**. Clean-cut, saturated, sunny, chunky. Shared words: [glossary](GLOSSARY.md), boundaries: [architecture](ARCHITECTURE.md).
 
 This is the target. What does not follow it yet is changed to follow it; new things follow it from the start. Numbers are starting points to tune by eye.
 
@@ -9,14 +9,14 @@ This is the target. What does not follow it yet is changed to follow it; new thi
 1. **It is a toy.** Every world is toys in a home or its yard: a small stage with a visible edge, standing among things everybody knows. Never a realistic place, never a void.
 2. **Cozy before cool.** Warm light, soft shapes, cheerful colours. No neon, no darkness for drama, no grit.
 3. **Read it from the sofa.** What matters is bigger and brighter than what decorates. The players' things stand out most.
-4. **Smooth and flat.** One colour per part, gentle gradients, big simple patterns. No photographic texture or fine noise.
+4. **Clean cuts.** One colour per part, flat faces with crisp edges, big simple patterns. No photographic texture or fine noise.
 
 ## Shape
 
-- Chunky and rounded: soft bevels, thick parts, no needles or hairlines.
+- Chunky: clear bevels, thick parts, no needles or hairlines.
 - Exaggerate what names the thing (a fat cork, a big sail, a huge tap); drop the rest.
 - Faces and small jokes are welcome on scenery: eyes, cheeks, a rider on top.
-- Low detail is fine, visible facets are not: smooth shading, except on rock.
+- Few big flat-cut blocks with clear gaps between the parts. Models are drawn with flat faces; an edge that should look round needs enough sides.
 
 ## Colour
 
@@ -48,6 +48,8 @@ Saturated but warm: no pure black, no cold grey, and pure white only for foam an
 - Edges get a clear band, like the foam round a shore.
 - Motion is slow and rounded: drifting, bobbing, wobbling.
 - Effects are puffy solid shapes or flat soft discs and rays. A glow is painted as a disc or a beam, not made by post-processing.
+- A model is bright on top, darker on its sides and darkest in its corners, so that no part looks flat (`corners.ts`, for every model).
+- Where usable things and scenery are hard to tell apart, the usable ones get a thin line in cream or their owner's colour, and the scenery is drawn paler and softer.
 - Warnings grow and fill up in place before something happens.
 
 ## Camera
@@ -97,5 +99,5 @@ Short friendly words ("Go!", "Play again"). Sound is described in each game; it 
 1. Could it be a toy?
 2. Is it readable from three metres away?
 3. Are its colours from the table, apart from the players'?
-4. Matte, smooth, rounded, no bloom?
+4. Matte, chunky, cleanly cut, no bloom?
 5. Is its interface made of the tokens and placed by the layout?

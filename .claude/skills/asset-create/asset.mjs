@@ -10,7 +10,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { deflateSync } from "node:zlib";
 
-const CREASE = 0.7; // rad; flatter edges than this are drawn smooth
+const CREASE = 0.01; // rad; the game draws every face flat
 const EPS = 1e-6;
 
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];

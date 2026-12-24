@@ -1,0 +1,10 @@
+{
+  "rock": "#8a7566",
+  "ground": "#ecd08f",
+  "dirt": "#a8693c",
+  "hole": "#3a3f4a",
+  "wood": "#6b4530",
+  "plank": "#c99a5b",
+  "metal": "#b9c3cf",
+  "gold": "#ffc81f"
+}

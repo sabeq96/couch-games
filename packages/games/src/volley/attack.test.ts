@@ -120,7 +120,7 @@ describe("spike", () => {
   it("is faster at the top of the jump than on the way up, and clears the net", () => {
     const early = attack(0.15);
     const top = attack(RISE);
-    expect(early.spike).toMatchObject({ id: "a", drop: false });
+    expect(early.spike).toMatchObject({ id: "a" });
     expect(top.spike!.power).toBeGreaterThan(0.9);
     expect(early.spike!.power).toBeLessThan(0.5);
     expect(landing(top.m.ball).time).toBeLessThan(landing(early.m.ball).time);
@@ -303,20 +303,6 @@ describe("attack at the net", () => {
       expect(landing(m.ball).time).toBeLessThan(1.3);
       expect(find(steps(m, 0.5), "net")).toBeUndefined();
     }
-  });
-});
-
-describe("drop shot", () => {
-  it("floats to just over the net", () => {
-    const { m, spike } = attack(RISE, { x: -1, y: 0 });
-    expect(spike).toMatchObject({ drop: true });
-    const to = landing(m.ball);
-    expect(to.time + MATCH.step).toBeCloseTo(ATTACK.drop, 1);
-    expect(to.x).toBeGreaterThan(0);
-    expect(to.x).toBeLessThan(2);
-    put(m, "b", 6, -3);
-    put(m, "d", 6, 3);
-    expect(find(steps(m, 2), "point")).toMatchObject({ team: "left", how: "drop" });
   });
 });
 

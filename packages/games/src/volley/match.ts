@@ -14,12 +14,12 @@ import { MATCH } from "./config.ts";
 
 export { MATCH };
 
-export type How = "spike" | "drop" | "block" | "super" | "serve" | "error";
+export type How = "spike" | "block" | "super" | "serve" | "error";
 
 export type VolleyEvent =
   | { type: "serve"; id: string }
   | { type: "bump"; id: string; clean: boolean; save: boolean }
-  | { type: "spike"; id: string; power: number; drop: boolean; perfect: boolean; powered: boolean }
+  | { type: "spike"; id: string; power: number; perfect: boolean; powered: boolean }
   | { type: "block"; id: string }
   | { type: "super"; id: string }
   | { type: "hot" }
@@ -266,21 +266,21 @@ export class VolleyMatch {
         const timed = this.timed.has(attacker.id);
         const strength = !timed ? null : third ? "super" : touches.count === 2 ? "power" : null;
         const charged = timed && third && this.clean === MATCH.touches - 1;
-        const { power, drop, big, powered } = spike(
+        const { power, big, powered } = spike(
           ball,
           attacker,
           flightFactor(this.crossings),
           strength,
         );
         const floors = big && charged;
-        this.attacks[attacker.team] = floors ? "super" : drop ? "drop" : "spike";
+        this.attacks[attacker.team] = floors ? "super" : "spike";
         this.superBall = floors;
         this.fireBall = big;
         this.clean = 0;
         this.events.push(
           floors
             ? { type: "super", id: attacker.id }
-            : { type: "spike", id: attacker.id, power, drop, perfect: big, powered },
+            : { type: "spike", id: attacker.id, power, perfect: big, powered },
         );
       }
       return;

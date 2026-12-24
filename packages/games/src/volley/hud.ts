@@ -9,7 +9,6 @@ const CALL = 1.4; // s a call stays
 const TEAMS: ReadonlyArray<Team> = ["left", "right"];
 const HOW: Record<How, string> = {
   spike: "Spike!",
-  drop: "Drop shot!",
   block: "Block!",
   super: "Super!",
   serve: "Ace!",
@@ -125,7 +124,7 @@ export function createHud(
   const hear = (e: VolleyEvent) => {
     if (e.type === "serve") {
       sand = null;
-    } else if (e.type === "spike" && !e.drop) {
+    } else if (e.type === "spike") {
       shout(e.perfect ? "PERFECT!" : e.powered ? "POWER!" : "SPIKE!", "");
     } else if (e.type === "bump" && e.save) {
       shout("SAVE!", "");

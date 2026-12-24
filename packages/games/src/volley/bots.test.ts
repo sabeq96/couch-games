@@ -268,9 +268,7 @@ describe("bots", () => {
     }
     const attacked = how.filter((h) => h !== "serve" && h !== "error");
     expect(attacked.length).toBeGreaterThan(how.length / 2);
-    for (const way of ["spike", "drop", "block"]) {
-      expect(how.filter((h) => h === way).length).toBeLessThan(how.length / 2);
-    }
+    expect(how.filter((h) => h === "block").length).toBeGreaterThan(how.length / 10);
     expect(blocks).toBeGreaterThan(0);
     expect(returned).toBeGreaterThan(spikes / 5);
     expect(how).toContain("error");

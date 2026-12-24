@@ -10,7 +10,7 @@ Gummy bears play two against two in a child's sandbox, for 1–4 players. Bots t
 - **Reach:** a standing player plays a ball within an oval round them, longer toward and away from the camera than to the side. A red ring shows where the ball will come down.
 - **Bump:** a ball reaching a standing player is bumped up, and so is one that drops below the raised hand of a jumping player who has not attacked it (never a perfect receive). The first two touches go to the team mate, the third over the net.
 - **Receive:** perfect from a player who stands still under where the ball was coming down: a high pass to the net, level with the team mate, and a ring flashes round them. Standing still is judged at the touch, walking is a plain pass, and the further off the player, the further past them the pass drifts and the lower it flies.
-- **Attack:** jump and press A by the ball. The nearer the top of the jump, the faster. With the stick pulled back it is a drop shot.
+- **Attack:** jump and press A by the ball. The nearer the top of the jump, the faster.
 - **Touches:** no one plays the ball twice in a row; it passes them by. A side may attack on any of its three touches.
 - **Attack line:** drawn a third of the way from the net, only to judge distance by.
 - **Time to answer:** however fast, a spike or a block takes at least 0.45 s to come down.
@@ -33,7 +33,6 @@ Gummy bears play two against two in a child's sandbox, for 1–4 players. Bots t
 - **Perfect receive.** As a player I want a well placed receive to set my team mate up at the net, so that mastering where to stand wins points.
 - **Move and jump.** As a player I want to walk with the stick and jump with B, so that I can get to the ball and meet it high.
 - **Spike.** As a player I want to hit the ball hard with A at the top of my jump, so that good timing wins points.
-- **Drop shot.** As a player I want to pull the stick back as I attack for a soft ball just over the net, so that I can catch out players who stand deep.
 - **Block.** As a player I want to stop an attack just by jumping at the net, so that the defending side can strike back.
 - **Dive.** As a player I want to throw myself at a ball I cannot walk to, at the price of lying there and not jumping for a while, so that long balls can be saved but not for free.
 - **Super spike.** As a player I want two perfect receives to end in a spike that floors its receiver, so that playing well as a pair pays off.
@@ -66,7 +65,7 @@ Layout `stick-aim`, read in `VolleyMatch.input`. The aim drag is ignored.
 
 | Part        | Modules                                                                                                                                                                                                                                                                                                                                        |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rules, pure | `match.ts` (clock, serve, step order, score, events, input), `court.ts`, `ball.ts`, `player.ts` (walking, jumping, diving), `touch.ts`, `attack.ts` (spike, drop shot, block, dive reach), `hooks.ts` (hot ball, super spike and odd ball numbers), `crab.ts`, `pace.ts` (slow motion)                                                         |
+| Rules, pure | `match.ts` (clock, serve, step order, score, events, input), `court.ts`, `ball.ts`, `player.ts` (walking, jumping, diving), `touch.ts`, `attack.ts` (spike, block, dive reach), `hooks.ts` (hot ball, super spike and odd ball numbers), `crab.ts`, `pace.ts` (slow motion)                                                                    |
 | Bots        | `bots.ts`, through the same input as players                                                                                                                                                                                                                                                                                                   |
 | Drawing     | `render.ts`, `scene.ts` (the sandbox: court, net, things round it, light and weather), `models.ts` (STL files), `playerModel.ts` (the gummy bear and its poses), `playersView.ts` (players, ball, shadows, rings, crab), `camera.ts` (the frame), `fx.ts` (glow, fire trail, sand off a slide), `hud.ts`; `drawn.ts` blends the last two steps |
 | Wiring      | `index.ts`, `menu.ts` (the manual and box on the menu); `config.ts` (the values to tune); `sound.ts` (song and effects, not played by the game yet)                                                                                                                                                                                            |
@@ -81,7 +80,6 @@ The rules run in fixed steps, so a match can be replayed in a test.
 | **Perfect**       | A receive from a player still and right under the ball; `clean` in code. |
 | **Touch**         | One play of the ball; a side has three before it must go over.           |
 | **Spike**         | A hard attack from the air.                                              |
-| **Drop shot**     | A soft attack that falls just over the net.                              |
 | **Block**         | The ball rebounding off a player in the air at the net.                  |
 | **Dive**          | A lunge across the sand that ends lying on it; also called a slide.      |
 | **Save**          | A ball reached by a dive.                                                |

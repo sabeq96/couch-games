@@ -59,7 +59,7 @@ export const CRAB = { x: 4, speed: 1.2, radius: 0.6, trip: 0.8, immune: 2, grace
  * A spike pressed within `perfect` s of the top of the jump is stronger on a side's second and third touch:
  * on the second it is a power spike and flies `HOOKS.power` s, on the third a perfect one and flies
  * `HOOKS.super` s. Any other flies `slow` s at take-off down to `fast` s at the top of the jump, longer if the net asks
- * for it. With the stick pulled back past `pulled` it is a drop shot and flies `drop` s. A ball met within `netZone` m of the net is
+ * for it. A ball met within `netZone` m of the net is
  * hit from at least `lift` m up, or it could only be lobbed over.
  *
  * `line` m from the net a line is drawn on each half; it changes nothing.
@@ -72,8 +72,6 @@ export const ATTACK = {
   reach: 1.3,
   slow: 0.9,
   fast: 0.65,
-  drop: 1.1,
-  pulled: 0.5,
   perfect: 0.2,
   netZone: 1,
   lift: 2.6,

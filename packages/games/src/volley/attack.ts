@@ -57,26 +57,24 @@ export function spiker(players: Array<Player>, ball: Ball, touches: Touches): Pl
 }
 
 /**
- * Hits the ball over, where the stick aims. `quicker` multiplies the flight time. A drop shot is never stronger. Otherwise a `strength` flies at its own speed:
+ * Hits the ball over, where the stick aims. `quicker` multiplies the flight time. A `strength` flies at its own speed:
  * `super` for a perfect one, which is `big`, `power` for a power one. Both speed up the arc that clears
  * the net.
  */
 export function spike(ball: Ball, p: Player, quicker: number, strength: "power" | "super" | null) {
   const power = spikePower(p);
-  const drop = p.stick.x * toward(p.team) <= -ATTACK.pulled;
-  const strong = drop ? null : strength;
-  const big = strong === "super";
-  const powered = strong === "power";
+  const big = strength === "super";
+  const powered = strength === "power";
   const to = aimOf(p.team, p.stick);
   if (Math.abs(ball.pos.x) < ATTACK.netZone) {
     ball.pos.y = Math.max(ball.pos.y, ATTACK.lift);
   }
-  const wanted = drop ? ATTACK.drop : ATTACK.slow + (ATTACK.fast - ATTACK.slow) * power;
+  const wanted = ATTACK.slow + (ATTACK.fast - ATTACK.slow) * power;
   const time = clearingTime(ball.pos, to, wanted * stretch(ball), ball.gravity);
   ball.vel = launch(ball.pos, to, time, ball.gravity, ball.drift);
-  hurry(ball, strong ? Math.min(1, HOOKS[strong] / time) : quicker);
+  hurry(ball, strength ? Math.min(1, HOOKS[strength] / time) : quicker);
   answerable(ball);
-  return { power, drop, big, powered };
+  return { power, big, powered };
 }
 
 /** Who blocks a ball that has just come over the net. */

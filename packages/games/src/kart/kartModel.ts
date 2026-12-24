@@ -48,13 +48,13 @@ function joined(model: Model, names: Array<string>): BufferGeometry {
   return out;
 }
 
-/** Deepens the bodywork's shadows, most toward the road, so its big plain panels are not one flat tone. */
+/** Shades the bodywork darker toward the road, so its big plain panels are not one flat tone. */
 function shadeLow(g: BufferGeometry): BufferGeometry {
   const at = g.getAttribute("position");
   const corner = g.getAttribute("corner");
   for (let i = 0; i < at.count; i++) {
     const low = 1 - MathUtils.smoothstep(at.getY(i), SHELL.low, SHELL.high);
-    corner.setX(i, Math.min(2, 1 + 1.5 * (corner.getX(i) - 1) + 0.7 * low));
+    corner.setX(i, Math.min(2, corner.getX(i) + 0.47 * low));
   }
   return g;
 }

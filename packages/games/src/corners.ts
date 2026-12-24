@@ -119,8 +119,8 @@ ShaderChunk.lights_pars_begin += /* glsl */ `
 `;
 ShaderChunk.lights_fragment_end += /* glsl */ `
   vec3 faces = (vec4(normal, 0.0) * viewMatrix).xyz;
-  float tone = mix(0.5, 1.12, smoothstep(-0.6, 0.95, faces.y)) * (1.0 + 0.12 * faces.x);
-  vec3 cornerShade = tone * mix(vec3(1.0), ${DEEP}, smoothstep(0.06, 0.7, vCorner - 1.0));
+  float tone = mix(0.42, 1.12, smoothstep(-0.6, 0.95, faces.y)) * (1.0 + 0.12 * faces.x);
+  vec3 cornerShade = tone * mix(vec3(1.0), ${DEEP}, smoothstep(0.04, 0.47, vCorner - 1.0));
   cornerShade = mix(vec3(1.0), cornerShade, min(vCorner, 1.0));
   reflectedLight.directDiffuse *= cornerShade;
   reflectedLight.indirectDiffuse *= cornerShade;

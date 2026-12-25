@@ -97,31 +97,18 @@ function helped(angle: number, ways: ReturnType<typeof meetings>, help: number):
   return best ? best.angle : angle;
 }
 
-/** The angle closest to `angle` at which the ship can fire: only from its sides. */
-function fromSide(ship: Ship, angle: number): number {
-  const off = angleDelta(ship.heading, angle);
-  const half = PIRATES.shot.arc / 2;
-  const size = Math.min(Math.PI / 2 + half, Math.max(Math.PI / 2 - half, Math.abs(off)));
-  return ship.heading + (off < 0 ? -size : size);
-}
-
 /**
- * The absolute angle a shot leaves at. Dragged, it goes there, or to a ship close to that; else to
- * where the nearest of `foes` that a side can reach will be.
+ * The absolute angle a shot leaves at. Dragged, it goes there, or to a ship in reach close to that;
+ * else to where the nearest of `foes` will be.
  */
 export function fireAngle(ship: Ship, foes: ReadonlyArray<Foe>): number {
   const { speed, range, help } = PIRATES.shot;
-  const all = meetings(ship.pos, speed, foes, Infinity).sort((a, b) => a.away - b.away);
-  const ways = all.filter(
-    (w) =>
-      w.away < range + PIRATES.radius &&
-      Math.abs(angleDelta(w.angle, fromSide(ship, w.angle))) < 1e-6,
-  );
   if (ship.aim) {
-    return helped(fromSide(ship, Math.atan2(ship.aim.y, ship.aim.x)), ways, help);
+    const ways = meetings(ship.pos, speed, foes, range + PIRATES.radius);
+    return helped(Math.atan2(ship.aim.y, ship.aim.x), ways, help);
   }
-  const nearest = ways.at(0) ?? all.at(0);
-  return nearest ? fromSide(ship, nearest.angle) : ship.heading + Math.PI / 2;
+  const [nearest] = meetings(ship.pos, speed, foes, Infinity).sort((a, b) => a.away - b.away);
+  return nearest ? nearest.angle : ship.heading;
 }
 
 export function ramDamage(speed: number): 1 | 2 | 3 {

@@ -11,7 +11,7 @@ Hold B: ram, steers to a ship ahead
 The game
 Hold treasure to fill your bar.
 First full bar wins.
-Cannons fire only from the sides.
+Cannons fire all the way round.
 Sunk ships come back in the middle.
 
 Things

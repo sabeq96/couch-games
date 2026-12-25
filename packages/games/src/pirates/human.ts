@@ -32,10 +32,8 @@ const HUMAN = {
   plan: [2.5, 5],
   /** Share of the looks at which the stick is let go. */
   idle: 0.06,
-  /** m from which they fire, how far off a side (rad) they still find right, and fire anyway. */
+  /** m from which they fire. */
   range: 11,
-  beside: 50 * DEG,
-  anyway: 0.25,
   /** Share of shots that are only tapped, and of drags that lead the target at all. */
   tap: 0.6,
   leads: 0.5,
@@ -197,9 +195,8 @@ export function createHumans(
       if (foe) {
         const far = apart(me.pos, foe.pos);
         const side = angleDelta(me.heading, angleTo(me.pos, foe.pos));
-        const beside = Math.abs(Math.abs(side) - Math.PI / 2) < HUMAN.beside;
         const ahead = Math.abs(side) < HUMAN.ram.angle && far < HUMAN.ram.near;
-        // A third turns a side to whoever they are after, the others go straight for them.
+        // A third circles whoever they are after, the others go straight for them.
         if (foe === prey && far < HUMAN.range && plan.style > 0.67 && !holding) {
           way = angleTo(me.pos, foe.pos) + ((side < 0 ? 1 : -1) * Math.PI) / 2;
         }
@@ -211,11 +208,7 @@ export function createHumans(
         } else if (ahead && plan.style < 0.67 && me.ram >= HUMAN.ram.bar) {
           holding = match.time;
           after(press(), () => send({ button: "b", down: true }, () => did(id, "ram")));
-        } else if (
-          match.time > firing &&
-          far < HUMAN.range &&
-          (beside || random() < HUMAN.anyway)
-        ) {
+        } else if (match.time > firing && far < HUMAN.range) {
           const wait = press();
           firing = match.time + wait + PIRATES.shot.reload + press();
           after(wait, () => {

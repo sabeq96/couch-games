@@ -99,11 +99,11 @@ describe("shots", () => {
     expect(Math.abs(flown - PIRATES.shot.range)).toBeLessThan(0.2);
   });
 
-  it("need 1.5 s to reload", () => {
+  it("need 2 s to reload", () => {
     const m = started(["a"]);
     place(m, "a", 0, 0);
     fire(m, "a", 0, 1);
-    run(m, 1.4);
+    run(m, 1.9);
     fire(m, "a", 0, 1);
     expect(ofType(m.takeEvents(), "fire")).toEqual([]);
     run(m, 0.2);
@@ -116,7 +116,7 @@ describe("shots", () => {
     place(m, "a", 0, 0);
     place(m, "b", 0, -10);
     fire(m, "a", 0, 1);
-    run(m, 2);
+    run(m, 2.1);
     press(m, "a", "a", true);
     press(m, "a", "a", false);
     expect(ofType(m.takeEvents(), "fire")[0].angle).toBeCloseTo(-Math.PI / 2);

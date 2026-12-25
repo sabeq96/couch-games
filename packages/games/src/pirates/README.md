@@ -6,7 +6,7 @@ Toy pirate ships fight over treasure chests in the bath, for 1–6 players on on
 
 - **Goal:** hold treasure chests to fill your bar. The first full bar wins, in about 3–5 minutes.
 - **Sail:** use the stick. The ship turns there at once and hardly slides.
-- **Fire:** tap A to fire at the nearest ship, or drag A to pick one and release. Ships fire only from their sides, never from the front or back.
+- **Fire:** tap A to fire at the nearest ship, or drag A to pick one and release. Ships fire all the way round, also ahead and behind.
 - **Ram:** hold B. The longer you hold, the faster you go and the more of the ram bar you use. The ship steers a little by itself to one just ahead.
 - **Hits:** shots and rams do damage and bump ships. A sunk ship reappears in the middle.
 - **Chests:** small, medium and big fill the bar at different speeds. The more you hold, the slower you sail. When you sink, they fly to random places on the map.
@@ -17,7 +17,7 @@ Toy pirate ships fight over treasure chests in the bath, for 1–6 players on on
 
 - **Match.** As a player I want a 1–6 player match on one shared screen, where the first to fill their bar by holding treasure wins, so that I always know who to chase.
 - **Sailing.** As a player I want my ship to sail where I push the stick within a third of a second, with only a hint of a slide, so that I steer it right from the first match.
-- **Aiming.** As a player I want to drag A and see on the TV an arrow the way my cork will go before I let go, and to just tap A to fire at the nearest ship my sides can reach, so that I hit from the first match and can pick whom I hit. Both leave toward where that ship will be if it sails on, a drag only when it points close to it. The cork flies straight and never follows a ship, so that from afar I can dodge by turning.
+- **Aiming.** As a player I want to drag A and see on the TV an arrow the way my cork will go before I let go, and to just tap A to fire at the nearest ship, in any direction, so that I hit from the first match and can pick whom I hit. Both leave toward where that ship will be if it sails on, a drag only when it points close to it. The cork flies straight and never follows a ship, so that from afar I can dodge by turning.
 - **Ramming.** As a player I want to hold B to speed up and hit harder the longer I hold, paid from a bar that refills, and see a bow wave go from white to gold to red with the damage it would do, so that I pick my moment. While I ram, the ship turns by itself to one close to where I steer, so that I hit what I go for.
 - **Bumps.** As a player I want hits to bump ships without ever taking my steering away for more than a moment, so that a fight is a tumble and not a wait.
 - **Coming back.** As a player whose ship sank I want it back in the middle after 2 seconds, whole, so that I am never out for long.
@@ -33,11 +33,11 @@ Toy pirate ships fight over treasure chests in the bath, for 1–6 players on on
 
 Layout `stick-aim`, read in `PirateMatch.input`.
 
-| Control | Does                                                                                                                |
-| ------- | ------------------------------------------------------------------------------------------------------------------- |
-| Stick   | Sails that way on the TV                                                                                            |
-| A       | Tap to fire at the nearest ship a side can reach; hold and drag to aim, release to fire. A very short drag is a tap |
-| B       | Hold to ram                                                                                                         |
+| Control | Does                                                                                               |
+| ------- | -------------------------------------------------------------------------------------------------- |
+| Stick   | Sails that way on the TV                                                                           |
+| A       | Tap to fire at the nearest ship; hold and drag to aim, release to fire. A very short drag is a tap |
+| B       | Hold to ram                                                                                        |
 
 ## Architecture
 
@@ -64,7 +64,7 @@ The rules run in fixed steps with a random source passed in, so a match can be r
 | **Bar**     | A ship's score, filled by the chests it holds. The first full bar wins.                                                           |
 | **Ram bar** | What holding B uses up. A press takes at least a quarter of it.                                                                   |
 | **Ram**     | Speeding up with B held, and the hit when the bow meets another ship. The rammer goes back a little.                              |
-| **Shot**    | A cork fired from a side of the ship. It never leaves toward the bow or the stern.                                                |
+| **Shot**    | A cork fired from a ship, in any direction.                                                                                       |
 | **Stunned** | Sliding without steering, for up to a third of a second after a ram.                                                              |
 | **Chest**   | Treasure: small, medium or big. **Loose** when nobody holds it.                                                                   |
 | **Scatter** | The chests of a sunk ship flying to random places on the map, away from it and from each other. They can be taken once they land. |

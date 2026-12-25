@@ -12,7 +12,7 @@ export const PIRATES = {
   step: 1 / 120,
   countdown: 3,
   /** Points that fill the bar. */
-  goal: 280,
+  goal: 260,
   /** s a chest hops before it can be taken. */
   land: 1.6,
   radius: 1.2,
@@ -45,17 +45,16 @@ export const PIRATES = {
     bounce: 10,
   },
   /**
-   * `arc` = how wide each side fires. `help` = a dragged aim this close (rad) to where a cork would
+   * `help` = a dragged aim this close (rad) to where a cork would
    * meet a ship becomes that. A drag shorter than `tap` (share of a full one) is a tap.
    */
   shot: {
-    reload: 1.5,
+    reload: 2,
     speed: 12,
     range: 14,
     radius: 0.5,
     damage: 1,
     push: 6,
-    arc: 120 * DEG,
     help: 30 * DEG,
     tap: 0.25,
   },

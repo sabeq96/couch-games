@@ -18,7 +18,7 @@ import type { Vec2 } from "./ship.ts";
 
 const MOST = 900; // particles; the oldest makes room for a new one
 const GRAVITY = 14;
-const PORT = { side: 0.75, along: 0.5, height: shotHeight(0) }; // m from the middle of a ship to its portholes
+const MUZZLE = { out: 0.9, height: shotHeight(0) }; // m from the middle of a ship to where its smoke starts
 const WAKE = 0.45; // m sailed per puff of foam
 const GLITTER = 1.1; // m sailed per bit of gold a ship with treasure loses
 const CREST = 25; // drops a second along a wave
@@ -154,19 +154,16 @@ export function createFx(scene: Scene, match: PirateMatch) {
     switch (e.type) {
       case "fire": {
         const ship = match.ships.find((s) => s.id === e.by)!;
-        const off = e.angle - ship.heading;
-        const along = Math.max(-PORT.along, Math.min(PORT.along, Math.cos(off)));
-        const side = Math.sign(Math.sin(off)) * PORT.side;
-        const [c, s] = [Math.cos(ship.heading), Math.sin(ship.heading)];
+        const [c, s] = [Math.cos(e.angle), Math.sin(e.angle)];
         for (let i = 0; i < 9; i++) {
           const speed = 1 + 4 * Math.random();
           emit(WHITE, {
-            x: ship.pos.x + c * along - s * side,
-            y: PORT.height + 0.1,
-            z: ship.pos.y + s * along + c * side,
-            vx: Math.cos(e.angle) * speed + around(0.8),
+            x: ship.pos.x + c * MUZZLE.out,
+            y: MUZZLE.height + 0.1,
+            z: ship.pos.y + s * MUZZLE.out,
+            vx: c * speed + around(0.8),
             vy: 0.6 + Math.random(),
-            vz: Math.sin(e.angle) * speed + around(0.8),
+            vz: s * speed + around(0.8),
             size: 0.2 + 0.2 * Math.random(),
             life: 0.45 + 0.3 * Math.random(),
           });

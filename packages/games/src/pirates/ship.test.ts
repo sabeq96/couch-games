@@ -37,23 +37,23 @@ function miss(degrees: number, { pos, vel }: ReturnType<typeof foe>): number {
 }
 
 describe("fireAngle", () => {
-  it("keeps to 30° to 150° on the side it is dragged to", () => {
-    expect(Math.abs(angle({ x: 1, y: 0 }))).toBeCloseTo(30);
-    expect(angle({ x: 0, y: 1 })).toBeCloseTo(90);
-    expect(angle({ x: -1, y: 0.01 })).toBeCloseTo(150);
-    expect(angle({ x: -1, y: -0.01 })).toBeCloseTo(-150);
+  it("goes wherever it is dragged, also ahead and behind", () => {
+    for (const degrees of [0, 20, 90, 170, -160, -45]) {
+      expect(angle(at(degrees))).toBeCloseTo(degrees);
+    }
   });
 
-  it("without an aim meets the nearest ship a side can reach", () => {
+  it("without an aim meets the nearest ship, wherever it is", () => {
     expect(angle(null, foe(0, -5), foe(0, 9))).toBeCloseTo(-90);
-    expect(angle(null, foe(3, 0), foe(0, 9))).toBeCloseTo(90);
+    expect(angle(null, foe(4, 0), foe(0, 9))).toBeCloseTo(0);
+    expect(Math.abs(angle(null, foe(-4, 0), foe(0, 9)))).toBeCloseTo(180);
     const crossing = foe(-3, 9, 8, 0);
     expect(miss(angle(null, crossing), crossing)).toBeLessThan(0.1);
   });
 
-  it("without an aim still fires from a side when no side can reach anyone", () => {
-    expect(angle(null)).toBeCloseTo(90);
-    expect(Math.abs(angle(null, foe(6, 0)))).toBeCloseTo(30);
+  it("without an aim still fires when nobody is in reach", () => {
+    expect(angle(null)).toBeCloseTo(0);
+    expect(angle(null, foe(0, 30))).toBeCloseTo(90);
   });
 
   it("bends a dragged aim only to a ship close to it", () => {
@@ -67,9 +67,9 @@ describe("fireAngle", () => {
     expect(angle(at(120), foe(3, 5), foe(-5, 9))).toBeCloseTo(Math.atan2(9, -5) / DEG);
   });
 
-  it("turns with the ship", () => {
-    const ship = Object.assign(newShip("a"), { heading: Math.PI / 2, aim: { x: -1, y: 0 } });
-    expect(fireAngle(ship, []) / DEG).toBeCloseTo(180);
+  it("is the same however the ship lies", () => {
+    const ship = Object.assign(newShip("a"), { heading: Math.PI / 2, aim: { x: 0, y: 1 } });
+    expect(fireAngle(ship, []) / DEG).toBeCloseTo(90);
   });
 });
 

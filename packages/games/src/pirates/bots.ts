@@ -28,7 +28,7 @@ const BOT = {
   /** How far it pushes the stick: people can sail faster. */
   speed: 0.75,
   /** Seconds it waits with a loaded cannon, and between two rams. */
-  rest: { fire: [0.5, 2] as Range, ram: [4, 8] as Range },
+  rest: { fire: [1, 2.5] as Range, ram: [4, 8] as Range },
   /** m within which it fires, and how far off (rad) it aims, either way. */
   range: 11,
   error: 0.5,
@@ -174,11 +174,9 @@ export function createBots(
       bot.fires = match.time + PIRATES.shot.reload + between(BOT.rest.fire);
     }
     const ready = match.time >= bot.fires;
-    let sideways = false;
-    let angle = course(me.pos, target?.pos ?? refuge(me), islands);
+    const angle = course(me.pos, target?.pos ?? refuge(me), islands);
     if (clearShot) {
       const off = angleDelta(me.heading, angleTo(me.pos, foe.pos));
-      const beside = Math.abs(Math.abs(off) - Math.PI / 2) < PIRATES.shot.arc / 2;
       const rams =
         target?.ship === foe &&
         Math.abs(off) < BOT.ram.angle &&
@@ -186,22 +184,14 @@ export function createBots(
       if (rams && !me.ramming && me.ram >= BOT.ram.bar && match.time >= bot.rams) {
         send({ button: "b", down: true });
         bot.rams = match.time + between(BOT.rest.ram);
-      } else if (ready && beside) {
+      } else if (ready) {
         send({ button: "a", down: true });
-      } else if (ready && target?.ship === foe && !me.ramming) {
-        sideways = true;
-        const side = off < 0 ? 1 : -1; // the shorter turn that puts it on a side
-        angle = me.heading + off + (side * Math.PI) / 2;
       }
       if (me.ramming && !rams) {
         send({ button: "b", down: false });
       }
     } else if (me.ramming) {
       send({ button: "b", down: false });
-    }
-    if (sideways) {
-      const ahead = { x: me.pos.x + Math.cos(angle) * 5, y: me.pos.y + Math.sin(angle) * 5 };
-      angle = course(me.pos, ahead, islands);
     }
     send({ stick: { x: Math.cos(angle) * BOT.speed, y: Math.sin(angle) * BOT.speed } });
   }

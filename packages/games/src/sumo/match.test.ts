@@ -281,7 +281,7 @@ describe("dash", () => {
     const w = get(m, "a");
     launch(m, "a", SUMO.slap.tap + STEP);
     expect(w.mode).toBe("roll");
-    expect(speed(w)).toBeLessThan(SUMO.launch.min + 3);
+    expect(speed(w)).toBeLessThan((SUMO.launch.min + SUMO.launch.max) / 2);
   });
 
   it("launches at full speed after a full charge, toward the heading", () => {
@@ -320,6 +320,50 @@ describe("dash", () => {
     expect(w.mode).toBe("walk");
   });
 
+  it("aims itself at whoever stands nearly in front, but not at someone aside", () => {
+    const angle = SUMO.assist.angle + Math.atan2(TOUCHING, 6);
+    for (const [off, bends] of [
+      [angle - 0.1, true],
+      [angle + 0.1, false],
+    ] as const) {
+      const m = fight();
+      place(m, "b", 6 * Math.cos(off), 6 * Math.sin(off));
+      const a = place(m, "a", 0, 0);
+      launch(m, "a", SUMO.slap.tap + STEP);
+      expect(a.heading).toBeCloseTo(bends ? off : 0);
+    }
+  });
+
+  it("brakes at the edge: a middling roll stops there, a full one goes over", () => {
+    for (const [held, mode] of [
+      [SUMO.charge.full / 2, "walk"],
+      [SUMO.charge.full, "out"],
+    ] as const) {
+      const m = fight();
+      place(m, "b", 0, -10);
+      const a = place(m, "a", 10, 0);
+      launch(m, "a", held);
+      run(m, 2);
+      expect(a.mode, `held ${held}`).toBe(mode);
+    }
+  });
+
+  it("counts a press he was too busy for as soon as he is free, unless that takes long", () => {
+    for (const [held, busy, mode] of [
+      [0.05, SUMO.patience - 0.1, "slap"],
+      [SUMO.slap.tap + 0.05, SUMO.patience - 0.1, "roll"],
+      [0.05, SUMO.patience + 0.1, "walk"],
+    ] as const) {
+      const m = fight();
+      const a = place(m, "a", 0, 0);
+      a.knocked = held + busy;
+      launch(m, "a", held);
+      expect(a.mode).toBe("walk");
+      run(m, busy + 0.05);
+      expect(a.mode, `held ${held}, busy ${busy}`).toBe(mode);
+    }
+  });
+
   it("starts a charge after recovery when Dash was held through the roll", () => {
     const m = fight();
     const w = place(m, "a", 0, 0);
@@ -341,7 +385,9 @@ describe("dash", () => {
     expect(ofType(m.takeEvents(), "stun")).toEqual([{ type: "stun", id: "a", cause: "charge" }]);
     dash(m, "a", false);
     expect(w.mode).toBe("stunned");
-    m.update(SUMO.stun.time);
+    // Shorter than what another can do to him.
+    expect(SUMO.charge.dizzy).toBeLessThan(SUMO.stun.time);
+    m.update(SUMO.charge.dizzy);
     expect(w.mode).toBe("walk");
   });
 
@@ -491,9 +537,10 @@ describe("front guard", () => {
     charging(Math.PI)(b);
     roll(m, "a", -TOUCHING - 0.2, 0, 0);
     run(m, 0.1);
-    expect(b.knocked).toBeGreaterThan(0);
-    b.modeTime = SUMO.slap.tap;
+    b.knocked = 0.2;
+    b.dashTime = SUMO.slap.tap;
     dash(m, "b", false);
+    expect(b.mode).toBe("roll");
     expect(b.knocked).toBe(0);
   });
 
@@ -997,6 +1044,24 @@ describe("grab and throw", () => {
     expect(ofType(events, "hit")).toEqual([]);
   });
 
+  it("reaches for one a little off to the side, and pulls him in without a jump", () => {
+    const m = fight(["a", "b", "c"]);
+    const b = place(m, "b", 0, TOUCHING + SUMO.grab.reach - 0.1);
+    setMode(b, "stunned");
+    place(m, "c", 0, -9);
+    const a = roll(m, "a", -4, 0, 0);
+    let jump = 0;
+    let before = { ...b.pos };
+    run(m, 1, () => {
+      jump = Math.max(jump, Math.hypot(b.pos.x - before.x, b.pos.y - before.y));
+      before = { ...b.pos };
+      return a.modeTime > 0.3 && a.mode === "grab";
+    });
+    expect([a.mode, b.mode]).toEqual(["grab", "held"]);
+    // m in one step of 1/120 s
+    expect(jump).toBeLessThan(0.4);
+  });
+
   it("throws by itself the way the stick points", () => {
     const { m, b } = grabbing();
     stick(m, "a", 0, 1);
@@ -1109,6 +1174,8 @@ describe("the lid in the fight", () => {
 
   it("lets a walker hold their ground uphill", () => {
     const { m } = strike();
+    // Out of the way: the striker comes rolling back.
+    place(m, "a", 0, 9);
     const b = place(m, "b", 1 - RADIUS, 0);
     stick(m, "b", 1, 0);
     run(m, LID.warn + LID.tip);

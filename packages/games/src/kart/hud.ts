@@ -28,7 +28,7 @@ const STYLE = `${HUD_STYLE}
   -webkit-text-stroke: 0.22em var(--wood); paint-order: stroke fill; }
 /* Top left: the top right is the launcher's. */
 .kart-hud-card { position: absolute; top: calc(1.2 * var(--u)); left: calc(1.2 * var(--u));
-  width: calc(27 * var(--u)); max-width: calc(100% - 92px); padding: calc(0.8 * var(--u)) calc(1.1 * var(--u)); }
+  width: calc(30 * var(--u)); max-width: calc(100% - 92px); padding: calc(0.8 * var(--u)) calc(1.1 * var(--u)); }
 .kart-hud-name { font-size: calc(2.7 * var(--u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kart-hud-row { display: flex; align-items: center; gap: calc(1.1 * var(--u)); margin-top: calc(0.6 * var(--u)); }
 .kart-hud-item { flex: none; width: calc(6 * var(--u)); height: calc(6 * var(--u)); display: flex; align-items: center;

@@ -1,5 +1,5 @@
 <template>
-  <div class="flex flex-1 flex-col items-center justify-center gap-6 p-6 text-center">
+  <div class="flex min-h-dvh flex-col items-center justify-center gap-6 p-6 text-center">
     <svg viewBox="0 0 220 220" class="w-56" aria-hidden="true">
       <g class="turning">
         <rect x="62" y="20" width="96" height="180" rx="22" fill="#3b2418" />
@@ -14,6 +14,7 @@
       </g>
     </svg>
     <p class="text-3xl font-black">Turn your phone sideways</p>
+    <p class="text-lg font-extrabold opacity-70">Nothing happens? Switch off rotation lock.</p>
   </div>
 </template>
 

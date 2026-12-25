@@ -107,14 +107,19 @@ export function createSession(host: HostLike, games: Array<GameDefinition>): Ses
 
     handleMessage(connId, msg) {
       if (msg.type === "join") {
-        if (room.byConn(connId)) {
+        const known = room.byConn(connId);
+        if (known) {
+          // A phone that woke up asks whether it is still in.
+          host.send(connId, { type: "welcome", playerId: known.id });
           return;
         }
         const res = room.join(connId, msg.name);
         if (!res.ok) {
-          const message = res.error === "name-taken" ? "Name already taken" : "Game in progress";
-          host.send(connId, { type: "error", message });
+          host.send(connId, { type: "error", message: "Game in progress" });
           return;
+        }
+        if (res.replaced !== null) {
+          host.send(res.replaced, { type: "error", message: "Your name joined on another phone" });
         }
         host.send(connId, { type: "welcome", playerId: res.player.id });
         broadcast();

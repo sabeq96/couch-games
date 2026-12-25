@@ -29,6 +29,8 @@ export interface GameContext {
   container: HTMLElement;
   players: Array<Player>;
   end(result: GameResult): void;
+  /** Plays an effect of the game's sound by its name. Left out, the game is silent. */
+  play?: (effect: string) => void;
 }
 export interface GameInstance {
   input(playerId: string, data: unknown): void;

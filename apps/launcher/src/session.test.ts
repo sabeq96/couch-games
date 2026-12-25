@@ -63,14 +63,35 @@ describe("session", () => {
     });
   });
 
-  test("refused join sends error", () => {
-    const { sent, join } = setup();
+  test("the same name on another phone takes over the pad mid-game, and the old phone is told", () => {
+    const { session, join, toGame, last, input } = setup();
     join("c1", "A");
-    join("c2", "a");
-    expect(sent.filter((s) => s.connId === "c2").at(-1)?.msg).toEqual({
+    join("c2", "B");
+    toGame();
+    const id = session.room.players[0]?.id;
+    join("c9", "a");
+    expect(last("c9", "welcome")).toEqual({ type: "welcome", playerId: id });
+    expect(last("c9", "layout")).toEqual({ type: "layout", layout: "stick" });
+    expect(last("c1", "error")).toEqual({
       type: "error",
-      message: "Name already taken",
+      message: "Your name joined on another phone",
     });
+    session.handleMessage("c1", { type: "input", data: { button: "a" } });
+    expect(input).not.toHaveBeenCalled();
+    session.handleMessage("c9", { type: "input", data: { button: "a" } });
+    expect(input).toHaveBeenCalledWith(id, { button: "a" });
+    session.handleDisconnect("c1");
+    expect(session.room.players[0]?.connId).toBe("c9");
+  });
+
+  test("answers a phone that asks again whether it is in", () => {
+    const { session, sent, join } = setup();
+    join("c1", "A");
+    sent.length = 0;
+    join("c1", "A");
+    expect(sent).toEqual([
+      { connId: "c1", msg: { type: "welcome", playerId: session.room.players[0]?.id } },
+    ]);
   });
 
   test("messages from unjoined conn and disconnect of unknown conn are ignored", () => {
@@ -329,12 +350,10 @@ describe("session", () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
-  test("second join from an already-joined connId is ignored", () => {
-    const { session, join, sent } = setup();
+  test("a second name from an already-joined connId is ignored", () => {
+    const { session, join } = setup();
     join("c1", "A");
-    const before = sent.length;
     join("c1", "Other");
     expect(session.room.players.map((p) => p.name)).toEqual(["A"]);
-    expect(sent.length).toBe(before);
   });
 });

@@ -124,18 +124,42 @@ export function stand(x: number, y: number, z: number, heading = 0, scale = 1, p
   return new Matrix4().compose(new Vector3(x, y, z), turn, new Vector3(scale, scale, scale));
 }
 
-/** Copies of one shape in one draw call, casting their shadows with the still world's. */
+/** m along a side of the squares that copies are sorted into. */
+const CELL = 70;
+
+/**
+ * Copies of one shape, casting their shadows with the still world's. One draw call for each square
+ * of the yard that has any, so that a view leaves out the squares it does not see. With `sight`, a
+ * square further than that many m away is left out too (see `nearOnly`).
+ */
 export function copies<M extends WorldMaterial>(
   geometry: BufferGeometry,
   material: M,
   at: ReadonlyArray<Matrix4>,
   cast = true,
-): InstancedMesh<BufferGeometry, M> {
-  const mesh = new InstancedMesh(geometry, material, at.length);
-  at.forEach((m, i) => mesh.setMatrixAt(i, m));
-  mesh.receiveShadow = true;
-  mesh.castShadow = cast;
-  mesh.layers.enable(SHADOW.still);
-  mesh.computeBoundingSphere();
-  return mesh;
+  sight = Infinity,
+): Array<InstancedMesh<BufferGeometry, M>> {
+  const cells = new Map<string, Array<Matrix4>>();
+  for (const m of at) {
+    const key = `${Math.floor(m.elements[12] / CELL)} ${Math.floor(m.elements[14] / CELL)}`;
+    cells.set(key, [...(cells.get(key) ?? []), m]);
+  }
+  return [...cells.values()].map((cell) => {
+    const mesh = new InstancedMesh(geometry, material, cell.length);
+    cell.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.receiveShadow = true;
+    mesh.castShadow = cast;
+    mesh.layers.enable(SHADOW.still);
+    mesh.computeBoundingSphere();
+    mesh.userData.sight = sight;
+    return mesh;
+  });
+}
+
+/** Shows only the copies that can be made out from `eye`; all of them for null. */
+export function nearOnly(meshes: ReadonlyArray<InstancedMesh>, eye: Vector3 | null): void {
+  for (const mesh of meshes) {
+    const { center, radius } = mesh.boundingSphere!;
+    mesh.visible = !eye || eye.distanceTo(center) - radius < mesh.userData.sight;
+  }
 }

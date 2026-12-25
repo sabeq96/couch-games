@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { onMounted, onUnmounted, ref, watch } from "vue";
 import { games } from "@couch/games";
 import { createHost } from "@couch/net";
 import type { Host } from "@couch/net";
 import { keyboardToDpad } from "./keyboard.ts";
 import { createSession } from "./session.ts";
+import { playEffect, playSong, startSound, unlockSound } from "./sound.ts";
 import GameScreen from "./screens/GameScreen.vue";
 import HomeScreen from "./screens/HomeScreen.vue";
 import SummaryScreen from "./screens/SummaryScreen.vue";
@@ -33,8 +34,29 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
+watch(
+  () => (session.state.screen === "game" ? session.state.gameId : "menu"),
+  (id) => playSong(id ?? "menu"),
+  { immediate: true },
+);
+watch(
+  () => session.state.screen,
+  (screen) => playEffect("menu", { home: "back", game: "select", summary: "win" }[screen]),
+);
+watch(
+  () => session.state.focus,
+  () => playEffect("menu", "move"),
+);
+watch(
+  () => session.room.players.length,
+  (now, before) => now > before && playEffect("menu", "join"),
+);
+
 onMounted(async () => {
   window.addEventListener("keydown", onKeydown);
+  window.addEventListener("pointerdown", unlockSound);
+  window.addEventListener("keydown", unlockSound);
+  startSound();
   try {
     const created = await createHost();
     if (unmounted) {
@@ -53,6 +75,8 @@ onMounted(async () => {
 onUnmounted(() => {
   unmounted = true;
   window.removeEventListener("keydown", onKeydown);
+  window.removeEventListener("pointerdown", unlockSound);
+  window.removeEventListener("keydown", unlockSound);
   clearTimeout(toastTimer);
   host?.close();
 });

@@ -99,11 +99,11 @@ describe("shots", () => {
     expect(Math.abs(flown - PIRATES.shot.range)).toBeLessThan(0.2);
   });
 
-  it("need 1.5 s to reload", () => {
+  it("need 2 s to reload", () => {
     const m = started(["a"]);
     place(m, "a", 0, 0);
     fire(m, "a", 0, 1);
-    run(m, 1.4);
+    run(m, 1.9);
     fire(m, "a", 0, 1);
     expect(ofType(m.takeEvents(), "fire")).toEqual([]);
     run(m, 0.2);
@@ -116,10 +116,36 @@ describe("shots", () => {
     place(m, "a", 0, 0);
     place(m, "b", 0, -10);
     fire(m, "a", 0, 1);
-    run(m, 2);
+    run(m, 2.1);
     press(m, "a", "a", true);
     press(m, "a", "a", false);
     expect(ofType(m.takeEvents(), "fire")[0].angle).toBeCloseTo(-Math.PI / 2);
+  });
+
+  it("take a thumb that rolls in a tap for a tap", () => {
+    const m = started(["a", "b"]);
+    place(m, "a", 0, 0);
+    place(m, "b", 0, -10);
+    press(m, "a", "a", true);
+    m.input("a", { aim: { x: 0, y: 0.2 } });
+    press(m, "a", "a", false);
+    expect(ofType(m.takeEvents(), "fire")[0].angle).toBeCloseTo(-Math.PI / 2);
+  });
+
+  it("hit a ship that sails on, but from 11 m not one that turns when it sees them", () => {
+    const hits = [0, 90, 180, -90].map((turn) => {
+      const m = started(["a", "b"]);
+      place(m, "a", -4, 19);
+      place(m, "b", -6, 8).vel = { x: PIRATES.sail.speed, y: 0 };
+      m.input("b", { stick: { x: 1, y: 0 } });
+      press(m, "a", "a", true);
+      press(m, "a", "a", false);
+      run(m, 0.31); // what a person needs to see it and for the pad to send
+      const angle = (turn * Math.PI) / 180;
+      m.input("b", { stick: { x: Math.cos(angle), y: Math.sin(angle) } });
+      return ofType(run(m, 1), "hit").length;
+    });
+    expect(hits).toEqual([1, 0, 0, 0]);
   });
 });
 

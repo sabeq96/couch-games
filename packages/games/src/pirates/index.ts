@@ -4,6 +4,7 @@ import type { Match, Stage } from "../game.ts";
 import { CONDITION_CHOICES, conditionsOf } from "../home/preview.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import { config } from "./config.ts";
+import { cueOf } from "./cues.ts";
 import { createHud } from "./hud.ts";
 import { pickBathroom } from "./look.ts";
 import { menu } from "./menu.ts";
@@ -15,7 +16,15 @@ const AIR = [
   { value: "steamy", name: "Steamy" },
 ];
 
-function createMatch({ container, entrants, botIds, picked, camera, hud: shown }: Stage): Match {
+function createMatch({
+  container,
+  entrants,
+  botIds,
+  picked,
+  camera,
+  hud: shown,
+  play,
+}: Stage): Match {
   const match = new PirateMatch(entrants.map((e) => e.id));
   const driveBots = createBots(match, botIds);
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -37,6 +46,7 @@ function createMatch({ container, entrants, botIds, picked, camera, hud: shown }
       driveBots(dt);
       match.update(dt);
       const events = match.takeEvents();
+      events.forEach((e) => play(cueOf(e)));
       renderer.update(events, dt, dt);
       hud?.update(events, dt);
       return !events.some((e) => e.type === "end");

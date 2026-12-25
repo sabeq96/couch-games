@@ -125,10 +125,10 @@ export const isOpen = (islands: ReadonlyArray<Island>, at: Vec2, clear: number):
 
 /**
  * Sends a ship back from a wall like a ball; (nx, ny) = unit normal, away from the wall. Returns
- * whether it bounced: a slow ship only stops there.
+ * whether it bounced: a slow ship slides along it.
  */
 export function bounce(ship: Ship, nx: number, ny: number): boolean {
-  const { keep, stun, soft } = PIRATES.island;
+  const { keep, soft } = PIRATES.island;
   const into = -(ship.vel.x * nx + ship.vel.y * ny);
   if (into <= 0) {
     return false;
@@ -147,7 +147,6 @@ export function bounce(ship: Ship, nx: number, ny: number): boolean {
   if (facing > 0) {
     ship.heading = Math.atan2(y + 2 * facing * ny, x + 2 * facing * nx);
   }
-  ship.stunned = Math.max(ship.stunned, stun);
   return true;
 }
 

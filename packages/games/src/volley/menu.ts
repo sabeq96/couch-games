@@ -4,22 +4,25 @@ import type { GameDefinition } from "../types.ts";
 export const menu: Pick<GameDefinition, "manual" | "box"> = {
   manual: `Controls
 Stick: walk and aim
-B: jump
-A: serve, or attack in the air
-A on the sand: dive, ball goes up
-but no jumping till it is over
+A under your ball: jump and spike
+B: jump, then A: aim it better
+A at a ball out of reach: dive
+After a dive save: no jumping
+till the ball is over the net
+A also serves
 
 The game
 Two against two, first to 10.
-Stand still under it: perfect pass.
-Off it, or running: a worse one.
+Right under it: a perfect pass.
 Three touches, then over the net.
 Nobody touches it twice in a row.
-A high in a jump: stronger hit.
+Hit at the top: a power spike,
+on the third touch a perfect one.
 Jump at the net to block.
 
 Things
-Red ring: where the ball lands
+Ring: where the ball lands,
+in the colour of whose ball it is
 Ball's shadow: right under it
 Glowing ball: worth 2 points
 Balloon: floats and drifts

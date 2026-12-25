@@ -15,11 +15,13 @@ describe("meter", () => {
     expect(w.meter).toBe(SUMO.meter.after);
   });
 
-  it("stuns, keeping him sliding as fast as he went", () => {
+  it("stuns for as long as told, keeping him sliding as fast as he went", () => {
     const w = newWrestler("a");
-    w.vel = { x: 8.5, y: 0 };
-    stun(w);
+    // For as long as it takes to slow down to where his feet hold again.
+    w.vel = { x: SUMO.grip.found + SUMO.grip.knocked, y: 0 };
+    stun(w, 1.5);
     expect(w.mode).toBe("stunned");
     expect(w.knocked).toBeCloseTo(1);
+    expect(w.stun).toBe(1.5);
   });
 });

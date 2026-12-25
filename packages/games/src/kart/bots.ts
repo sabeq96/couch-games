@@ -123,8 +123,7 @@ export function createBots(
           : d < CUT_LENGTH
             ? cutPointAt(d).pos
             : offset(SHORTCUT.to + d - CUT_LENGTH, 0).pos;
-      // Off where it travels, which in a drift is not quite where it points.
-      const off = angleDelta(k.heading - k.slip, Math.atan2(aim.y - k.pos.y, aim.x - k.pos.x));
+      const off = angleDelta(k.heading, Math.atan2(aim.y - k.pos.y, aim.x - k.pos.x));
       race.input(k.id, { stick: { x: off * BOT.steer, y: 0 } });
 
       const { gap, pace } = BOT.rubber;

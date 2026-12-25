@@ -3,7 +3,7 @@ import type { DirectionalLight, Scene } from "three";
 import type { Conditions } from "../home/conditions.ts";
 import { createLights } from "../look.ts";
 import { lookOf } from "./look.ts";
-import { SHADOW } from "./mesh.ts";
+import { SHADOW, nearOnly } from "./mesh.ts";
 import { buildPads } from "./pads.ts";
 import { buildRoad } from "./road.ts";
 import type { Air } from "./shader.ts";
@@ -117,6 +117,7 @@ export function buildWorld(scene: Scene, conditions: Conditions): World {
     air,
     aim(eye) {
       [fog.near, fog.far] = eye ? look.fog : NO_FOG;
+      nearOnly(yard.instanced, eye);
     },
     update(dt) {
       air.surfaceTime.value += dt;

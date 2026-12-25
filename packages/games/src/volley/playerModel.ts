@@ -35,7 +35,7 @@ export interface Posture {
   /** Metres walked so far, and how much of a walk this is, 0…1. */
   walked: number;
   walking: number;
-  /** Ready to hit: the arm is drawn up. */
+  /** Going to hit: the arm is drawn up. */
   armed: boolean;
   /** 1 as a hit lands, down to 0. */
   swing: number;
@@ -139,6 +139,10 @@ export function createPlayerModel(
         if (mode === "stand" && bump > 0) {
           // Both arms up to meet it.
           lift += 2.6 * bump;
+        }
+        if (mode === "stand" && side === hand && armed) {
+          // Up already: they will jump for it.
+          [lift, out] = [3.5, 0.6];
         }
         if (side === hand && swing > 0) {
           [lift, out] = [0.7 + 2 * swing, 0.3];

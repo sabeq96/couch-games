@@ -39,13 +39,13 @@ describe("stickSender", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("sends at most every 33 ms, with the latest position", () => {
+  it("sends at most every 16 ms, with the latest position", () => {
     const send = vi.fn();
     const stick = stickSender(send);
     stick.move({ x: 0.1, y: 0 });
     stick.move({ x: 0.2, y: 0 });
     stick.move({ x: 0.3, y: 0 });
-    vi.advanceTimersByTime(32);
+    vi.advanceTimersByTime(15);
     expect(send.mock.calls).toEqual([[{ x: 0.1, y: 0 }]]);
     vi.advanceTimersByTime(1);
     expect(send.mock.calls).toEqual([[{ x: 0.1, y: 0 }], [{ x: 0.3, y: 0 }]]);

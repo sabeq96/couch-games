@@ -17,14 +17,17 @@ export function startGrab(by: Wrestler, victim: Wrestler): void {
 
 /** Aims with the stick and swings the victim round; true when it is time to throw. */
 export function stepGrab(by: Wrestler, victim: Wrestler): boolean {
-  const { time, spins, hold } = SUMO.grab;
+  const { pull, time, spins, hold } = SUMO.grab;
   if (by.stick.x !== 0 || by.stick.y !== 0) {
     by.heading = Math.atan2(by.stick.y, by.stick.x);
   }
   // Whole turns, so he is in front as he goes.
   const angle = by.heading + 2 * Math.PI * spins * Math.min(1, by.modeTime / time);
   const reach = hold * (radiusOf(by) + radiusOf(victim));
-  victim.pos = { x: by.pos.x + Math.cos(angle) * reach, y: by.pos.y + Math.sin(angle) * reach };
+  // He may have been taken from a little way off.
+  const near = Math.min(1, by.modeTime / pull);
+  victim.pos.x += (by.pos.x + Math.cos(angle) * reach - victim.pos.x) * near;
+  victim.pos.y += (by.pos.y + Math.sin(angle) * reach - victim.pos.y) * near;
   victim.heading = angle;
   return by.modeTime >= time - 1e-9;
 }

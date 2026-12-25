@@ -8,8 +8,8 @@ export interface RoomPlayer {
 }
 
 export type JoinResult =
-  | { ok: true; player: RoomPlayer }
-  | { ok: false; error: "name-taken" | "game-running" };
+  | { ok: true; player: RoomPlayer; replaced: string | null } // the connection that had the player
+  | { ok: false; error: "game-running" };
 
 const key = (name: string) => name.trim().toLowerCase();
 const same = (a: string, b: string) => key(a) === key(b);
@@ -21,14 +21,13 @@ export class Room {
   // Room in reactive(), whose type drops private members.
   lastSlot = new Map<string, number>();
 
+  /** A name that is in gets its player, also from a phone that still seems connected: it may be asleep. */
   join(connId: string, name: string): JoinResult {
     const existing = this.players.find((p) => same(p.name, name));
     if (existing) {
-      if (existing.connId !== null) {
-        return { ok: false, error: "name-taken" };
-      }
+      const replaced = existing.connId;
       existing.connId = connId;
-      return { ok: true, player: existing };
+      return { ok: true, player: existing, replaced };
     }
     if (this.inGame) {
       return { ok: false, error: "game-running" };
@@ -41,7 +40,7 @@ export class Room {
       previous !== undefined && isFree(this.players, previous) ? previous : freeSlot(this.players),
     );
     this.players.push(player);
-    return { ok: true, player };
+    return { ok: true, player, replaced: null };
   }
 
   disconnect(connId: string): void {

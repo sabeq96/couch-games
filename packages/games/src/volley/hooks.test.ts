@@ -49,14 +49,13 @@ function rally(): VolleyMatch {
   put(m, "d", 6, 3);
   park(m);
   m.touches = { team: "left", count: 0, last: null };
-  steps(m, TOUCH.still); // everyone has stood still long enough for a clean bump
   return m;
 }
 
-/** Drops the ball onto a player, lets them bump it, and takes it out of the way. */
-function feed(m: VolleyMatch, id: string): void {
+/** Drops the ball `off` m beside a player, lets them bump it, and takes it out of the way. */
+function feed(m: VolleyMatch, id: string, off = 0): void {
   const p = get(m, id);
-  ballAt(m, p.pos.x, PLAYER.bumpHeight - 0.1, p.pos.z, 0, -1);
+  ballAt(m, p.pos.x + off, PLAYER.bumpHeight - 0.1, p.pos.z, 0, -1);
   expect(steps(m, MATCH.step).some((e) => e.type === "bump")).toBe(true);
   park(m);
 }
@@ -109,8 +108,8 @@ function bumpTime(crossings: number, count: number): number {
 function spikeTime(crossings: number): number {
   const m = rally();
   m.crossings = crossings;
-  // Off the best moment: a perfect one has one speed, however long the rally.
-  expect(types(attack(m, RISE - ATTACK.perfect - 3 * MATCH.step, -4))).toContain("spike");
+  // Past the best moment: a perfect one has one speed, however long the rally.
+  expect(types(attack(m, RISE + ATTACK.perfect + 3 * MATCH.step, -4))).toContain("spike");
   return landing(m.ball).time;
 }
 
@@ -171,18 +170,16 @@ function twoClean(): VolleyMatch {
 
 /**
  * "a" bumps to "c", "c" sets it back, and "a" jumps to meet that ball at the top. Without `clean`,
- * "c" is on the move for theirs.
+ * "a" stands off the ball for the first one.
  */
 function fromBumps(clean: boolean) {
   const m = rally();
   const a = put(m, "a", -1.5, 0);
-  const c = put(m, "c", -1.5, 1);
+  put(m, "c", -1.5, 1);
   const bumped = () => steps(m, MATCH.step).some((e) => e.type === "bump");
-  ballAt(m, a.pos.x, PLAYER.bumpHeight - 0.1, a.pos.z, 0, -1);
+  const off = clean ? 0 : TOUCH.sweet + 0.2;
+  ballAt(m, a.pos.x - off, PLAYER.bumpHeight - 0.1, a.pos.z, 0, -1);
   expect(bumped()).toBe(true);
-  if (!clean) {
-    c.stillFor = -10;
-  }
   let waited = 0;
   while (waited++ < 180 && !bumped()) {
     // the pass is in the air
@@ -221,8 +218,8 @@ describe("super spike", () => {
     expect(plain.time).toBeCloseTo(HOOKS.super);
   });
 
-  it("is a normal spike when pressed off the best moment", () => {
-    const events = attack(twoClean(), RISE - ATTACK.perfect - 3 * MATCH.step);
+  it("is a normal spike when hit past the best moment", () => {
+    const events = attack(twoClean(), RISE + ATTACK.perfect + 3 * MATCH.step);
     expect(types(events)).toContain("spike");
     expect(types(events)).not.toContain("super");
   });
@@ -241,13 +238,10 @@ describe("super spike", () => {
     },
   );
 
-  it.each(["a", "c"])("is a normal spike after an unclean bump by %s", (mover) => {
+  it.each(["a", "c"])("is a normal spike after an unclean bump by %s", (clumsy) => {
     const m = rally();
     for (const id of ["a", "c"]) {
-      if (id === mover) {
-        get(m, id).stillFor = -1;
-      }
-      feed(m, id);
+      feed(m, id, id === clumsy ? TOUCH.sweet + 0.2 : 0);
     }
     const events = attack(m);
     expect(types(events)).toContain("spike");
@@ -371,7 +365,7 @@ describe("odd balls", () => {
     m.touches = { team: "left", count: 0, last: null };
     feedOdd(m, "c");
     let at = landing(m.ball);
-    expect(at.x).toBeCloseTo(-4);
+    expect(at.x).toBeCloseTo(-TOUCH.netSpot);
     expect(at.z).toBeCloseTo(-2);
 
     park(m);

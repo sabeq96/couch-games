@@ -317,7 +317,7 @@ describe("bots", () => {
   it("attack soon after getting their feet back, rather than resting again", () => {
     for (const seed of SEEDS) {
       const { me, bot, frame } = duel(seed, "turtle");
-      const helpless = 4.5; // s, longer than any rest, also at the start of a round
+      const helpless = 7.5; // s, longer than any rest, also at the start of a round
       let waited = 0;
       for (let t = 0; t < helpless + 3 && bot.mode !== "charge"; t += FRAME) {
         pin(me, -2, { mode: "walk", heading: Math.PI });
@@ -407,7 +407,7 @@ describe("bots with the new moves", () => {
         pin(d.bot, 1);
         const got = watch(
           d,
-          3,
+          4,
           (e) => e.type === "grab",
           () => {
             if (d.me.mode === "stunned" || d.me.mode === "walk") {
@@ -450,9 +450,10 @@ describe("bots with the new moves", () => {
       share((seed) => {
         const d = duel(seed, "bully");
         pin(d.bot, 0);
+        // Not at the first look every time: people have to get their charges off too.
         return watch(
           d,
-          2,
+          4,
           (e) => e.type === "slap" && e.id === d.bot.id,
           () => {
             pin(d.me, -2.8, { mode: "charge" });

@@ -5,6 +5,7 @@ import { pickConditions } from "../home/conditions.ts";
 import { CONDITION_CHOICES, conditionsOf } from "../home/preview.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import { config } from "./config.ts";
+import { cueOf } from "./cues.ts";
 import { createHud } from "./hud.ts";
 import { menu } from "./menu.ts";
 import { VolleyMatch } from "./match.ts";
@@ -12,7 +13,15 @@ import { MODELS } from "./models.ts";
 import { createPacer } from "./pace.ts";
 import { createRenderer } from "./render.ts";
 
-function createMatch({ container, entrants, botIds, picked, camera, hud: shown }: Stage): Match {
+function createMatch({
+  container,
+  entrants,
+  botIds,
+  picked,
+  camera,
+  hud: shown,
+  play,
+}: Stage): Match {
   const match = new VolleyMatch(entrants.map((e) => e.id));
   const driveBots = createBots(match, botIds);
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -34,6 +43,7 @@ function createMatch({ container, entrants, botIds, picked, camera, hud: shown }
       driveBots(dt);
       match.update(dt);
       const events = match.takeEvents();
+      events.forEach((e) => play(cueOf(e)));
       renderer.update(events, dt);
       hud?.update(events, real);
       return !events.some((e) => e.type === "end");

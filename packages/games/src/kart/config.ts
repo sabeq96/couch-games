@@ -9,8 +9,6 @@ export const KART = {
   catchUpPlaces: 3,
   accel: 18,
   brake: 30,
-  /** Rad the kart runs wide of where it points, at full stick and top speed. */
-  slide: 0.05,
   reverseMax: 6,
   drag: 8,
   offRoadMax: 12,
@@ -23,25 +21,39 @@ export const KART = {
 };
 
 /**
- * A drift: the stick pushed past `on` at `speed` m/s or more starts it; easing below `off` or slowing
- * under `end` ends it. Drifting turns `turn` times as hard and slides the kart `slip` rad, reached in
- * `ease` s.
+ * A drift: braking at `speed` m/s or more with the stick past `on` starts it; letting go of the brake,
+ * easing the stick below `on` or slowing under `end` ends it. The kart turns `turn` times as hard, and
+ * loses `slow` m/s² with the gas held. Its nose points up to `slip` rad further into the turn than it
+ * goes, reached in `ease` s: only drawn, so that the kart always goes where it is steered at once.
  */
 export const DRIFT = {
-  on: 0.85,
-  off: 0.6,
-  speed: 15,
-  end: 10,
-  turn: 1.15,
-  slip: 0.2,
-  ease: 0.18,
+  on: 0.3,
+  speed: 12,
+  end: 8,
+  turn: 1.5,
+  slow: 5,
+  slip: 0.35,
+  ease: 0.15,
 };
 
+/** m/s² the brake takes off the speed. */
+export const BRAKE = { slow: 22 };
+
 /**
- * Braking: `slow` m/s² off the speed. At `speed` m/s or more the tail also steps out, up to `slip`
- * rad at full stick, and the kart turns `turn` times as hard.
+ * Help for a player's hands, not for bots. With the stick let go, a kart less than `within` rad off the
+ * way of the road straightens up along it at up to `turn` rad/s. Steering that already points it more
+ * than `wide` rad off that way turns only `share` as hard, so that a stick held too long does not end
+ * in the fence. The shortcut's board is straight and has none: there `wide` is `boardWide`, and the way
+ * points back to its middle by `centre` rad for every m off it.
  */
-export const BRAKE = { slow: 17, speed: 10, slip: 0.42, turn: 1.2 };
+export const HELP = {
+  within: 0.7,
+  turn: 0.9,
+  wide: 0.35,
+  share: 0.2,
+  boardWide: 0.08,
+  centre: 0.08,
+};
 
 /**
  * Flight seconds per m/s at launch, off the board's jump and off a kicker on the road (short, so a
@@ -76,7 +88,11 @@ export const RACE = {
   finishTimeout: 30,
   step: 1 / 120,
   bump: 8,
-  bumpKeep: 0.6,
+  bumpKeep: 0.75,
+  /** Running along the fence costs less than running into it: speed kept at a graze, and head on. */
+  fenceKeep: [0.97, 0.5] as const,
+  /** Rad it turns back along the road at most, on touching the fence. */
+  fenceTurn: 0.35,
 };
 
 /**

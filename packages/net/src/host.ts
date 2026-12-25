@@ -1,7 +1,10 @@
 import { Peer } from "peerjs";
 import type { DataConnection } from "peerjs";
 import { generateHostCode, peerIdForCode } from "./code.ts";
-import type { HostMessage, PhoneMessage } from "./protocol.ts";
+import { inputReceiver } from "./inputs.ts";
+import type { Inputs } from "./inputs.ts";
+import { QUICK_CHANNEL } from "./protocol.ts";
+import type { HostMessage, PhoneMessage, PhonePacket } from "./protocol.ts";
 
 export interface Host {
   code: string;
@@ -73,9 +76,23 @@ export async function createHost(): Promise<Host> {
   hostPeer.on("connection", (conn) => {
     const connId = conn.connectionId;
     conns.set(connId, conn);
-    // Data comes from our own phone page, so it is trusted to match PhoneMessage.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    conn.on("data", (data) => messageCb?.(connId, data as PhoneMessage));
+    const take = inputReceiver((data) => messageCb?.(connId, { type: "input", data }));
+    conn.on("open", () => {
+      const { label, options } = QUICK_CHANNEL;
+      const quick = conn.peerConnection.createDataChannel(label, options);
+      // Data comes from our own phone page, so it is trusted to match, here and below.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      quick.onmessage = ({ data }) => take(JSON.parse(data as string) as Inputs);
+    });
+    conn.on("data", (data) => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const packet = data as PhonePacket;
+      if (packet.type === "inputs") {
+        take(packet.inputs);
+      } else {
+        messageCb?.(connId, packet);
+      }
+    });
     const gone = () => {
       if (conns.delete(connId)) {
         disconnectCb?.(connId);

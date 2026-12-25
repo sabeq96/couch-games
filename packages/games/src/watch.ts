@@ -18,6 +18,7 @@ function start(game: Game, container: HTMLElement, picked: Picked): PreviewScene
     picked,
     camera,
     hud: false,
+    play: () => undefined,
   });
   return {
     update(dt) {

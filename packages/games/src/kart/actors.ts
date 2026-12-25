@@ -16,6 +16,7 @@ import type {
   Object3D,
   Scene,
   Texture,
+  Vector3,
 } from "three";
 import { toyMaterial } from "../look.ts";
 import { NO_COLOR } from "../colors.ts";
@@ -30,7 +31,7 @@ import { hopProgress, kartPose } from "./pose.ts";
 import type { Race } from "./race.ts";
 import type { Air } from "./shader.ts";
 import { RIM, shade } from "./shader.ts";
-import { ease } from "./views.ts";
+import { ease, inTheWay } from "./views.ts";
 import type { Time } from "../home/conditions.ts";
 import { roadHeight, surfaceHeight } from "./terrain.ts";
 import { cutPointAt, pointAt } from "./track.ts";
@@ -39,6 +40,8 @@ export interface Actors {
   /** Moves every mesh to match the race; call once per frame. Returns each kart's pose. */
   sync(dt: number): Array<KartPose>;
   dispose(): void;
+  /** Leaves out of what is drawn next the karts that would fill the view from `eye`; null = none. */
+  clear(eye: Vector3 | null): void;
 }
 
 const SPIN_TURNS = 2; // visual turns over a full spin-out
@@ -294,6 +297,15 @@ export function createActors(
 
   let clock = 0;
   return {
+    clear(eye) {
+      for (const { group, fading } of karts) {
+        const blocks = eye !== null && inTheWay(eye, group.position);
+        for (const m of fading) {
+          // Not `visible`: all views share the shadows, and it still casts one.
+          m.colorWrite = m.depthWrite = !blocks;
+        }
+      }
+    },
     sync(dt) {
       clock += dt;
       const poses = race.karts.map((k, i) => {
@@ -305,10 +317,11 @@ export function createActors(
           surfaceHeight(k.along + ahead, k.cut === null ? null : k.cut + ahead);
         const slope = at(0.5) - at(-0.5);
         const way = k.cut === null ? pointAt(k.along) : cutPointAt(k.cut);
-        const off = k.heading - way.heading;
+        const nose = k.heading + k.slip;
+        const off = nose - way.heading;
         group.rotation.set(
           Math.atan(slope * Math.sin(off)),
-          -k.heading,
+          -nose,
           Math.atan(slope * Math.cos(off)),
         );
         pose.position.set(shape.ahead, shape.lift, 0);

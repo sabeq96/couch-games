@@ -1,4 +1,4 @@
-// How bots get about: ways to roll and walk among the mushrooms.
+// Ways to roll and walk among the mushrooms: how bots get about, and how a roll is aimed.
 import { RADIUS, toSlice } from "./floor.ts";
 import { SUMO, angleDelta } from "./sumo.ts";
 import type { Vec2 } from "./sumo.ts";
@@ -114,7 +114,8 @@ export function bankShot(from: Vec2, to: Vec2, mushrooms: ReadonlyArray<Round>):
   let shortest = BANK.reach;
   for (const mushroom of mushrooms) {
     const middle = angleTo(from, mushroom.pos);
-    const wide = Math.asin(Math.min(1, (mushroom.radius + SUMO.radius) / gap(from, mushroom.pos)));
+    // Only square into it: the aim help takes a roll that grazes it elsewhere.
+    const wide = Math.asin(Math.min(1, mushroom.radius / gap(from, mushroom.pos)));
     for (let i = 0; i < BANK.tries; i++) {
       const heading = middle + wide * ((2 * i + 1) / BANK.tries - 1);
       const bounce = bounceAhead(from, heading, mushrooms);

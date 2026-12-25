@@ -36,9 +36,9 @@ const name = ref(state.name);
 // A leader who is not playing still needs the frame for Quit.
 const showQuit = computed(() => isLeader.value && state.room?.inGame === true);
 
-// Games are played sideways. Taking the layout away also lets go of whatever was held.
+// Games are played sideways, so the phone is turned from the start. Taking a layout away also lets go
+// of whatever was held.
 const upright = useUpright();
-const askToTurn = computed(() => upright.value && state.room?.inGame === true);
 
 function submit() {
   const trimmed = name.value.trim();
@@ -50,36 +50,40 @@ function submit() {
 
 <template>
   <main class="min-h-dvh bg-base-200 text-base-content">
+    <TurnSideways v-if="upright" />
     <form
-      v-if="state.status !== 'joined'"
-      class="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-5 p-6"
+      v-else-if="state.status !== 'joined'"
+      class="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-5 p-6"
       @submit.prevent="submit"
     >
       <h1 class="text-center text-5xl font-black text-primary">Couch Games</h1>
-      <input
-        v-model="code"
-        class="input input-xl w-full rounded-full bg-base-300 text-center font-black tracking-widest uppercase"
-        placeholder="CODE"
-        maxlength="4"
-        required
-        autocapitalize="characters"
-        autocomplete="off"
-        @input="code = code.toUpperCase()"
-      />
-      <input
-        v-model="name"
-        class="input input-xl w-full rounded-full bg-base-300 text-center font-extrabold"
-        placeholder="Your name"
-        maxlength="12"
-        required
-        autocomplete="off"
-      />
-      <button
-        class="btn btn-primary btn-xl rounded-full font-black shadow-(--toy-shadow) active:translate-y-1 active:shadow-none"
-        :disabled="state.status === 'connecting'"
-      >
-        {{ state.status === "connecting" ? "Joining…" : "Join" }}
-      </button>
+      <!-- In one row, so that all of it fits above a phone's keyboard. -->
+      <div class="flex gap-3">
+        <input
+          v-model="code"
+          class="input input-xl w-36 rounded-full bg-base-300 text-center font-black tracking-widest uppercase"
+          placeholder="CODE"
+          maxlength="4"
+          required
+          autocapitalize="characters"
+          autocomplete="off"
+          @input="code = code.toUpperCase()"
+        />
+        <input
+          v-model="name"
+          class="input input-xl min-w-0 flex-1 rounded-full bg-base-300 text-center font-extrabold"
+          placeholder="Your name"
+          maxlength="12"
+          required
+          autocomplete="off"
+        />
+        <button
+          class="btn btn-primary btn-xl rounded-full font-black shadow-(--toy-shadow) active:translate-y-1 active:shadow-none"
+          :disabled="state.status === 'connecting'"
+        >
+          {{ state.status === "connecting" ? "Joining…" : "Join" }}
+        </button>
+      </div>
     </form>
     <component
       :is="showQuit ? GamepadFrame : 'div'"
@@ -102,8 +106,7 @@ function submit() {
       </p>
     </component>
     <GamepadFrame v-else>
-      <TurnSideways v-if="askToTurn" />
-      <component :is="layout" v-else />
+      <component :is="layout" />
     </GamepadFrame>
     <!-- The leader's menu has the i button in its frame: a corner would cover a key. -->
     <InfoButton

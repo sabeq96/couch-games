@@ -4,9 +4,10 @@ The web app on a player's phone: the join form, a waiting screen and the control
 
 ## Features
 
-- **Screen stays awake.** As a player I want my phone screen to stay on while I play so that the controller doesn't lock mid-game.
-- **Floating stick.** As a player I want the thumb stick to appear wherever my left thumb lands, so that I can play without looking at my phone.
-- **Play sideways.** As a player holding my phone upright during a game I want to be shown to turn it so that I get the controller as it is meant to be held.
+- **Screen stays awake.** As a player I want my phone screen to stay on for as long as the gamepad is open so that it doesn't lock in a game or while I wait for one.
+- **Back by itself.** As a player whose phone lost the launcher I want it to join again when I look at it so that I don't type anything.
+- **Fixed stick.** As a player I want the thumb stick to stay in the middle of the left half and its knob to go to my thumb as soon as I touch, so that a place on the phone always means the same direction.
+- **Play sideways.** As a player holding my phone upright I want to be shown to turn it before I even type my name so that it is no surprise in the game. Installed on Android it opens sideways.
 - **Install help.** As a player on a phone I want to be told how to put the gamepad on my home screen, with a button or pictured steps for my phone, so that I can play full screen.
 - **Install help again.** As a player who closed the install help I want an i button on the join, waiting and menu screens so that I can bring it back.
 
@@ -39,20 +40,20 @@ Android shows an Install button once Chrome allows it (after a tap and about 30 
 
 | Module           | Does                                                                               |
 | ---------------- | ---------------------------------------------------------------------------------- |
-| `session.ts`     | Joining, what the host last said, and `sendInput`.                                 |
+| `session.ts`     | Joining and joining again, what the host last said, and `sendInput`.               |
 | `install/`       | The install help, its i button and which phone this is.                            |
-| `rotate/`        | The turn-your-phone screen, shown in place of a game's layout on an upright phone. |
+| `rotate/`        | The turn-your-phone screen, shown in place of everything on an upright phone.      |
 | `layouts/`       | One component per layout.                                                          |
 | `ChunkyKey.vue`  | The look and touch handling of every key. Each key follows the first finger on it. |
 | `PadKey.vue`     | A key on a game's pad: a `ChunkyKey` that sends its press and release.             |
-| `ThumbStick.vue` | The floating stick: the left half of the stick layouts.                            |
+| `ThumbStick.vue` | The stick, fixed in the middle of the left half of the stick layouts.              |
 | `AimKey.vue`     | An A key that also sends where it is dragged.                                      |
 | `useLetGo.ts`    | Buttons and the stick let go when the page is hidden, loses focus or goes away.    |
 
 ## Glossary
 
-| Term               | Meaning                                                                                                                                                                                                                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Gamepad frame**  | The shared wrapper around every layout: player name (👑 for the leader) and the leader-only Quit button.                                                                                                                                    |
-| **Waiting screen** | What a phone shows when it has no layout: who is in the room and what everyone is waiting for.                                                                                                                                              |
-| **Stick layout**   | Controller layout with a thumb stick that appears under the left thumb, and one big A button on the right. `stick-abx` has X and B above it; `stick-aim` has B above it, and an A that can be dragged to aim; `stick-aim-bx` has X as well. |
+| Term               | Meaning                                                                                                                                                                                                                    |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Gamepad frame**  | The shared wrapper around every layout: player name (👑 for the leader) and the leader-only Quit button.                                                                                                                   |
+| **Waiting screen** | What a phone shows when it has no layout: who is in the room and what everyone is waiting for.                                                                                                                             |
+| **Stick layout**   | Controller layout with a thumb stick on the left half, and one big A button on the right. `stick-abx` has X and B above it; `stick-aim` has B above it, and an A that can be dragged to aim; `stick-aim-bx` has X as well. |

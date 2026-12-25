@@ -160,7 +160,6 @@ describe("bumps", () => {
   it("pass twice to the team mate, then go over", () => {
     const m = make();
     serve(m);
-    m.update(TOUCH.still);
     for (const [id, mate] of [
       ["b", "d"],
       ["d", "b"],
@@ -179,11 +178,14 @@ describe("bumps", () => {
     expect(sideOf(m.ball.pos.x)).toBe("left");
   });
 
-  it("are not clean from a player on the move", () => {
+  it("are clean from a player on the move too, but not from one off the ball", () => {
     const m = make();
     serve(m);
     m.input("b", { stick: { x: 1, y: 0 } });
-    expect(feed(m, "b")).toMatchObject({ clean: false });
+    expect(feed(m, "b")).toMatchObject({ clean: true });
+    const { x, z } = get(m, "d").pos;
+    drop(m, x, z + TOUCH.sweet + 0.3, PLAYER.bumpHeight - 0.1);
+    expect(until(m, "bump")).toContainEqual({ type: "bump", id: "d", clean: false, save: false });
   });
 
   it("do not let one player touch twice", () => {
@@ -227,6 +229,7 @@ describe("points", () => {
 
   it("call an unreturned serve a serve", () => {
     const m = make();
+    m.input("a", { stick: { x: 1, y: 0 } }); // deep, behind them both
     serve(m);
     expect(until(m, "point")).toContainEqual({
       type: "point",

@@ -1,7 +1,6 @@
 import { NO_COLOR, PLAYER_COLORS } from "../colors.ts";
 import { ATTACK, BLOCK } from "./attack.ts";
-import { BALL, landing } from "./ball.ts";
-import type { Ball } from "./ball.ts";
+import { BALL, landing, meeting } from "./ball.ts";
 import { isIn, sideOf, startSpot } from "./court.ts";
 import type { Spot } from "./court.ts";
 import { MATCH } from "./match.ts";
@@ -29,7 +28,7 @@ const BOT = {
   /** Seconds before it has seen where a new flight of the ball goes. */
   reaction: [0.3, 0.6] as Range,
   /** m it may be wrong by about where the ball lands. */
-  error: 0.7,
+  error: 0.9,
   /** Seconds it waits before it serves. */
   serve: [0.8, 2] as Range,
   /** How far the stick goes, either way, to aim a serve: depth and across. */
@@ -41,15 +40,15 @@ const BOT = {
   /** m it keeps from where its own ball comes down: it may not touch it again. */
   aside: 1.3,
   /** Share of third balls it tries to spike; the others it just bumps over. */
-  spikes: 0.75,
+  spikes: 0.9,
   /** Share of those it goes for off the first touch already, if the pass is high enough. */
   early: 0.25,
   /** How early it takes off, in rises of a jump: under 1 it is late. */
   takeOff: [0.5, 1.2] as Range,
   /** Share of flights on which it will dive for a ball it cannot walk to. */
   dives: 0.5,
-  /** Share of its spikes it holds back to the top of the jump. */
-  patient: 0.05,
+  /** Share of its spikes it presses A for in time; the others only once it falls, too late for a strong one. */
+  timely: 0.5,
   /** How far the stick goes across to aim an attack. */
   aimAcross: 0.8,
   /** m from the meeting point at which it will still jump for it. */
@@ -64,16 +63,6 @@ const BOT = {
 const RISE = PLAYER.jump / BALL.gravity;
 /** m above the sand of the hand a bot wants to meet the ball with. */
 const HIT = PLAYER.height + PLAYER.jump ** 2 / (2 * BALL.gravity) - 0.2;
-
-/** Where and in how many seconds a falling ball is `HIT` m up, if it gets that high. */
-function meeting({ pos, vel, gravity, drift }: Ball): (Spot & { time: number }) | null {
-  const square = vel.y ** 2 + 2 * gravity * (pos.y - HIT);
-  const time = (vel.y + Math.sqrt(Math.max(0, square))) / gravity;
-  if (square < 0 || time < 0) {
-    return null;
-  }
-  return { x: pos.x + vel.x * time, z: pos.z + vel.z * time + (drift * time * time) / 2, time };
-}
 
 interface Bot {
   me: Player;
@@ -91,8 +80,8 @@ interface Bot {
   spikes: boolean;
   /** Whether it goes for it on the second touch. */
   early: boolean;
-  /** Whether it holds that spike back to the best moment. */
-  patient: boolean;
+  /** Whether it presses A in time for a strong one. */
+  timely: boolean;
   /** Whether it dives for this flight if it has to. */
   dives: boolean;
   takeOff: number;
@@ -136,7 +125,7 @@ export function createBots(
       off: { x: 0, z: 0 },
       spikes: false,
       early: false,
-      patient: false,
+      timely: false,
       dives: false,
       takeOff: 1,
       blocks: null,
@@ -178,7 +167,7 @@ export function createBots(
       b.spot = { x: to.x + b.off.x, z: to.z + b.off.z };
       b.spikes = random() < BOT.spikes;
       b.early = random() < BOT.early;
-      b.patient = random() < BOT.patient;
+      b.timely = random() < BOT.timely;
       b.dives = random() < BOT.dives;
       b.takeOff = between(BOT.takeOff);
     }
@@ -253,23 +242,6 @@ export function createBots(
     press(me, "a");
   };
 
-  /** Whether the ball will still be in reach of its hand at the best moment of this jump. */
-  const later = (me: Player): boolean => {
-    const t = me.vy / BALL.gravity - ATTACK.perfect;
-    if (t <= 0) {
-      return false;
-    }
-    const { pos, vel, gravity, drift } = match.ball;
-    const hand = me.y + me.vy * t - (BALL.gravity * t * t) / 2 + PLAYER.height;
-    return (
-      Math.hypot(
-        pos.x + vel.x * t - me.pos.x - me.stick.x * PLAYER.speed * t,
-        pos.y + vel.y * t - (gravity * t * t) / 2 - hand,
-        pos.z + vel.z * t + (drift * t * t) / 2 - me.pos.z - me.stick.z * PLAYER.speed * t,
-      ) <= ATTACK.reach
-    );
-  };
-
   /** Under a ball to attack, up to meet it: takes off early enough, or a bit late, and swings. */
   const attack = (b: Bot): boolean => {
     const { me, spot } = b;
@@ -285,13 +257,13 @@ export function createBots(
       const reaches = Math.hypot(x - me.pos.x, y - me.y - PLAYER.height, z - me.pos.z);
       // Not just above the sand, where a late press would be a dive.
       const high = me.y > PLAYER.jump * MATCH.step;
-      const ripe = !b.patient || !later(me);
-      if (ripe && me.armed <= 0 && high && sideOf(x) === me.team && reaches <= ATTACK.reach) {
+      const ripe = b.timely || me.vy < -ATTACK.perfect * BALL.gravity;
+      if (ripe && !me.armed && high && sideOf(x) === me.team && reaches <= ATTACK.reach) {
         swing(me);
       }
       return true; // the stick keeps aiming until the hit
     }
-    const meet = meeting(match.ball);
+    const meet = meeting(match.ball, HIT);
     if (!meet || sideOf(meet.x) !== me.team) {
       return false;
     }

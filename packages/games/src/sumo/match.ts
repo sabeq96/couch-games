@@ -7,6 +7,7 @@ import { LID, Lid } from "./lid.ts";
 import { breakGrab, startGrab, stepGrab, throwOff } from "./grab.ts";
 import { addMeter, knockback, stun } from "./meter.ts";
 import { slapTargets } from "./slap.ts";
+import { aimed } from "./aim.ts";
 import {
   SUMO,
   canCharge,
@@ -16,6 +17,7 @@ import {
   guards,
   holdInside,
   launch,
+  launchSpeed,
   massOf,
   newWrestler,
   radiusOf,
@@ -149,15 +151,43 @@ export class SumoMatch {
       return;
     }
     // Acts at once, not in the next step, so a tap shorter than a step still launches.
-    w.dash = data.down;
-    if (w.dash) {
+    if (data.down) {
+      if (!w.dash) {
+        w.dash = true;
+        w.dashTime = w.asked = 0;
+      }
       this.charge(w);
-    } else if (w.mode === "charge" && w.modeTime < SUMO.slap.tap) {
-      this.slap(w);
-    } else if (w.mode === "charge") {
-      launch(w);
-      this.events.push({ type: "launch", id: w.id, power: w.power });
+    } else if (w.dash) {
+      w.dash = false;
+      if (w.mode === "charge") {
+        this.letGo(w);
+      } else if (this.phase === "fight" && w.mode !== "out") {
+        w.asked = SUMO.patience;
+      }
     }
+  }
+
+  /** A tap slaps, anything longer rolls; it is the thumb that counts, not how long he could charge. */
+  private letGo(w: Wrestler): void {
+    if (w.dashTime < SUMO.slap.tap) {
+      this.slap(w);
+      return;
+    }
+    w.heading = this.aim(w);
+    launch(w);
+    this.events.push({ type: "launch", id: w.id, power: w.power });
+  }
+
+  /** Catches up on a press that came while he was busy, as soon as he is free. */
+  private catchUp(w: Wrestler): void {
+    if (!canCharge(w)) {
+      return;
+    }
+    w.asked = 0;
+    if (w.stick.x !== 0 || w.stick.y !== 0) {
+      w.heading = Math.atan2(w.stick.y, w.stick.x);
+    }
+    this.letGo(w);
   }
 
   update(dt: number): void {
@@ -376,12 +406,16 @@ export class SumoMatch {
     } else if (
       (w.mode === "recover" && w.modeTime >= SUMO.recover) ||
       (w.mode === "slap" && w.modeTime >= SUMO.slap.time) ||
-      (w.mode === "stunned" && w.modeTime >= SUMO.stun.time)
+      (w.mode === "stunned" && w.modeTime >= w.stun)
     ) {
       setMode(w, "walk");
     }
     if (w.dash) {
+      w.dashTime += dt;
       this.charge(w);
+    } else if (w.asked > 0) {
+      w.asked = fighting ? Math.max(0, w.asked - dt) : 0;
+      this.catchUp(w);
     }
 
     // The winner cannot throw his round away by rolling off after it.
@@ -434,6 +468,17 @@ export class SumoMatch {
     return Math.hypot(w.pos.x, w.pos.y) >= RADIUS || (this.sliced && inSlice(w.pos));
   }
 
+  /** Where `w` rolls if he lets go now: at someone, the lid or a tin when he nearly faces it. */
+  private aim(w: Wrestler): number {
+    const { pos } = this.lid;
+    const marks = [
+      ...this.solid().filter((o) => o !== w),
+      ...(pos ? [{ pos }] : []),
+      ...this.tins.tins,
+    ];
+    return aimed(w.pos, w.heading, launchSpeed(w), marks, this.mushrooms);
+  }
+
   private charge(w: Wrestler): void {
     if (this.phase === "fight" && canCharge(w)) {
       setMode(w, "charge");
@@ -472,7 +517,7 @@ export class SumoMatch {
 
   /** A roll that runs into a stunned wrestler takes hold of him instead of shoving. */
   private grabs(): void {
-    const contacts = this.contacts()
+    const contacts = this.contacts(SUMO.grab.reach)
       .filter((c) => c.approach > SUMO.shove.minSpeed)
       .sort((p, q) => q.approach - p.approach);
     for (const { a, b } of contacts) {
@@ -485,14 +530,15 @@ export class SumoMatch {
     }
   }
 
-  private contacts(): Array<Contact> {
+  /** Everyone touching someone, or less than `reach` m from it. */
+  private contacts(reach = 0): Array<Contact> {
     const found: Array<Contact> = [];
     const all = this.solid();
     all.forEach((a, i) => {
       for (const b of all.slice(i + 1)) {
         const d = Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y);
         const depth = radiusOf(a) + radiusOf(b) - d;
-        if (depth <= 0) {
+        if (depth <= -reach) {
           continue;
         }
         const nx = d === 0 ? Math.cos(a.heading) : (b.pos.x - a.pos.x) / d;
@@ -568,7 +614,7 @@ export class SumoMatch {
   }
 
   private stunned(w: Wrestler, cause: StunCause): void {
-    stun(w);
+    stun(w, cause === "charge" ? SUMO.charge.dizzy : SUMO.stun.time);
     this.events.push({ type: "stun", id: w.id, cause });
   }
 
@@ -616,7 +662,7 @@ export class SumoMatch {
         w.vel.y -= back * ny;
         const kicked = !rolls && mushrooms && inward < -0.01;
         if (kicked) {
-          w.knocked = SUMO.mushroom.kick / SUMO.grip.knocked;
+          w.knocked = SUMO.mushroom.stagger;
           if (w.mode === "charge") {
             setMode(w, "walk");
           }

@@ -12,44 +12,56 @@ export const PIRATES = {
   step: 1 / 120,
   countdown: 3,
   /** Points that fill the bar. */
-  goal: 300,
+  goal: 260,
   /** s a chest hops before it can be taken. */
   land: 1.6,
   radius: 1.2,
-  health: 6,
+  /** m beyond its own size at which a ship takes a chest. */
+  grab: 1.4,
+  /** A full ram and a shot sink a ship. Fewer, and chests hardly stay with anyone. */
+  health: 4,
   /** Until a sunk ship is back. */
   return: 2,
   /** Any speed after a bump. */
   maxSpeed: 22,
   /** `grip` = how fast (m/s²) the velocity follows the bow: less slides more. */
-  sail: { speed: 8, turn: 3.5, grip: 11 },
-  /** `least` = share of the bar a press takes, `full` = s a full bar lasts, `refill` = s to fill it. */
+  sail: { speed: 8, turn: 8, grip: 38 },
+  /**
+   * `least` = share of the bar a press takes, `full` = s a full bar lasts, `refill` = s to fill it.
+   * `help` = it turns by itself to meet a ship this close (rad) to where the stick points, `near` m away.
+   */
   ram: {
     least: 0.25,
     full: 2,
     refill: 6,
     speed: 18,
-    turn: 1.8,
+    turn: 3,
+    grip: 50,
+    help: 25 * DEG,
+    near: 10,
     /** A ram hits what is this close to the bow, either way. */
-    bow: 60 * DEG,
+    bow: 75 * DEG,
     /** Speed at which the rammer goes back. */
-    bounce: 7,
+    bounce: 10,
   },
-  /** `arc` = how wide each side fires. */
+  /**
+   * `help` = a dragged aim this close (rad) to where a cork would
+   * meet a ship becomes that. A drag shorter than `tap` (share of a full one) is a tap.
+   */
   shot: {
-    reload: 1.5,
-    speed: 14,
+    reload: 2,
+    speed: 12,
     range: 14,
-    radius: 0.35,
+    radius: 0.5,
     damage: 1,
-    push: 3,
-    stun: 0.1,
-    arc: 90 * DEG,
+    push: 6,
+    help: 30 * DEG,
+    tap: 0.25,
   },
   /** What a ram does, from sailing speed to full ram speed; `damageAt` = m/s for 2 and for 3. */
-  hit: { push: [6, 14], stun: [0.25, 0.5], damageAt: [11, 15] },
-  /** `keep` = share of the speed left after a bounce; slower than `soft` into it does not bounce. */
-  island: { keep: 0.9, stun: 0.2, soft: 3 },
+  hit: { push: [6, 14], stun: [0.15, 0.35], damageAt: [11, 15] },
+  /** `keep` = share of the speed left after a bounce; slower than `soft` into it slides along. */
+  island: { keep: 0.6, soft: 6 },
   current: { speed: 4 },
   /** Comes `every` s; `push` = how fast it carries what is on the `width` m behind its front. */
   wave: { every: 30, warning: 3, speed: 14, width: 5, push: 8 },

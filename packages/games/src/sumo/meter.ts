@@ -1,4 +1,4 @@
-import { SUMO, setMode } from "./sumo.ts";
+import { SUMO, setMode, slideTime } from "./sumo.ts";
 import type { Wrestler } from "./sumo.ts";
 
 /** How much faster a hit sends a wrestler with this meter than it would by itself. */
@@ -16,8 +16,9 @@ export function addMeter(w: Wrestler, amount: number): boolean {
   return true;
 }
 
-/** Leaves him sliding as he goes, unable to steer for a while. */
-export function stun(w: Wrestler): void {
+/** Leaves him sliding as he goes, unable to steer for `time` s. */
+export function stun(w: Wrestler, time: number): void {
+  w.stun = time;
   setMode(w, "stunned");
-  w.knocked = Math.hypot(w.vel.x, w.vel.y) / SUMO.grip.knocked;
+  w.knocked = slideTime(w);
 }

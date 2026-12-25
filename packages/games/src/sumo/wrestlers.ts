@@ -87,7 +87,8 @@ const SOLE = -0.01;
 const RING = { y: 0.03, inner: 0.95, outer: 1.2, tail: 0.65, reach: 1.5 };
 const STARS = { count: 4, orbit: 0.45, rate: 4.5 };
 /** Shows flushed skin and glowing edges at full charge; flickers this fast (rad/s) before dizziness. */
-const GLOW = { color: "#ffb347", warn: 34 };
+/** `late` = s before the stun from which it flickers. */
+const GLOW = { color: "#ffb347", warn: 34, late: 0.8 };
 
 const UP = new Vector3(0, 1, 0);
 const SIDE = new Vector3(0, 0, 1);
@@ -674,7 +675,7 @@ export function createWrestlers(
     applyPose(f);
 
     // Straining: glows, and flickers just before he loses it.
-    const late = w.mode === "charge" && w.modeTime > SUMO.charge.full;
+    const late = w.mode === "charge" && w.modeTime > SUMO.charge.dizzyAfter - GLOW.late;
     const flicker = late ? 0.72 + 0.28 * Math.sin(f.clock * GLOW.warn) : 1;
     const glow = w.mode === "charge" ? at.power * at.power * flicker : 0;
     f.dyes.glow.value += (glow - f.dyes.glow.value) * ease(dt, late ? 0.01 : 0.06);

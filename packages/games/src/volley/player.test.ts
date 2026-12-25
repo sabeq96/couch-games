@@ -70,12 +70,12 @@ describe("player", () => {
     }
   });
 
-  it("can be steered in the air", () => {
+  it("can be steered in the air, only slower", () => {
     const p = newPlayer("a", "left");
     jump(p);
     p.stick = { x: 0, z: -1 };
     run(p, 0.2);
-    expect(p.pos.z).toBeCloseTo(-PLAYER.speed * 0.2, 6);
+    expect(p.pos.z).toBeCloseTo(-PLAYER.airSpeed * 0.2, 6);
   });
 
   it.each(["dive", "down"] as const)("does not walk while %s", (mode) => {

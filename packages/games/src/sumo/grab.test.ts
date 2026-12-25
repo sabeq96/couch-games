@@ -25,7 +25,7 @@ describe("grab", () => {
   it("circles the victim round the grabber", () => {
     const { by, victim } = pair();
     const seen = new Set<number>();
-    for (let t = 0.1; t < SUMO.grab.time - 0.05; t += 0.1) {
+    for (let t = SUMO.grab.pull; t < SUMO.grab.time - 0.05; t += 0.1) {
       by.modeTime = t;
       expect(stepGrab(by, victim)).toBe(false);
       expect(gap(by, victim)).toBeCloseTo(SUMO.grab.hold * 2 * SUMO.radius);

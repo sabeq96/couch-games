@@ -291,9 +291,9 @@ export const SHORTCUT = {
   from: 872,
   to: 1122,
   /** Half the width of the board (m). */
-  half: 3,
+  half: 4,
   /** Its jump: the ramp lip and the length of the hole after it, in metres along the board. */
-  jump: { lip: 68, gap: 30 },
+  jump: { lip: 68, gap: 24 },
 };
 
 /** A point `by` metres straight on from `p`. */

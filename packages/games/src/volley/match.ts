@@ -1,16 +1,17 @@
 import type { GameResult } from "../types.ts";
-import { aimOf, blocker, diver, rebound, spike, spiker, ATTACK } from "./attack.ts";
-import { BALL, clearingTime, hurry, launch, stepBall, stretch } from "./ball.ts";
+import { comes, shuffle, takerOf } from "./assist.ts";
+import { aimOf, atBest, blocker, meets, diver, rebound, spike, spiker } from "./attack.ts";
+import { BALL, clearingTime, hurry, landing, launch, stepBall, stretch } from "./ball.ts";
 import type { Ball, Vec3 } from "./ball.ts";
 import { isIn, serveSpot, sideOf, startSpot } from "./court.ts";
 import type { Team } from "./court.ts";
 import { CRAB, Crab } from "./crab.ts";
 import { HOOKS, ODD, flightFactor, worthOf } from "./hooks.ts";
 import type { Kind } from "./hooks.ts";
-import { DIVE, STILL_STICK, dive, jump, knockDown, newPlayer, stepPlayer } from "./player.ts";
+import { DIVE, dive, heads, jump, knockDown, newPlayer, stepPlayer } from "./player.ts";
 import type { Player } from "./player.ts";
 import { bump, bumper, crossed, noTouches, receive, straightUp, touch } from "./touch.ts";
-import { MATCH } from "./config.ts";
+import { MATCH, SERVE } from "./config.ts";
 
 export { MATCH };
 
@@ -38,9 +39,6 @@ export interface Positions {
   players: Array<Vec3>;
 }
 
-/** A serve leaves `height` m up and flies `flight` s, longer if the net asks for it. */
-const SERVE = { height: 2.2, flight: 1.6 };
-
 const other = (team: Team): Team => (team === "left" ? "right" : "left");
 
 export class VolleyMatch {
@@ -61,6 +59,10 @@ export class VolleyMatch {
   superBall = false;
   /** The ball in flight was hit at the best moment, and nobody has played it yet. */
   fireBall = false;
+  /** The ball in flight is a power or perfect spike or a block nobody has played yet: no help against it. */
+  strongBall = false;
+  /** Whose ball it is, by where it comes down; null = nobody's. */
+  taker: Player | null = null;
   /** What is being played with in this rally. */
   kind: Kind = "ball";
   readonly crab = new Crab();
@@ -91,8 +93,6 @@ export class VolleyMatch {
    * that a B sent with it comes first.
    */
   private pressed = new Map<string, boolean>();
-  /** Who pressed A in the air at the best moment of the jump. */
-  private timed = new Set<string>();
   /** Clean bumps in a row by the side that has the ball. */
   private clean = 0;
   /** Serves each team has had; its players take turns. */
@@ -178,6 +178,13 @@ export class VolleyMatch {
         stepPlayer(p, dt);
       }
     }
+    this.taker =
+      this.phase === "rally"
+        ? takerOf(this.players, landing(this.ball), this.touches, this.taker)
+        : null;
+    if (this.taker && !this.strongBall) {
+      shuffle(this.taker, this.ball, dt);
+    }
     // It only trips anyone once the serve has had its time to arrive.
     const trips = this.phase === "rally" && this.phaseTime >= CRAB.grace;
     for (const id of this.crab.step(dt, trips ? this.players : [])) {
@@ -198,14 +205,11 @@ export class VolleyMatch {
     } else if (this.phaseTime >= MATCH.pointPause - 1e-9) {
       this.toServe(this.loser);
     }
-    for (const p of this.players) {
-      p.armed = Math.max(0, p.armed - dt);
-    }
   }
 
   /**
-   * A in the air readies an attack; on the sand it is a dive. Not from a jump that has just ended,
-   * nor from a server whose serve has only just left.
+   * A in the air readies an attack. On the sand it readies a jump for one's ball and is otherwise a dive;
+   * nothing from a jump that has just ended, nor from whoever played the ball last: they may not again.
    */
   private answer(): void {
     for (const p of this.players) {
@@ -214,25 +218,28 @@ export class VolleyMatch {
         continue;
       }
       if (p.mode === "air") {
-        p.armed = ATTACK.armed;
-        if (Math.abs(p.vy) / BALL.gravity <= ATTACK.perfect) {
-          this.timed.add(p.id);
-        } else {
-          this.timed.delete(p.id);
-        }
+        p.armed = true;
         continue;
       }
-      if (inAir || (p.id === this.server && this.phaseTime < MATCH.serveGrace)) {
+      if (inAir || p.id === this.touches.last) {
         continue;
       }
-      const resting = Math.hypot(p.stick.x, p.stick.z) < STILL_STICK;
-      const { pos } = this.ball;
-      const to = resting ? { x: pos.x - p.pos.x, z: pos.z - p.pos.z } : p.stick;
-      if (dive(p, to)) {
+      if (p === this.taker && comes(p, this.ball, !this.strongBall)) {
+        p.ready = true;
+        continue;
+      }
+      const at = landing(this.ball);
+      const to = { x: at.x - p.pos.x, z: at.z - p.pos.z };
+      if (dive(p, heads(p.stick, to) ? to : p.stick)) {
         this.events.push({ type: "dive", id: p.id });
       }
     }
     this.pressed.clear();
+    for (const p of this.players) {
+      if (p.ready && meets(p, this.ball) && jump(p)) {
+        p.armed = true;
+      }
+    }
   }
 
   private rally(dt: number): void {
@@ -259,11 +266,11 @@ export class VolleyMatch {
       if (this.take(attacker)) {
         // One hit a press, and a team mate who reached for it too lets it go.
         for (const x of players.filter((x) => x.team === attacker.team)) {
-          x.armed = 0;
+          x.armed = false;
         }
         this.steady();
         const third = touches.count === MATCH.touches;
-        const timed = this.timed.has(attacker.id);
+        const timed = atBest(attacker);
         const strength = !timed ? null : third ? "super" : touches.count === 2 ? "power" : null;
         const charged = timed && third && this.clean === MATCH.touches - 1;
         const { power, big, powered } = spike(
@@ -276,6 +283,7 @@ export class VolleyMatch {
         this.attacks[attacker.team] = floors ? "super" : "spike";
         this.superBall = floors;
         this.fireBall = big;
+        this.strongBall = strength !== null;
         this.clean = 0;
         this.events.push(
           floors
@@ -321,6 +329,7 @@ export class VolleyMatch {
     }
     this.superBall = false;
     this.fireBall = false;
+    this.strongBall = false;
     this.clean = clean ? this.clean + 1 : 0;
     this.events.push({ type: "bump", id: p.id, clean, save: saver !== undefined });
   }
@@ -360,6 +369,7 @@ export class VolleyMatch {
     rebound(this.ball, p, flightFactor(this.crossings));
     this.superBall = false;
     this.fireBall = false;
+    this.strongBall = true;
     this.touches = { team: p.team, count: 0, last: null };
     this.unreturned = false;
     this.attacks[p.team] = "block";
@@ -421,7 +431,8 @@ export class VolleyMatch {
             mode: "stand",
             modeFor: 0,
             stillFor: 0,
-            armed: 0,
+            armed: false,
+            ready: false,
             dizzy: false,
           });
         });
@@ -475,6 +486,9 @@ export class VolleyMatch {
     const odd = this.kind === "ball" ? null : ODD[this.kind];
     this.ball.gravity = BALL.gravity * (odd?.gravity ?? 1);
     this.ball.drift = odd ? odd.drift * this.driftWay : 0;
+    for (const p of this.players) {
+      p.ready = false;
+    }
   }
 
   /** Forgets what the last ball had been through. */
@@ -483,8 +497,8 @@ export class VolleyMatch {
     this.crossings = 0;
     this.superBall = false;
     this.fireBall = false;
+    this.strongBall = false;
     this.clean = 0;
-    this.timed.clear();
   }
 
   private remember(): void {

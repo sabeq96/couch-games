@@ -4,12 +4,12 @@ import { drawnAt } from "./drawn.ts";
 import type { PirateMatch } from "./match.ts";
 import { PIRATES, fireAngle } from "./ship.ts";
 
-/** m: the arrow on the water, from the side of the ship; `room` = round it for its white edge. */
+/** m: the arrow on the water, from the edge of the ship; `room` = round it for its white edge. */
 const ARROW = { length: 5.5, head: 1.7, wide: 1.05, edge: 0.16, room: 0.4 };
 const ON_WATER = 0.16;
 
 /**
- * While a ship aims: an arrow out of its side, the way its cork will go. It says nothing of what the
+ * While a ship aims: an arrow out of it, the way its cork will go. It says nothing of what the
  * cork would hit, and fills up while the ship reloads.
  */
 export function createAim(scene: Scene, match: PirateMatch, colors: Record<string, string>) {
@@ -67,7 +67,7 @@ export function createAim(scene: Scene, match: PirateMatch, colors: Record<strin
         const { mesh, uniforms } = arrows[i];
         mesh.visible = ship.aiming;
         if (ship.aiming) {
-          const angle = fireAngle(ship, match.nearest(ship));
+          const angle = fireAngle(ship, match.foes(ship));
           drawnAt(match, ship, at);
           mesh.position.set(
             at.x + Math.cos(angle) * PIRATES.radius,

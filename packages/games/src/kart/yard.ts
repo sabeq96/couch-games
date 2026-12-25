@@ -57,8 +57,13 @@ const POOL = { ...cutPointAt(SHORTCUT.jump.lip + SHORTCUT.jump.gap / 2).pos, r: 
 const MUD = { x: 135, y: 74, r: 17 };
 const VEG = { x: -180, y: 62, w: 40, h: 44 };
 
+/** m from which flowers and tufts of grass are a pixel or two. */
+const SMALL_SIGHT = 130;
+
 export interface Yard {
   objects: Array<Object3D>;
+  /** Those of them that are copies. */
+  instanced: Array<InstancedMesh>;
   dispose(): void;
 }
 
@@ -381,11 +386,16 @@ export function buildYard({ time, weather }: Conditions, air: Air): Yard {
     objects.push(mesh);
     geometries.push(mesh.geometry);
   };
-  const scatter = (geometry: BufferGeometry, at: ReadonlyArray<Matrix4>, cast = true) => {
-    const mesh = copies(geometry, matte, at, cast);
+  const scatter = (
+    geometry: BufferGeometry,
+    at: ReadonlyArray<Matrix4>,
+    cast = true,
+    sight = Infinity,
+  ) => {
+    const meshes = copies(geometry, matte, at, cast, sight);
     geometries.push(geometry);
-    instanced.push(mesh);
-    objects.push(mesh);
+    instanced.push(...meshes);
+    objects.push(...meshes);
   };
 
   // The lawn.
@@ -534,7 +544,8 @@ export function buildYard({ time, weather }: Conditions, air: Air): Yard {
       name === "ball"
         ? mergeModel(MODELS.get(name), { ball: "#d9705a" }).rotateY(Math.PI / 2)
         : model(name);
-    scatter(geometry, at, name !== "daisy" && name !== "flowers");
+    const small = name === "daisy" || name === "flowers";
+    scatter(geometry, at, !small, small ? SMALL_SIGHT : Infinity);
   }
 
   // Gummy bears come to watch, and pineapple sumos among them.
@@ -574,7 +585,7 @@ export function buildYard({ time, weather }: Conditions, air: Air): Yard {
       tufts.push(stand(p.x + random() * 1.4, 0, p.y + random() * 1.4, random() * 6, s));
     }
   }
-  scatter(blade, tufts, false);
+  scatter(blade, tufts, false, SMALL_SIGHT);
 
   // Night: paper lanterns on sticks along the road, each in its pool of light.
   if (time === "night") {
@@ -614,16 +625,19 @@ export function buildYard({ time, weather }: Conditions, air: Air): Yard {
       [mergeModel(MODELS.get("paper_lantern")), lit, lanterns],
       [new PlaneGeometry(20, 20).rotateX(-Math.PI / 2), glow, pools],
     ] as const) {
-      const mesh = copies(geometry, material, at, false);
-      mesh.receiveShadow = false;
+      const meshes = copies(geometry, material, at, false);
+      for (const mesh of meshes) {
+        mesh.receiveShadow = false;
+      }
       geometries.push(geometry);
-      instanced.push(mesh);
-      objects.push(mesh);
+      instanced.push(...meshes);
+      objects.push(...meshes);
     }
   }
 
   return {
     objects,
+    instanced,
     dispose() {
       for (const x of [...geometries, ...materials, ...textures, ...instanced]) {
         x.dispose();

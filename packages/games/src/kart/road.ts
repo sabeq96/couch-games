@@ -398,8 +398,8 @@ export function buildRoad(conditions: Conditions, air: Air): Road {
       lines.mesh(new MeshBasicMaterial({ vertexColors: true, ...OVER_GROUND })),
     ],
     instanced: [
-      copies(picket, solid(toyMaterial({ vertexColors: true }), "fence"), fences()),
-      copies(
+      ...copies(picket, solid(toyMaterial({ vertexColors: true }), "fence"), fences()),
+      ...copies(
         mergeModel(MODELS.get("clay_pot")),
         solid(toyMaterial({ vertexColors: true }), "pot"),
         pots,

@@ -1,4 +1,5 @@
 import { PerspectiveCamera } from "three";
+import type { Vector3 } from "three";
 import type { Kart } from "./kart.ts";
 import { WEATHER_LAYER } from "./sky.ts";
 import { surfaceHeight } from "./terrain.ts";
@@ -50,11 +51,19 @@ const CHASE = {
   back: 5.2, // m behind the kart
   up: 2.7, // m above the ground
   ahead: 6, // m ahead of the kart, where the camera looks
-  lag: 0.15, // s, exponential follow time constant
+  /** s, exponential follow time constants: of where the kart is, and of the way it goes. */
+  lag: 0.1,
+  turnLag: 0.07,
   /** m it rises and s it takes, to look down at a kart that dropped off the board. */
   peek: 4,
   peekLag: 0.12,
 };
+
+/** m from a camera within which a kart would fill its view; the kart it follows is never this near. */
+const TOO_NEAR = 4.8;
+
+/** Whether a kart standing at `at` would be in the way of a camera at `eye`; it is not shown then. */
+export const inTheWay = (eye: Vector3, at: Vector3): boolean => eye.distanceTo(at) < TOO_NEAR;
 
 /** Fraction to move toward a target this frame for an exponential follow with time constant `tau`. */
 export function ease(dt: number, tau: number): number {
@@ -79,13 +88,11 @@ export class ChaseCamera {
 
   /** `lift`: m the kart is drawn above the road; the camera rises with it but never sinks. */
   follow(
-    kart: Pick<Kart, "pos" | "heading" | "slip" | "along" | "cut" | "fall">,
+    kart: Pick<Kart, "pos" | "heading" | "along" | "cut" | "fall">,
     dt: number,
     lift = 0,
   ): void {
-    const { pos, along, cut } = kart;
-    // Behind where the kart goes, not where it points, so a drift shows.
-    const heading = kart.heading - kart.slip;
+    const { pos, heading, along, cut } = kart;
     this.peek += ((kart.fall > 0 ? 1 : 0) - this.peek) * ease(dt, CHASE.peekLag);
     const height = (ahead: number) =>
       surfaceHeight(along + ahead, cut === null ? null : cut + ahead);
@@ -98,7 +105,7 @@ export class ChaseCamera {
       const a = ease(dt, CHASE.lag);
       this.pos.x += (pos.x - this.pos.x) * a;
       this.pos.y += (pos.y - this.pos.y) * a;
-      this.heading += angleDelta(this.heading, heading) * a;
+      this.heading += angleDelta(this.heading, heading) * ease(dt, CHASE.turnLag);
       this.lift += (Math.max(0, lift) - this.lift) * a;
       this.under += (under - this.under) * a;
       this.there += (there - this.there) * a;

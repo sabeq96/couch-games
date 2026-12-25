@@ -19,7 +19,7 @@ export interface Ship {
   ramming: boolean;
   /** Seconds into this ram. */
   ramTime: number;
-  /** Seconds left without steering after a bump. */
+  /** Seconds left without steering after a ram. */
   stunned: number;
   /** Seconds left until it can fire again. */
   reload: number;
@@ -71,16 +71,57 @@ export function angleDelta(a: number, b: number): number {
   return d > Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d;
 }
 
-/** The absolute angle a shot leaves at; `nearest` = the nearest other ship, for a tap. */
-export function fireAngle(ship: Ship, nearest: Vec2 | null): number {
-  const toward = ship.aim ?? (nearest && { x: nearest.x - ship.pos.x, y: nearest.y - ship.pos.y });
-  const off = toward ? angleDelta(ship.heading, Math.atan2(toward.y, toward.x)) : 0;
-  const side = off < 0 ? -1 : 1;
+/** What is known of a ship that others aim at. */
+type Foe = Pick<Ship, "pos" | "vel">;
+
+/** The ways in which something as fast as `speed` meets those `foes` nearer than `far`, if they sail on. */
+function meetings(from: Vec2, speed: number, foes: ReadonlyArray<Foe>, far: number) {
+  return foes.flatMap(({ pos, vel }) => {
+    let there = pos;
+    let away = 0;
+    // Each round corrects for how far the foe gets in the time found by the one before.
+    for (let i = 0; i < 4; i++) {
+      away = Math.hypot(there.x - from.x, there.y - from.y);
+      const time = Math.max(0, away - PIRATES.radius) / speed;
+      there = { x: pos.x + vel.x * time, y: pos.y + vel.y * time };
+    }
+    return away < far ? [{ away, angle: Math.atan2(there.y - from.y, there.x - from.x) }] : [];
+  });
+}
+
+/** `angle`, or the way to the ship in `ways` closest to it when its side is no further off than `help`. */
+function helped(angle: number, ways: ReturnType<typeof meetings>, help: number): number {
+  const off = (way: (typeof ways)[number]) =>
+    Math.abs(angleDelta(angle, way.angle)) - Math.atan(PIRATES.radius / way.away);
+  const [best] = ways.filter((w) => off(w) <= help).sort((a, b) => off(a) - off(b));
+  return best ? best.angle : angle;
+}
+
+/** The angle closest to `angle` at which the ship can fire: only from its sides. */
+function fromSide(ship: Ship, angle: number): number {
+  const off = angleDelta(ship.heading, angle);
   const half = PIRATES.shot.arc / 2;
-  const size = ship.aim
-    ? Math.min(Math.PI / 2 + half, Math.max(Math.PI / 2 - half, Math.abs(off)))
-    : Math.PI / 2;
-  return ship.heading + side * size;
+  const size = Math.min(Math.PI / 2 + half, Math.max(Math.PI / 2 - half, Math.abs(off)));
+  return ship.heading + (off < 0 ? -size : size);
+}
+
+/**
+ * The absolute angle a shot leaves at. Dragged, it goes there, or to a ship close to that; else to
+ * where the nearest of `foes` that a side can reach will be.
+ */
+export function fireAngle(ship: Ship, foes: ReadonlyArray<Foe>): number {
+  const { speed, range, help } = PIRATES.shot;
+  const all = meetings(ship.pos, speed, foes, Infinity).sort((a, b) => a.away - b.away);
+  const ways = all.filter(
+    (w) =>
+      w.away < range + PIRATES.radius &&
+      Math.abs(angleDelta(w.angle, fromSide(ship, w.angle))) < 1e-6,
+  );
+  if (ship.aim) {
+    return helped(fromSide(ship, Math.atan2(ship.aim.y, ship.aim.x)), ways, help);
+  }
+  const nearest = ways.at(0) ?? all.at(0);
+  return nearest ? fromSide(ship, nearest.angle) : ship.heading + Math.PI / 2;
 }
 
 export function ramDamage(speed: number): 1 | 2 | 3 {
@@ -97,8 +138,8 @@ export function startRam(ship: Ship): void {
   }
 }
 
-/** Runs a ship's timers, steers it and moves it for `dt`. */
-export function sail(ship: Ship, dt: number): void {
+/** Runs a ship's timers, steers it and moves it for `dt`; it may ram the `foes`. */
+export function sail(ship: Ship, dt: number, foes: ReadonlyArray<Foe> = []): void {
   const { ram } = PIRATES;
   ship.reload = Math.max(0, ship.reload - dt);
   ship.air = Math.max(0, ship.air - dt);
@@ -116,22 +157,25 @@ export function sail(ship: Ship, dt: number): void {
   if (ship.stunned > 0) {
     ship.stunned = Math.max(0, ship.stunned - dt);
   } else if (ship.air === 0) {
-    steer(ship, dt);
+    steer(ship, dt, foes);
   }
   ship.pos.x += ship.vel.x * dt;
   ship.pos.y += ship.vel.y * dt;
 }
 
 /** Turns toward the stick, and pulls the velocity toward the bow as far as the ship grips. */
-function steer(ship: Ship, dt: number): void {
+function steer(ship: Ship, dt: number, foes: ReadonlyArray<Foe>): void {
   const { sail: sailing, ram } = PIRATES;
   const { stick } = ship;
   const push = Math.hypot(stick.x, stick.y);
-  if (push > 0) {
-    const turn = (ship.ramming ? ram.turn : sailing.turn) * dt;
-    const off = angleDelta(ship.heading, Math.atan2(stick.y, stick.x));
-    ship.heading += Math.max(-turn, Math.min(turn, off));
+  let way = push > 0 ? Math.atan2(stick.y, stick.x) : ship.heading;
+  if (ship.ramming) {
+    const speed = Math.max(sailing.speed, Math.hypot(ship.vel.x, ship.vel.y));
+    way = helped(way, meetings(ship.pos, speed, foes, ram.near), ram.help);
   }
+  const { turn, grip } = ship.ramming ? ram : sailing;
+  const off = angleDelta(ship.heading, way);
+  ship.heading += Math.max(-turn * dt, Math.min(turn * dt, off));
   const speed =
     (1 - ship.load) *
     (ship.ramming
@@ -139,7 +183,7 @@ function steer(ship: Ship, dt: number): void {
       : sailing.speed * push);
   const dx = Math.cos(ship.heading) * speed - ship.vel.x;
   const dy = Math.sin(ship.heading) * speed - ship.vel.y;
-  const share = Math.min(1, (sailing.grip * dt) / (Math.hypot(dx, dy) || 1));
+  const share = Math.min(1, (grip * dt) / (Math.hypot(dx, dy) || 1));
   ship.vel.x += dx * share;
   ship.vel.y += dy * share;
 }

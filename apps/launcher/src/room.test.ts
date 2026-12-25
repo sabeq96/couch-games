@@ -21,13 +21,17 @@ describe("Room", () => {
     expect(room.leader?.name).toBe("A");
   });
 
-  test("name-taken is case-insensitive and trimmed; existing player untouched", () => {
+  test("a name that is in takes over its player, whatever its case and spaces", () => {
     const room = new Room();
-    room.join("c1", "Ann");
+    joined(room, "Ann", "Bob");
+    const ann = room.players[0];
     const res = room.join("c2", "  ann ");
-    expect(res).toEqual({ ok: false, error: "name-taken" });
-    expect(room.players).toHaveLength(1);
-    expect(room.players[0]?.connId).toBe("c1");
+    expect(res).toEqual({ ok: true, player: ann, replaced: "cAnn" });
+    expect(room.players.map((p) => p.name)).toEqual(["Ann", "Bob"]);
+    expect(ann?.connId).toBe("c2");
+    expect(room.leader?.name).toBe("Ann");
+    room.disconnect("cAnn"); // the old connection is noticed to be dead only now
+    expect(ann?.connId).toBe("c2");
   });
 
   test("disconnect between games removes player and leader moves on", () => {
@@ -69,11 +73,11 @@ describe("Room", () => {
     expect(room.byConn("cA2")?.id).toBe(id);
   });
 
-  test("in-game join with connected name is name-taken, new name is game-running", () => {
+  test("in-game join with a connected name takes over, a new name is game-running", () => {
     const room = new Room();
     joined(room, "A");
     room.startGame();
-    expect(room.join("x", "A")).toEqual({ ok: false, error: "name-taken" });
+    expect(room.join("x", "A")).toMatchObject({ ok: true, replaced: "cA" });
     expect(room.join("y", "Z")).toEqual({ ok: false, error: "game-running" });
   });
 

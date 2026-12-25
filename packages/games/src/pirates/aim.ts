@@ -67,7 +67,7 @@ export function createAim(scene: Scene, match: PirateMatch, colors: Record<strin
         const { mesh, uniforms } = arrows[i];
         mesh.visible = ship.aiming;
         if (ship.aiming) {
-          const angle = fireAngle(ship, match.nearest(ship));
+          const angle = fireAngle(ship, match.foes(ship));
           drawnAt(match, ship, at);
           mesh.position.set(
             at.x + Math.cos(angle) * PIRATES.radius,

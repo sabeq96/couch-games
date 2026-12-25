@@ -14,7 +14,8 @@ describe("slap", () => {
     const front = at("front", reach - 0.05, 0);
     const far = at("far", reach + 0.05, 0);
     const behind = at("behind", -2.5, 0);
-    const aside = at("aside", 0, 2.5);
+    // Its angle goes a little past a right angle.
+    const aside = at("aside", -0.8, 2.5);
     expect(slapTargets(by, [by, front, far, behind, aside])).toEqual([front]);
   });
 

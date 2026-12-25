@@ -1,13 +1,20 @@
 import { Peer } from "peerjs";
 import { peerIdForCode } from "./code.ts";
-import type { HostMessage, PhoneMessage } from "./protocol.ts";
+import { inputSender } from "./inputs.ts";
+import { QUICK_CHANNEL } from "./protocol.ts";
+import type { HostMessage, PhoneMessage, PhonePacket } from "./protocol.ts";
 
 export interface PhoneLink {
-  send(msg: PhoneMessage): void;
+  send(msg: Exclude<PhoneMessage, { type: "input" }>): void;
+  /** Sends an input. One with a `latest` replaces the one before it of that name, so it may be skipped. */
+  input(data: unknown, latest?: string): void;
   onMessage(cb: (msg: HostMessage) => void): void;
   onClose(cb: () => void): void;
   close(): void;
 }
+
+/** ms until joining is given up: on a network that hangs PeerJS never says so. */
+const JOIN_TIMEOUT = 10_000;
 
 export function joinHost(code: string): Promise<PhoneLink> {
   return new Promise((resolve, reject) => {
@@ -23,6 +30,11 @@ export function joinHost(code: string): Promise<PhoneLink> {
       }
     };
 
+    const timeout = setTimeout(() => {
+      peer.destroy();
+      reject(new Error("Connection failed"));
+    }, JOIN_TIMEOUT);
+
     peer.on("error", (error) => {
       // After open only the data connection matters; peer-level errors can be non-fatal.
       if (opened) {
@@ -36,10 +48,22 @@ export function joinHost(code: string): Promise<PhoneLink> {
       const conn = peer.connect(peerIdForCode(code), { reliable: true });
       conn.on("open", () => {
         opened = true;
+        clearTimeout(timeout);
+        const { label, options } = QUICK_CHANNEL;
+        const quick = conn.peerConnection.createDataChannel(label, options);
+        const send = (packet: PhonePacket) => void conn.send(packet);
         resolve({
-          send: (msg) => {
-            void conn.send(msg);
-          },
+          send,
+          input: inputSender(
+            (inputs) => {
+              if (quick.readyState === "open") {
+                quick.send(JSON.stringify(inputs));
+              } else {
+                send({ type: "inputs", inputs });
+              }
+            },
+            (inputs) => send({ type: "inputs", inputs }),
+          ),
           onMessage: (cb) => {
             messageCb = cb;
           },

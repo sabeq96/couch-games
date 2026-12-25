@@ -1,7 +1,8 @@
 import type { Vec2 } from "./track.ts";
-import { KART, DRIFT, BRAKE, JUMP, BLAST } from "./config.ts";
+import { angleDelta } from "./track.ts";
+import { KART, DRIFT, BRAKE, HELP, JUMP, BLAST } from "./config.ts";
 
-export { KART, DRIFT, BRAKE, JUMP, BLAST };
+export { KART, DRIFT, BRAKE, HELP, JUMP, BLAST };
 
 export type ItemKind = "banana" | "bomb" | "rocket" | "shield" | "speed";
 
@@ -15,12 +16,13 @@ export interface Controls {
 export interface Kart {
   id: string;
   pos: Vec2;
+  /** The way it goes, rad. */
   heading: number;
   /** Signed, m/s, + forward. */
   speed: number;
   /** The side it is drifting to; 0 while its wheels grip. */
   drift: -1 | 0 | 1;
-  /** Rad it points further into the turn than it travels. */
+  /** Rad its nose points further into the turn than it goes: only drawn. */
   slip: number;
   /** Bump velocity, decays. */
   push: Vec2;
@@ -102,6 +104,9 @@ function nextSpeed(k: Kart, dt: number): number {
   if (k.hop > 0) {
     return k.speed;
   }
+  if (gas && k.drift !== 0) {
+    return k.speed - DRIFT.slow * dt;
+  }
   if (gas) {
     if (k.speed < 0) {
       return toward(k.speed, 0, KART.brake * dt);
@@ -109,7 +114,6 @@ function nextSpeed(k: Kart, dt: number): number {
     return k.speed + KART.accel * dt;
   }
   if (brake) {
-    // Gentle going forward; backing off from a stop is as quick as ever.
     const slow = k.speed > 0 ? BRAKE.slow : KART.brake;
     return Math.max(-KART.reverseMax, k.speed - slow * dt);
   }
@@ -117,32 +121,39 @@ function nextSpeed(k: Kart, dt: number): number {
 }
 
 function nextDrift(k: Kart): Kart["drift"] {
-  const { steer } = k.controls;
-  const side = steer > 0 ? 1 : -1;
-  const push = Math.abs(steer);
-  if (k.spin > 0 || k.hop > 0) {
+  const { steer, brake } = k.controls;
+  if (!brake || Math.abs(steer) < DRIFT.on || k.spin > 0 || k.hop > 0) {
     return 0;
   }
-  if (side === k.drift && push >= DRIFT.off && k.speed >= DRIFT.end) {
-    return k.drift;
-  }
-  return push >= DRIFT.on && k.speed >= DRIFT.speed ? side : 0;
+  const side = steer > 0 ? 1 : -1;
+  return k.speed >= (side === k.drift ? DRIFT.end : DRIFT.speed) ? side : 0;
 }
 
-/** Rad the kart is heading to run wide of where it points. */
-function slipTarget(k: Kart, steer: number, braking: boolean): number {
-  if (braking) {
-    return steer * BRAKE.slip;
-  }
-  if (k.drift !== 0) {
-    return k.drift * DRIFT.slip;
-  }
-  const fast = Math.max(0, Math.min(1, k.speed / KART.maxSpeed));
-  return k.spin > 0 || k.hop > 0 ? 0 : steer * fast * KART.slide;
+/** Rad/s a kart turns at full stick, by its speed: gentler when fast. */
+export function turnRate(speed: number): number {
+  const s = Math.abs(speed);
+  const rate = KART.turnLow + (KART.turnHigh - KART.turnLow) * Math.min(1, s / KART.maxSpeed);
+  return rate * Math.min(1, s / 4) * Math.sign(speed);
 }
 
-/** Advances one kart by `dt` seconds of driving. Mutates `k`. */
-export function driveKart(k: Kart, dt: number, offRoad: boolean): void {
+/** How much of its turn a kart gets with a player's help, on a road that goes `way` rad. */
+export function helpedTurn(k: Kart, way: number): number {
+  const off = angleDelta(way, k.heading);
+  const wide = k.cut === null ? HELP.wide : HELP.boardWide;
+  return off * k.controls.steer > 0 && Math.abs(off) > wide ? HELP.share : 1;
+}
+
+/** Straightens a kart whose player steers nowhere along the road, which goes `way` rad. */
+export function straighten(k: Kart, way: number, dt: number): void {
+  const off = angleDelta(k.heading, way);
+  const idle = Math.abs(k.controls.steer) < KART.deadZone && k.spin <= 0 && k.hop <= 0;
+  if (idle && grounded(k) && k.speed > 0 && Math.abs(off) < HELP.within) {
+    k.heading += Math.max(-HELP.turn * dt, Math.min(HELP.turn * dt, off));
+  }
+}
+
+/** Advances one kart by `dt` seconds of driving, turning `turn` times as hard. Mutates `k`. */
+export function driveKart(k: Kart, dt: number, offRoad: boolean, turn = 1): void {
   if (k.air > 0) {
     // Airborne: the kart keeps its speed and heading.
     k.air = Math.max(0, k.air - dt);
@@ -154,23 +165,15 @@ export function driveKart(k: Kart, dt: number, offRoad: boolean): void {
     k.speed = speed > cap ? Math.max(cap, Math.min(speed, k.speed - KART.brake * dt)) : speed;
 
     k.drift = nextDrift(k);
-    const { gas, brake } = k.controls;
-    const steady = k.spin <= 0 && k.hop <= 0;
-    const steer = Math.abs(k.controls.steer) < KART.deadZone ? 0 : k.controls.steer;
-    const braking = steady && brake && !gas && k.speed >= BRAKE.speed;
-    k.slip = toward(k.slip, slipTarget(k, steer, braking), (DRIFT.slip / DRIFT.ease) * dt);
-    if (steady) {
-      const s = Math.abs(k.speed);
-      const rate = KART.turnLow + (KART.turnHigh - KART.turnLow) * Math.min(1, s / KART.maxSpeed);
-      const grip = braking ? BRAKE.turn : k.drift === 0 ? 1 : DRIFT.turn;
-      k.heading += steer * rate * grip * Math.min(1, s / 4) * Math.sign(k.speed) * dt;
+    k.slip = toward(k.slip, k.drift * DRIFT.slip, (DRIFT.slip / DRIFT.ease) * dt);
+    if (k.spin <= 0 && k.hop <= 0) {
+      const steer = Math.abs(k.controls.steer) < KART.deadZone ? 0 : k.controls.steer;
+      k.heading += steer * turnRate(k.speed) * (k.drift === 0 ? 1 : DRIFT.turn) * turn * dt;
     }
   }
 
-  // A sliding kart travels a little outward of where it points.
-  const course = k.heading - k.slip;
-  k.pos.x += (Math.cos(course) * k.speed + k.push.x) * dt;
-  k.pos.y += (Math.sin(course) * k.speed + k.push.y) * dt;
+  k.pos.x += (Math.cos(k.heading) * k.speed + k.push.x) * dt;
+  k.pos.y += (Math.sin(k.heading) * k.speed + k.push.y) * dt;
   const decay = Math.exp(-KART.pushDecay * dt);
   k.push.x *= decay;
   k.push.y *= decay;

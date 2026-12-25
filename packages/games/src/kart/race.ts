@@ -1,6 +1,16 @@
 import type { GameResult } from "../types.ts";
 import type { ItemKind, Kart } from "./kart.ts";
-import { BLAST, JUMP, KART, driveKart, grounded, newKart } from "./kart.ts";
+import {
+  BLAST,
+  HELP,
+  JUMP,
+  KART,
+  driveKart,
+  grounded,
+  helpedTurn,
+  newKart,
+  straighten,
+} from "./kart.ts";
 import { ITEM, rollItem } from "./items.ts";
 import type { Vec2 } from "./track.ts";
 import {
@@ -247,7 +257,15 @@ export class Race {
       }
       const before = { along: k.along, cut: k.cut };
       // Off-road from the previous substep's position, so each substep locates a kart once.
-      driveKart(k, dt, k.cut === null && Math.abs(k.lateral) > TRACK.width / 2);
+      const offRoad = k.cut === null && Math.abs(k.lateral) > TRACK.width / 2;
+      if (this.players.includes(k)) {
+        const way = this.wayOf(k);
+        // Not while backing out of somewhere or going the wrong way on purpose.
+        driveKart(k, dt, offRoad, k.speed > 0 ? helpedTurn(k, way) : 1);
+        straighten(k, way, dt);
+      } else {
+        driveKart(k, dt, offRoad);
+      }
       this.locateKart(k, dt);
       this.jumps(k, before);
       this.pads(k);
@@ -265,6 +283,19 @@ export class Race {
       this.phase = "done";
       this.events.push({ type: "end" });
     }
+  }
+
+  /** The way ahead of a kart, rad: along the board to its middle, or along the road. */
+  private wayOf(k: Kart): number {
+    if (k.cut !== null) {
+      return cutPointAt(k.cut).heading - k.lateral * HELP.centre;
+    }
+    const road = pointAt(k.along).heading;
+    const past = alongDelta(SHORTCUT.from, k.along);
+    const board = cutPointAt(Math.max(0, past)).heading;
+    const off = (way: number) => Math.abs(angleDelta(k.heading, way));
+    // Where the board leaves the road, one that heads for it is left to choose.
+    return past > 0 && past < 40 && off(board) < off(road) ? k.heading : road;
   }
 
   /**
@@ -346,6 +377,11 @@ export class Race {
         : before.cut !== null && before.cut < SHORTCUT.jump.lip && SHORTCUT.jump.lip <= k.cut;
     if (crossed) {
       k.air = k.flight = k.speed * (k.cut === null ? JUMP.hopPerSpeed : JUMP.airPerSpeed);
+      if (k.cut !== null) {
+        // The ramp lines it up with the middle of the board where it comes down.
+        const down = cutPointAt(k.cut + k.speed * k.flight).pos;
+        k.heading = Math.atan2(down.y - k.pos.y, down.x - k.pos.x);
+      }
       this.events.push({ type: "jump", kartId: k.id });
     } else if (this.inHole(k)) {
       this.fall(k);
@@ -435,10 +471,25 @@ export class Race {
       return lateral;
     }
     const side = Math.sign(lateral);
-    k.pos = offset(along, side * limit).pos;
+    const { pos, heading } = offset(along, side * limit);
+    k.pos = pos;
     // Inward: toward the centre line, which is `limit` m away.
     const centre = offset(along, 0).pos;
-    bounce(k, (centre.x - k.pos.x) / limit, (centre.y - k.pos.y) / limit);
+    // How squarely it ran into the fence, 0…1; going along the road it is also turned back along it.
+    const off = angleDelta(k.heading, heading);
+    const square = Math.abs(Math.sin(off));
+    const [graze, headOn] = RACE.fenceKeep;
+    const push = RACE.bump * (0.4 + 0.6 * square);
+    bounce(
+      k,
+      (centre.x - k.pos.x) / limit,
+      (centre.y - k.pos.y) / limit,
+      push,
+      graze + (headOn - graze) * square,
+    );
+    if (k.air === 0 && Math.cos(off) > 0) {
+      k.heading += Math.max(-RACE.fenceTurn, Math.min(RACE.fenceTurn, off));
+    }
     this.bumpEvent(`fence\n${k.id}`, offset(along, side * FENCE.offset).pos);
     return side * limit;
   }

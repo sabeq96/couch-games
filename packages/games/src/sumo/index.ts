@@ -5,6 +5,7 @@ import { CONDITION_CHOICES, conditionsOf } from "../home/preview.ts";
 import { Vector3 } from "three";
 import { botPlayers, createBots } from "./bots.ts";
 import { config } from "./config.ts";
+import { cueOf } from "./cues.ts";
 import { createHud } from "./hud.ts";
 import { menu } from "./menu.ts";
 import { SumoMatch } from "./match.ts";
@@ -12,7 +13,15 @@ import { MODELS } from "./models.ts";
 import { paceOf } from "./pace.ts";
 import { createRenderer } from "./render.ts";
 
-function createMatch({ container, entrants, botIds, picked, camera, hud: shown }: Stage): Match {
+function createMatch({
+  container,
+  entrants,
+  botIds,
+  picked,
+  camera,
+  hud: shown,
+  play,
+}: Stage): Match {
   const match = new SumoMatch(entrants.map((e) => e.id));
   const driveBots = createBots(match, botIds);
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -35,6 +44,7 @@ function createMatch({ container, entrants, botIds, picked, camera, hud: shown }
       driveBots(dt);
       match.update(dt);
       const events = match.takeEvents();
+      events.forEach((e) => play(cueOf(e)));
       for (const e of events) {
         if (e.type === "win") {
           sinceEnd = 0;

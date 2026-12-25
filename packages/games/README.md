@@ -45,7 +45,7 @@ Games share one home: `src/home/` picks a match's weather and time of day (`cond
 
 A game's music and effects are in its `sound.ts`, as a `GameSound`: a song written as plain data (chords and melody as text) and effects made of a few sweeps of a wave. `src/sound/` is what they share, on [Tone.js](https://tonejs.github.io/): `song.ts` turns a song into notes (pure), `band.ts` plays them, `effects.ts` has the building blocks, and `menu.ts` is the menu's own sound. There are no audio files. `@couch/games/sound` lists them all.
 
-No game plays its sound yet; only the [dev app](../../apps/dev/README.md) does.
+A game's `cues.ts` says which effect goes with an event of its match, and the match calls the stage's `play` with it. The launcher plays the song and the effects (`createSpeaker`); a game does not know whether anyone listens.
 
 ### One runner
 
@@ -68,7 +68,7 @@ The values worth tuning are in each game's `config.ts`, and only there: the rule
 
 ### Adding a game
 
-1. Make `src/<game>/` with an `index.ts` that exports `defineGame({...})`, using an existing layout, a `config.ts`, a `menu.ts` with its manual and box, and a `sound.ts`.
+1. Make `src/<game>/` with an `index.ts` that exports `defineGame({...})`, using an existing layout, a `config.ts`, a `menu.ts` with its manual and box, a `sound.ts` and a `cues.ts`.
 2. Add it to the lists in `src/index.ts`, `src/sound/index.ts` and, if it has models, `src/assetList.ts`. Those are apart so that the launcher does not load sound or the model list.
 3. Give it a `README.md` with its features, controls, code layout and words, and link it above.
 

@@ -124,6 +124,16 @@ export function hurry(ball: Ball, factor: number): void {
   ball.drift /= factor ** 2;
 }
 
+/** Where and in how many seconds the falling ball is `height` m up; null if it is not again. */
+export function meeting({ pos, vel, gravity, drift }: Ball, height: number): Landing | null {
+  const square = vel.y ** 2 + 2 * gravity * (pos.y - height);
+  const time = (vel.y + Math.sqrt(Math.max(0, square))) / gravity;
+  if (square < 0 || time < 0) {
+    return null;
+  }
+  return { x: pos.x + vel.x * time, z: pos.z + vel.z * time + (drift * time * time) / 2, time };
+}
+
 /** Looks ahead to where the ball will touch the sand. */
 export function landing(ball: Ball): Landing {
   const flight = { ...ball, pos: { ...ball.pos }, vel: { ...ball.vel } };

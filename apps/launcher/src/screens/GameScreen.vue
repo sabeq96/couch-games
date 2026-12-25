@@ -2,6 +2,7 @@
 import { onMounted, useTemplateRef } from "vue";
 import { games } from "@couch/games";
 import type { Session } from "../session.ts";
+import { playEffect } from "../sound.ts";
 
 const props = defineProps<{ session: Session }>();
 const container = useTemplateRef<HTMLElement>("container");
@@ -16,6 +17,7 @@ onMounted(() => {
       container: container.value,
       players: props.session.playing,
       end: props.session.finish,
+      play: (effect) => playEffect(def.id, effect),
     }),
   );
 });

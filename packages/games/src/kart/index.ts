@@ -5,6 +5,7 @@ import { pickConditions } from "../home/conditions.ts";
 import { CONDITION_CHOICES, conditionsOf } from "../home/preview.ts";
 import { botPlayers, createBots } from "./bots.ts";
 import { config } from "./config.ts";
+import { cueOf } from "./cues.ts";
 import { createHud } from "./hud.ts";
 import { menu } from "./menu.ts";
 import { placeLabels } from "./labels.ts";
@@ -21,7 +22,15 @@ const END_DELAY = 2; // s the finished race stays visible
 /** m up from which the haze, rain and near grass would only be in the way of a free camera. */
 const HIGH = 60;
 
-function createMatch({ container, entrants, botIds, picked, camera, hud: shown }: Stage): Match {
+function createMatch({
+  container,
+  entrants,
+  botIds,
+  picked,
+  camera,
+  hud: shown,
+  play,
+}: Stage): Match {
   const people = entrants.filter((e) => !botIds.includes(e.id));
   // With bots only, the first one counts as the player, who the others race against.
   const players = (people.length > 0 ? people : entrants.slice(0, 1)).map((e) => e.id);
@@ -77,10 +86,24 @@ function createMatch({ container, entrants, botIds, picked, camera, hud: shown }
     }
     const list: Array<View> = layout.karts.map((rect, i) => {
       const { camera: chase } = chases[i];
-      return { camera: chase, rect, before: () => world.aim(chase.position) };
+      return {
+        camera: chase,
+        rect,
+        before() {
+          world.aim(chase.position);
+          drawn.clear(chase.position);
+        },
+      };
     });
     if (layout.overview) {
-      list.push({ camera: overview, rect: layout.overview, before: () => world.aim(null) });
+      list.push({
+        camera: overview,
+        rect: layout.overview,
+        before() {
+          world.aim(null);
+          drawn.clear(null);
+        },
+      });
     }
     return list;
   };
@@ -88,6 +111,8 @@ function createMatch({ container, entrants, botIds, picked, camera, hud: shown }
   picture.prepare(free ?? chases[0].camera);
 
   let sinceEnd: number | null = null;
+  /** Which players were drifting and boosting in the last frame, to hear each start. */
+  let before = race.players.map(() => ({ drift: false, boost: false }));
 
   return {
     input: (playerId, data) => race.input(playerId, data),
@@ -96,6 +121,16 @@ function createMatch({ container, entrants, botIds, picked, camera, hud: shown }
       race.update(dt);
       const events = race.takeEvents();
       hud?.update(events, dt);
+      for (const e of events) {
+        play(cueOf(e, race));
+      }
+      const doing = race.players.map((k) => ({ drift: k.drift !== 0, boost: k.boost > 0 }));
+      for (const what of ["drift", "boost"] as const) {
+        if (doing.some((d, i) => d[what] && !before[i][what])) {
+          play(what);
+        }
+      }
+      before = doing;
       const poses = drawn.update(events, dt);
       race.players.forEach((k, i) => {
         chases[i].follow(k, dt, poses[i].lift);

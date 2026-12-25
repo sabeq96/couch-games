@@ -7,7 +7,7 @@ import { DIVE, PLAYER, fromBody } from "./player.ts";
 import type { Player } from "./player.ts";
 import { TOUCH, across, nearest } from "./touch.ts";
 import type { Touches } from "./touch.ts";
-import { ATTACK, BLOCK } from "./config.ts";
+import { ATTACK, BLOCK, MATCH } from "./config.ts";
 
 export { ATTACK, BLOCK };
 
@@ -41,16 +41,58 @@ export const spikePower = (p: Player): number => Math.max(0, 1 - Math.abs(p.vy) 
 const mayPlay = (p: Player, ball: Ball, touches: Touches): boolean =>
   p.id !== touches.last && p.team === sideOf(ball.pos.x);
 
+/**
+ * Whether the hand of someone in the air reaches the ball `t` s from now, on their side of the net and no
+ * less than `above` m over their feet.
+ */
+function reaches(p: Player, { pos, vel, gravity, drift }: Ball, t: number, above = 0): boolean {
+  const hand = p.y + p.vy * t - (BALL.gravity * t * t) / 2 + PLAYER.height;
+  const at = {
+    x: pos.x + vel.x * t,
+    y: pos.y + vel.y * t - (gravity * t * t) / 2,
+    z: pos.z + vel.z * t + (drift * t * t) / 2,
+  };
+  return (
+    sideOf(at.x) === p.team &&
+    at.y > hand - PLAYER.height + above &&
+    Math.hypot(across(p, at), at.y - hand) <= ATTACK.reach
+  );
+}
+
+/** Whether the jump is at its best: near enough to the top. */
+export const atBest = (p: Player): boolean => Math.abs(p.vy) / BALL.gravity <= ATTACK.perfect;
+
+/**
+ * Whether the swing is held back: on the way up, with the ball still in reach at the best of the jump, and
+ * not so low by then that it would have been bumped.
+ */
+function waits(p: Player, ball: Ball): boolean {
+  const t = p.vy / BALL.gravity - ATTACK.perfect;
+  return t > 0 && reaches(p, ball, t, PLAYER.jumpPass + BALL.radius);
+}
+
+/** Whether someone on the sand meets the ball in the air if they jump now. */
+export function meets(p: Player, ball: Ball): boolean {
+  const up = { ...p, y: 0, vy: PLAYER.jump };
+  const top = PLAYER.jump / BALL.gravity;
+  for (let t = top / 2; t <= top * ATTACK.latest; t += MATCH.step) {
+    if (reaches(up, ball, t)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Who attacks the ball now: the nearest of those who pressed A and reach it. */
 export function spiker(players: Array<Player>, ball: Ball, touches: Touches): Player | undefined {
-  const { pos } = ball;
   return nearest(
     players.filter(
       (p) =>
         p.mode === "air" &&
-        p.armed > 0 &&
+        p.armed &&
         mayPlay(p, ball, touches) &&
-        Math.hypot(across(p, pos), pos.y - p.y - PLAYER.height) <= ATTACK.reach,
+        reaches(p, ball, 0) &&
+        !waits(p, ball),
     ),
     ball,
   );

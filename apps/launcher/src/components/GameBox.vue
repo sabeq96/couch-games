@@ -24,8 +24,7 @@ defineProps<{ game: GameDefinition; picked: boolean }>();
 <style scoped>
 .game-box {
   display: flex;
-  flex: 1;
-  min-width: 0;
+  min-width: calc(27 * var(--u)); /* a bit wider than square */
   height: calc(24 * var(--u));
   flex-direction: column;
   gap: calc(1.1 * var(--u));
@@ -67,11 +66,9 @@ defineProps<{ game: GameDefinition; picked: boolean }>();
   color: var(--wood);
 }
 .name {
-  overflow: hidden;
   font-size: calc(3.2 * var(--u));
   font-weight: 900;
   line-height: 1.1;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .players {

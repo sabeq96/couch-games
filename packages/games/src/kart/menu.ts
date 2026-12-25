@@ -4,9 +4,9 @@ import type { GameDefinition } from "../types.ts";
 export const menu: Pick<GameDefinition, "manual" | "box"> = {
   manual: `Controls
 Stick: steer
-Push it far: drift
 Hold A: gas
 Hold B: brake, then reverse
+B in a turn: drift
 X: use your item
 
 The game

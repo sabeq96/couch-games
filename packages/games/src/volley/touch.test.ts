@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { BALL, landing } from "./ball.ts";
 import type { Ball } from "./ball.ts";
-import { COURT, sideOf } from "./court.ts";
+import { COURT, isIn, sideOf } from "./court.ts";
 import { NET_GAP, PLAYER, newPlayer } from "./player.ts";
 import type { Player } from "./player.ts";
 import {
@@ -117,8 +117,9 @@ const coming = (x: number, z: number) => falling(-4 + x, z);
 
 describe("receive", () => {
   const mate = at("c", -5, 2);
-  const still = { ...at("a", -4, 0), stillFor: TOUCH.still };
-  it("is perfect from a player still under it: high, to the team mate's side by the net", () => {
+  const still = at("a", -4, 0);
+
+  it("is perfect from a player right under it: high, to the team mate's side by the net", () => {
     expect(receive(still, mate, coming(TOUCH.sweet - 0.05, 0))).toEqual({
       to: { x: -TOUCH.netSpot, z: 2 },
       flight: TOUCH.perfectFlight,
@@ -126,8 +127,8 @@ describe("receive", () => {
     });
   });
 
-  it("is a plain pass to the team mate from a player on the move under it", () => {
-    expect(receive({ ...still, stillFor: 0 }, mate, coming(0, 0))).toEqual({
+  it("is a plain pass to the team mate from a shaken player", () => {
+    expect(receive(still, mate, coming(0, 0), true)).toEqual({
       to: { x: -5, z: 2 },
       flight: TOUCH.flight,
       clean: false,
@@ -143,6 +144,11 @@ describe("receive", () => {
     expect(further.to.z).toBeLessThan(off.to.z);
     expect(further.flight).toBeLessThan(off.flight);
     expect(further.flight).toBeGreaterThanOrEqual(TOUCH.low);
+  });
+
+  it("never drifts out over a line", () => {
+    const { to } = receive(still, at("c", -7.5, 3.5), coming(-1, 1));
+    expect(isIn(to.x, to.z)).toBe(true);
   });
 
   it("never sends a pass over the net, however far off", () => {

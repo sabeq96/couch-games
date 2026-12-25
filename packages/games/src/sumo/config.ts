@@ -13,44 +13,59 @@ export const SUMO = {
   startRadius: 7.2,
   /** Any speed after a shove or a bounce. */
   maxSpeed: 22,
-  walk: { speed: 4, turn: 10 },
-  /** `full` = s to full power; held past `dizzyAfter` he is stunned. */
-  charge: { creep: 0.6, turn: 5, full: 1, dizzyAfter: 1.5 },
-  launch: { min: 8, max: 18 },
-  roll: { drag: 11, endSpeed: 3.5 },
-  recover: 0.45,
+  walk: { speed: 5, turn: 20 },
+  /** `full` = s to full power; held past `dizzyAfter` he is stunned for `dizzy` s. */
+  charge: { creep: 1.2, turn: 14, full: 0.8, dizzyAfter: 2.5, dizzy: 1 },
+  /** A press of A let go while he was busy still counts if he is free again within this many s. */
+  patience: 0.4,
+  launch: { min: 10, max: 18 },
+  /** A roll that would miss something up to `reach` m away by less than `angle` goes straight at it. */
+  assist: { angle: (40 * Math.PI) / 180, reach: 10 },
+  /**
+   * Heading over an edge less than `brink` m away, a roll digs its heels in: it slows by `brake`
+   * instead of `drag`, so only a fast one goes off.
+   */
+  roll: { drag: 11, endSpeed: 3.5, brink: 3, brake: 40 },
+  recover: 0.2,
   /** `mass` = how hard a stunned wrestler is to push. */
   stun: { time: 2, mass: 0.6 },
   /**
    * `hit` = what the hardest hit adds. A hit sends him `base` + `gain` × meter times as fast; a full
    * meter stuns and drops to `after`.
    */
-  meter: { hit: 0.3, base: 0.8, gain: 1.2, after: 0.5 },
+  meter: { hit: 0.3, base: 0.9, gain: 1.35, after: 0.5 },
   /**
    * In the first `window` s of a charge, hits from within `angle` of his heading are blocked and
    * whoever rolled into him is stunned.
    */
-  guard: { angle: (70 * Math.PI) / 180, window: 0.4, mass: 8, bounce: 0.5 },
+  guard: { angle: (100 * Math.PI) / 180, window: 0.5, mass: 8, bounce: 0.5 },
   /**
    * A tap shorter than `tap` s. It reaches `reach` m beyond the two bodies and `angle` to either
    * side, sends at `speed`, adds `meter`, and keeps the slapper busy for `time`.
    */
-  slap: { tap: 0.2, reach: 1.2, angle: Math.PI / 3, speed: 5, meter: 0.06, time: 0.35 },
+  slap: { tap: 0.3, reach: 1.8, angle: (100 * Math.PI) / 180, speed: 5, meter: 0.06, time: 0.25 },
   /**
-   * A grabber holds for `time` s, swinging the victim `spins` times round at `hold` of their two
+   * A roll gets hold of a stunned wrestler from `reach` m off, pulling him in within `pull` s. The
+   * grabber holds for `time` s, swinging the victim `spins` times round at `hold` of their two
    * radii, then throws `far` + `farMeter` × meter metres in `flight` s.
    */
-  grab: { time: 1, spins: 2, hold: 0.8, flight: 0.6, far: 9, farMeter: 9 },
-  /** How fast (m/s²) feet can change the velocity: normally, after a shove. */
-  grip: { walk: 30, knocked: 8.5 },
+  grab: { reach: 0.8, pull: 0.2, time: 1, spins: 2, hold: 0.8, flight: 0.6, far: 9, farMeter: 9 },
+  /**
+   * How fast (m/s²) feet can change the velocity: normally, after a shove. He finds them again once he
+   * slides no faster than `found` m/s.
+   */
+  grip: { walk: 60, knocked: 8.5, found: 4 },
   /** Contacts slower than `minSpeed` only push. `bounce` = share of the speed that comes back. */
   shove: { minSpeed: 1, bounce: 0.2 },
   /** Walking stops this far inside the edge. */
   rim: 0.3,
   fall: { gravity: 25, gone: -30 },
   credit: 4,
-  /** A roll leaves a mushroom `bounce` times as fast; anyone else who walks into one, at `kick` m/s. */
-  mushroom: { radius: 1.05, bounce: 1.35, kick: 6, turn: 0.35 },
+  /**
+   * A roll leaves a mushroom `bounce` times as fast; anyone else who walks into one, at `kick` m/s,
+   * off their feet for `stagger` s.
+   */
+  mushroom: { radius: 1.05, bounce: 1.35, kick: 6, stagger: 0.3, turn: 0.35 },
   /** When the outer section falls, and how long before that it warns. */
   platform: { dropAt: 180, warning: 3 },
 };

@@ -10,7 +10,7 @@ What the whole system does for the people on the couch: features that need the l
 - **Start game.** As the leader I want to press A on a highlighted game once enough players have joined so that it begins on every playing phone.
 - **Quit game.** As the leader I want a Quit button with confirmation during any game so that I can stop a game and return to Home.
 - **One room per evening.** As a player I want to stay connected across games so that nobody rescans between rounds.
-- **Rejoin by name.** As a player who dropped during a game I want to rejoin with the same name so that I get my slot back.
+- **Rejoin by name.** As a player whose phone dropped or fell asleep during a game I want it to join again by itself, or to join from any phone with the same name, so that I get my slot back. A name that is in goes to the phone that joined last.
 - **Leaving frees the slot.** As a player who leaves between games I want my slot freed (and leadership passed on if I was the leader) so that others can join or play.
 - **Overflow players wait.** As a player beyond a game's `maxPlayers` I want to see "Waiting for the next game" so that I know I'm not playing this round.
 - **Player colours.** As a player I want my own colour in the lobby and in every game so that I can spot myself at a glance; I keep it all evening and get it back if I rejoin.

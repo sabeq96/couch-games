@@ -5,7 +5,7 @@ import type { BufferGeometry, InstancedMesh, Matrix4 } from "three";
 import type { Conditions } from "../home/conditions.ts";
 import { mergeModel } from "../home/model.ts";
 import { toyMaterial } from "../look.ts";
-import { SHADOW, copies, stand } from "./mesh.ts";
+import { copies, stand } from "./mesh.ts";
 import { MODELS } from "./models.ts";
 import type { Model } from "./models.ts";
 import type { Air, Chunks } from "./shader.ts";
@@ -86,14 +86,14 @@ export function buildPieces({ time }: Conditions, air: Air): SetPieces {
     const at: Array<Matrix4> = [stand(x, 0, y, heading, size)];
     const shines = (part: string) => time === "night" && LIT.has(part);
     instanced.push(
-      copies(
+      ...copies(
         shape(model, (p) => !shines(p)),
         matte,
         at,
       ),
     );
     if ([...MODELS.get(model).keys()].some(shines)) {
-      instanced.push(copies(shape(model, shines), lit, at, false));
+      instanced.push(...copies(shape(model, shines), lit, at, false));
     }
   }
 
@@ -124,8 +124,7 @@ export function buildPieces({ time }: Conditions, air: Air): SetPieces {
     matte,
     [line],
   );
-  posts.layers.enable(SHADOW.still);
-  instanced.push(posts);
+  instanced.push(...posts);
   swaying(
     "washing",
     shape("washing_line", isCloth).applyMatrix4(line),

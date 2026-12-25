@@ -6,8 +6,8 @@ import { stackHeight } from "./drawn.ts";
 import type { Drawn } from "./drawn.ts";
 import type { Ship } from "./ship.ts";
 
-const PIP = { size: 0.5, gap: 0.14, up: 4.4, room: 1.6 };
-const WIDTH = PIRATES.health * (PIP.size + PIP.gap) - PIP.gap;
+const PIP = { width: 1.1, height: 0.5, gap: 0.2, up: 4.4, room: 1.6 };
+const WIDTH = PIRATES.health * (PIP.width + PIP.gap) - PIP.gap;
 
 const flat = (color: string, opacity = 1) =>
   new MeshBasicMaterial({
@@ -32,14 +32,14 @@ export function createMarks(scene: Scene, match: PirateMatch) {
     empty: flat("#1a2233", 0.75),
     bar: flat("#ffcf3f"),
   };
-  const pip = new PlaneGeometry(PIP.size, PIP.size);
+  const pip = new PlaneGeometry(PIP.width, PIP.height);
   const bar = new PlaneGeometry(1, 0.24).translate(0.5, 0, 0);
 
   const each = match.ships.map(() => {
     const over = new Group();
     const pips = Array.from({ length: PIRATES.health }, (_, i) => {
       const mesh = add(over, pip, materials.full, 11);
-      mesh.position.x = i * (PIP.size + PIP.gap) - (WIDTH - PIP.size) / 2;
+      mesh.position.x = i * (PIP.width + PIP.gap) - (WIDTH - PIP.width) / 2;
       return mesh;
     });
     const back = add(over, bar, materials.empty, 10);

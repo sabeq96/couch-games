@@ -48,12 +48,12 @@ interface Touch {
   preventDefault: () => void;
   currentTarget: {
     setPointerCapture: () => void;
-    getBoundingClientRect: () => { left: number; top: number };
+    getBoundingClientRect: () => { left: number; top: number; width: number; height: number };
   };
 }
 const isHandler = (value: unknown): value is (event: Touch) => void => typeof value === "function";
 
-/** Puts finger `pointerId` down on a half, or moves it there. */
+/** Puts finger `pointerId` down on a half, or moves it there; the middle of the half is at 0. */
 function touch(root: Fake, pad: string, type: string, pointerId: number, x: number) {
   const half = all(root).find((el) => el.props.get("data-pad") === pad)!;
   const handler = half.props.get(type);
@@ -66,7 +66,7 @@ function touch(root: Fake, pad: string, type: string, pointerId: number, x: numb
       preventDefault: () => {},
       currentTarget: {
         setPointerCapture: () => {},
-        getBoundingClientRect: () => ({ left: 0, top: 0 }),
+        getBoundingClientRect: () => ({ left: -200, top: -150, width: 400, height: 300 }),
       },
     });
   }
@@ -92,8 +92,7 @@ function mount(layout: Component) {
 
 function holdStickAndA() {
   mount(StickLayout);
-  touch(root, "stick", "onPointerdown", 1, 0);
-  touch(root, "stick", "onPointermove", 1, 64);
+  touch(root, "stick", "onPointerdown", 1, 64);
   touch(root, "a", "onPointerdown", 2, 0);
 }
 
@@ -176,11 +175,23 @@ it("dpad sends each press once and never a release, as the menu expects", () => 
   }
 });
 
+it("the stick points from the middle of its half to the thumb, from the first touch on", () => {
+  mount(StickLayout);
+  const { calls } = vi.mocked(sendInput).mock;
+  touch(root, "stick", "onPointerdown", 1, -150);
+  expect(calls).toEqual([[{ stick: { x: -1, y: 0 } }]]);
+  vi.advanceTimersByTime(100);
+  touch(root, "stick", "onPointermove", 1, 64);
+  expect(calls.at(-1)).toEqual([{ stick: { x: 1, y: 0 } }]);
+  vi.advanceTimersByTime(100);
+  touch(root, "stick", "onPointermove", 1, 0);
+  expect(calls.at(-1)).toEqual([{ stick: { x: 0, y: 0 } }]);
+});
+
 it("stick-abx sends the stick and the press and release of X, B and A", () => {
   mount(StickAbxLayout);
   const { calls } = vi.mocked(sendInput).mock;
-  touch(root, "stick", "onPointerdown", 1, 0);
-  touch(root, "stick", "onPointermove", 1, 64);
+  touch(root, "stick", "onPointerdown", 1, 64);
   touch(root, "stick", "onPointerup", 1, 64);
   vi.advanceTimersByTime(2000);
   expect(calls).toEqual([[{ stick: { x: 1, y: 0 } }], [{ stick: { x: 0, y: 0 } }]]);
@@ -220,8 +231,7 @@ it("stick-aim sends no aim for a tap", () => {
 
 it.each(leaving)("stick-aim lets go of stick, A and B once when the page %s", (_name, leave) => {
   mount(StickAimLayout);
-  touch(root, "stick", "onPointerdown", 1, 0);
-  touch(root, "stick", "onPointermove", 1, 64);
+  touch(root, "stick", "onPointerdown", 1, 64);
   touch(root, "a", "onPointerdown", 2, 0);
   touch(root, "a", "onPointermove", 2, 64);
   touch(root, "b", "onPointerdown", 3, 0);

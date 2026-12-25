@@ -738,9 +738,9 @@ describe("Race shortcut", () => {
     expect(a.cut).toBeNull();
   });
 
-  it("needs about 80 % of top speed to clear the hole", () => {
-    expect(jump(0.72).types).toContain("fall");
-    expect(jump(0.86).types).not.toContain("fall");
+  it("needs about 70 % of top speed to clear the hole", () => {
+    expect(jump(0.62).types).toContain("fall");
+    expect(jump(0.78).types).not.toContain("fall");
   });
 
   it("drops a slow kart, which starts again before the shortcut at speed 0 with its item", () => {

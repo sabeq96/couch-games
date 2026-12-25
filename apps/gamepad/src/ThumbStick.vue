@@ -10,9 +10,9 @@ const RADIUS = 64; // px of thumb travel from the centre to the rim
 const sender = stickSender((stick) => sendInput({ stick }));
 // Follows the first finger on it, so two thumbs never steal from each other.
 let stickPointer: number | null = null;
-let origin: Point = { x: 0, y: 0 }; // where the thumb landed, in client px
+let origin: Point = { x: 0, y: 0 }; // the middle of the stick, in client px
 
-const base = ref<Point | null>(null); // same place, in px within the left half
+const held = ref(false);
 const knob = ref<Point>({ x: 0, y: 0 });
 
 function stickDown(event: PointerEvent) {
@@ -21,11 +21,11 @@ function stickDown(event: PointerEvent) {
   }
   stickPointer = event.pointerId;
   const rect = (event.currentTarget as Element).getBoundingClientRect();
-  origin = { x: event.clientX, y: event.clientY };
-  base.value = { x: origin.x - rect.left, y: origin.y - rect.top };
-  knob.value = { x: 0, y: 0 };
+  origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  held.value = true;
   // Keeps events coming when the thumb slides off its half.
   (event.currentTarget as Element).setPointerCapture(event.pointerId);
+  stickMove(event);
 }
 
 function stickMove(event: PointerEvent) {
@@ -39,7 +39,7 @@ function stickMove(event: PointerEvent) {
 
 function releaseStick() {
   stickPointer = null;
-  base.value = null;
+  held.value = false;
   knob.value = { x: 0, y: 0 };
   sender.release();
 }
@@ -68,9 +68,8 @@ useLetGo(releaseStick);
       class="pointer-events-none absolute inset-y-0 right-1.5 left-0 rounded-3xl bg-base-300 shadow-[inset_0_6px_16px_rgb(0_0_0/0.45)]"
     ></div>
     <div
-      class="pointer-events-none absolute size-32 -translate-1/2 rounded-full border-4 bg-base-100 shadow-[inset_0_4px_12px_rgb(0_0_0/0.6)]"
-      :class="base ? 'border-primary' : 'border-base-content/15 opacity-60'"
-      :style="base ? { left: `${base.x}px`, top: `${base.y}px` } : { left: '50%', top: '50%' }"
+      class="pointer-events-none absolute top-1/2 left-1/2 size-32 -translate-1/2 rounded-full border-4 bg-base-100 shadow-[inset_0_4px_12px_rgb(0_0_0/0.6)]"
+      :class="held ? 'border-primary' : 'border-base-content/15 opacity-60'"
     >
       <span class="absolute inset-x-0 top-1 text-center text-xs opacity-40">▲</span>
       <span class="absolute inset-x-0 bottom-1 text-center text-xs opacity-40">▼</span>

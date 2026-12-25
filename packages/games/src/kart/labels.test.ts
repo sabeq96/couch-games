@@ -35,6 +35,10 @@ describe("placeLabels", () => {
     expect(labels([-20, LABELS.range + 5])).toEqual([]);
   });
 
+  it("skips a kart that is not drawn because it would fill the view", () => {
+    expect(labels([-3])).toEqual([]);
+  });
+
   it("labels only the nearest karts", () => {
     const shown = labels([40, 10, 30, 20, 35], [0, -5, 0, 5, -6]);
     expect(shown).toHaveLength(LABELS.count);

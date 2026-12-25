@@ -16,6 +16,7 @@ export interface RaceScene {
   world: World;
   /** Moves everything drawn on by `dt` seconds and returns how each kart stands. */
   update(events: Array<RaceEvent>, dt: number): ReturnType<Actors["sync"]>;
+  clear: Actors["clear"];
   dispose(): void;
 }
 
@@ -36,6 +37,7 @@ export function createRaceScene(
   return {
     picture,
     world,
+    clear: (eye) => actors.clear(eye),
     update(events, dt) {
       const poses = actors.sync(dt);
       effects.update(events, poses, dt);

@@ -126,7 +126,8 @@ export function createFx(scene: Scene, match: PirateMatch) {
     }
   };
 
-  const corkShape = new CylinderGeometry(0.34, 0.25, 0.75, 14);
+  const { radius } = PIRATES.shot;
+  const corkShape = new CylinderGeometry(radius, 0.7 * radius, 2.1 * radius, 14);
   const cork = new MeshStandardMaterial({ color: "#d9a566", roughness: 0.9 });
   const corks: Array<Mesh> = [];
 

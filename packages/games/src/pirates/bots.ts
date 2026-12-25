@@ -24,16 +24,18 @@ type Range = readonly [number, number];
 
 const BOT = {
   /** Seconds between looks; between them it keeps doing what it decided. */
-  reaction: [0.25, 0.45] as Range,
+  reaction: [0.4, 0.7] as Range,
+  /** How far it pushes the stick: people can sail faster. */
+  speed: 0.75,
+  /** Seconds it waits with a loaded cannon, and between two rams. */
+  rest: { fire: [0.5, 2] as Range, ram: [4, 8] as Range },
   /** m within which it fires, and how far off (rad) it aims, either way. */
   range: 11,
-  error: 0.2,
+  error: 0.5,
   /** It rams what is this close to its bow (rad) and this near (m), with this much in the bar. */
   ram: { angle: 0.25, near: 9, bar: 0.5 },
   /** m it keeps from an island's shore, beyond its own size. */
   clear: 0.9,
-  /** m by which it finds a chase longer than a trip to a chest nobody has. */
-  chase: 5,
   /** Chests from which it runs instead of hunting for more, and how far it looks ahead then, m. */
   rich: 2,
   flight: 10,
@@ -72,7 +74,7 @@ function inTheWay(from: Vec2, to: Vec2, islands: ReadonlyArray<Island>, clear: n
 }
 
 /** The angle to sail at from `from` to `to`, round the islands. */
-function course(from: Vec2, to: Vec2, islands: ReadonlyArray<Island>): number {
+export function course(from: Vec2, to: Vec2, islands: ReadonlyArray<Island>): number {
   const straight = angleTo(from, to);
   const clear = PIRATES.radius + BOT.clear;
   const island = inTheWay(from, to, islands, clear);
@@ -98,6 +100,9 @@ export function createBots(
   const bots = ids.map((id) => ({
     ship: match.ships.find((s) => s.id === id)!,
     wait: between(BOT.reaction),
+    /** When it fires and rams again. */
+    fires: between(BOT.rest.fire),
+    rams: 0,
   }));
 
   const worth = (id: string) =>
@@ -117,7 +122,7 @@ export function createBots(
       .map((ship) => ({
         pos: ship.pos,
         ship,
-        value: worth(ship.id) / (1 + BOT.chase + apart(me.pos, ship.pos)),
+        value: worth(ship.id) / (1 + apart(me.pos, ship.pos)),
       }));
     return [...loose, ...loaded].sort((a, b) => b.value - a.value).at(0) ?? null;
   }
@@ -142,7 +147,8 @@ export function createBots(
       .reduce((best, p) => (room(p) > room(best) ? p : best));
   }
 
-  function look(me: Ship): void {
+  function look(bot: (typeof bots)[number]): void {
+    const me = bot.ship;
     const send = (data: unknown) => match.input(me.id, data);
     const rich = match.chests.filter((c) => c.holder === me.id).length >= BOT.rich;
     const target = rich ? null : pickTarget(me);
@@ -165,7 +171,9 @@ export function createBots(
         send({ aim: { x: Math.cos(angle), y: Math.sin(angle) } });
       }
       send({ button: "a", down: false });
+      bot.fires = match.time + PIRATES.shot.reload + between(BOT.rest.fire);
     }
+    const ready = match.time >= bot.fires;
     let sideways = false;
     let angle = course(me.pos, target?.pos ?? refuge(me), islands);
     if (clearShot) {
@@ -175,11 +183,12 @@ export function createBots(
         target?.ship === foe &&
         Math.abs(off) < BOT.ram.angle &&
         apart(me.pos, foe.pos) < BOT.ram.near;
-      if (rams && !me.ramming && me.ram >= BOT.ram.bar) {
+      if (rams && !me.ramming && me.ram >= BOT.ram.bar && match.time >= bot.rams) {
         send({ button: "b", down: true });
-      } else if (me.reload === 0 && beside) {
+        bot.rams = match.time + between(BOT.rest.ram);
+      } else if (ready && beside) {
         send({ button: "a", down: true });
-      } else if (me.reload === 0 && target?.ship === foe && !me.ramming) {
+      } else if (ready && target?.ship === foe && !me.ramming) {
         sideways = true;
         const side = off < 0 ? 1 : -1; // the shorter turn that puts it on a side
         angle = me.heading + off + (side * Math.PI) / 2;
@@ -194,7 +203,7 @@ export function createBots(
       const ahead = { x: me.pos.x + Math.cos(angle) * 5, y: me.pos.y + Math.sin(angle) * 5 };
       angle = course(me.pos, ahead, islands);
     }
-    send({ stick: { x: Math.cos(angle), y: Math.sin(angle) } });
+    send({ stick: { x: Math.cos(angle) * BOT.speed, y: Math.sin(angle) * BOT.speed } });
   }
 
   return (dt) => {
@@ -203,7 +212,7 @@ export function createBots(
       if (bot.wait <= 0) {
         bot.wait += between(BOT.reaction);
         if (match.phase === "sail" && bot.ship.sunk === 0) {
-          look(bot.ship);
+          look(bot);
         }
       }
     }

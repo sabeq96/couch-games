@@ -43,8 +43,10 @@ const SCUTTLE = { turn: 0.18, bob: 0.05, speed: 11 };
 /** m above the player's feet of the name over someone lying down. */
 const LOW_TAG = 1;
 const RING = { inner: 0.45, outer: 0.62 };
-/** The landing ring, and the pale rim that keeps it readable on dark and wet sand. */
+/** The landing ring in the colour of whose ball it is, and the dark rim that keeps a pale one readable. */
 const MARK = { inner: 0.36, outer: 0.52, rim: 0.62, dot: 0.13 };
+/** Its colour when the ball is nobody's: on its way out. */
+const NOBODYS = PALETTE.cream;
 /** m above the sand, so that flat things do not flicker: lines, shadows, rings. */
 const FLOOR = { shadow: 0.03, ring: 0.04 };
 const TAG = { wide: 2.4, tall: 0.6, above: 0.45, pixels: 128 };
@@ -127,7 +129,7 @@ function crabModel(keep: (...made: Array<{ dispose(): void }>) => void): Group {
 
 /**
  * The players (with their name, and a floor ring that flashes on a perfect receive), the ball, the shadow straight under each of them,
- * the ring where the ball will come down, and the crab.
+ * the ring where the ball will come down, in the colour of whose ball it is, and the crab.
  */
 export function createPlayers(
   scene: Scene,
@@ -200,7 +202,7 @@ export function createPlayers(
   // It casts no shadow from the sun: that one falls aside and reads as where the ball is.
   const ballShadow = keep(decal(new CircleGeometry(BALL.radius, 24), PALETTE.wood, 0.45));
   const mark = keep(decal(new RingGeometry(MARK.inner, MARK.outer, 32), PALETTE.brick, 0.9));
-  const rim = keep(decal(new RingGeometry(MARK.outer, MARK.rim, 32), PALETTE.cream, 0.95));
+  const rim = keep(decal(new RingGeometry(MARK.outer, MARK.rim, 32), PALETTE.wood, 0.95));
   rim.rotation.x = 0; // it lies in the mark, which is already flat
   // A dot in the middle tells it from the ring that flashes round a player.
   const dot = keep(decal(new CircleGeometry(MARK.dot, 16), PALETTE.brick, 0.9));
@@ -229,7 +231,7 @@ export function createPlayers(
       time += dt;
       players.forEach(({ model, shadow, ring, tag, stars, seen }, i) => {
         const { x, y, z } = drawnPlayer(match, i, at);
-        const { id, mode, heading, armed } = match.players[i];
+        const { id, mode, heading, armed, ready } = match.players[i];
         const far = Math.hypot(x - seen.x, z - seen.z);
         // A longer way than anyone walks in a frame is a new serve, not a step.
         const moved = far > 0.001 && far < 1;
@@ -256,7 +258,7 @@ export function createPlayers(
           heading,
           walked: seen.walked,
           walking: seen.walking,
-          armed: armed > 0,
+          armed: armed || ready,
           swing: seen.swing,
           bump: seen.bump,
           squash: seen.squash,
@@ -286,6 +288,9 @@ export function createPlayers(
       if (mark.visible) {
         const to = landing(match.ball);
         mark.position.set(to.x, FLOOR.ring, to.z);
+        const color = match.taker ? who.get(match.taker.id)!.color : NOBODYS;
+        mark.material.color.set(color);
+        dot.material.color.set(color);
       }
     },
     dispose() {

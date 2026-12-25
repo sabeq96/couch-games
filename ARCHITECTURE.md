@@ -9,7 +9,7 @@ How the workspaces fit together. How each one works inside is in its own README.
 | [`apps/launcher`](apps/launcher/README.md)   | `@couch/launcher` | The room, the screens on the TV, and running games. Vue app at `/couch-games/`.         |
 | [`apps/gamepad`](apps/gamepad/README.md)     | `@couch/gamepad`  | Joining from a phone and the controller layouts. Vue app at `/couch-games/gamepad/`.    |
 | [`apps/dev`](apps/dev/README.md)             | `@couch/dev`      | Looking at and listening to what the games are made of. Vue app at `/couch-games/dev/`. |
-| [`packages/net`](packages/net/README.md)     | `@couch/net`      | The connection between them and the messages on it.                                     |
+| [`packages/net`](packages/net/README.md)     | `@couch/net`      | The connection between them, the messages on it, and staying awake for it.              |
 | [`packages/games`](packages/games/README.md) | `@couch/games`    | The game contract, the list of games and the games themselves.                          |
 | [`packages/theme`](packages/theme/README.md) | `@couch/theme`    | The look every screen shares: the values of `DESIGN.md` as code.                        |
 | [`packages/pad`](packages/pad/README.md)     | `@couch/pad`      | How a thumb on a key becomes a stick or an aim.                                         |

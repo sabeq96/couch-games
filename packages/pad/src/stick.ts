@@ -7,7 +7,7 @@ export interface Point {
 
 export const STICK = {
   deadZone: 0.12, // share of the radius a resting thumb may wander
-  sendMs: 33,
+  sendMs: 16, // every frame of a phone's screen
 };
 
 /** The thumb's offset from where it landed, stopped at the rim (where the knob is drawn). */

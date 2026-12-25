@@ -46,7 +46,7 @@ const START = { x: 26, y: 14 };
 const RETURN = { rings: [0, 2.6, 4.7], places: 24 };
 const TOUCHING = 2 * PIRATES.radius;
 /** How near a ship takes a chest. */
-const REACH = PIRATES.radius + 0.7;
+const REACH = PIRATES.radius + PIRATES.grab;
 
 const apart = (a: Vec2, b: Vec2): number => Math.hypot(b.x - a.x, b.y - a.y);
 
@@ -139,7 +139,7 @@ export class PirateMatch {
     }
     const aim = vector("aim" in data ? data.aim : null);
     if (aim && ship.aiming) {
-      ship.aim = aim.x === 0 && aim.y === 0 ? null : aim;
+      ship.aim = Math.hypot(aim.x, aim.y) < PIRATES.shot.tap ? null : aim;
     }
     if (!("button" in data) || !("down" in data) || typeof data.down !== "boolean") {
       return;
@@ -189,15 +189,9 @@ export class PirateMatch {
     };
   }
 
-  /** Where the nearest other ship is. */
-  nearest(ship: Ship): Vec2 | null {
-    let best: Vec2 | null = null;
-    for (const { pos } of this.afloat().filter((s) => s !== ship)) {
-      if (!best || apart(ship.pos, pos) < apart(ship.pos, best)) {
-        best = pos;
-      }
-    }
-    return best;
+  /** The other ships that `ship` can hit. */
+  foes(ship: Ship): Array<Ship> {
+    return this.onWater().filter((s) => s !== ship);
   }
 
   private afloat(): Array<Ship> {
@@ -228,7 +222,7 @@ export class PirateMatch {
           this.bringBack(ship);
         }
       } else {
-        sail(ship, dt);
+        sail(ship, dt, ship.ramming ? this.foes(ship) : []);
       }
     }
     this.moveSea(dt);
@@ -312,7 +306,7 @@ export class PirateMatch {
 
   private fire(ship: Ship): void {
     const { reload, speed, range } = PIRATES.shot;
-    const angle = fireAngle(ship, this.nearest(ship));
+    const angle = fireAngle(ship, this.foes(ship));
     const x = Math.cos(angle);
     const y = Math.sin(angle);
     const pos = { x: ship.pos.x + x * PIRATES.radius, y: ship.pos.y + y * PIRATES.radius };
@@ -328,7 +322,7 @@ export class PirateMatch {
   }
 
   private moveShots(dt: number): void {
-    const { speed, radius, damage, push, stun } = PIRATES.shot;
+    const { speed, radius, damage, push } = PIRATES.shot;
     const { islands } = BATH;
     this.shots = this.shots.filter((shot) => {
       const { pos, vel } = shot;
@@ -346,7 +340,6 @@ export class PirateMatch {
           target.vel.x /= fast;
           target.vel.y /= fast;
         }
-        target.stunned = stun;
         this.damage(target, shot.by, "shot", damage, pos);
         return false;
       }

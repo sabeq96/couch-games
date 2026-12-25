@@ -3,6 +3,7 @@ import type { PerspectiveCamera } from "three";
 import type { KartPose } from "./pose.ts";
 import type { Race } from "./race.ts";
 import { surfaceHeight } from "./terrain.ts";
+import { inTheWay } from "./views.ts";
 
 /**
  * Karts labelled per view, how far away (m) they may be, height (m) of a label over the road, and
@@ -38,7 +39,11 @@ export function placeLabels(
       if (k === me || k.fall > 0 || distance > LABELS.range) {
         return [];
       }
-      at.set(k.pos.x, surfaceHeight(k.along, k.cut) + poses[i].lift + LABELS.height, k.pos.y);
+      at.set(k.pos.x, surfaceHeight(k.along, k.cut), k.pos.y);
+      if (inTheWay(camera.position, at)) {
+        return [];
+      }
+      at.y += poses[i].lift + LABELS.height;
       at.project(camera);
       if (Math.abs(at.x) > 1 || Math.abs(at.y) > 1 || Math.abs(at.z) > 1) {
         return [];

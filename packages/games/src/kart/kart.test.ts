@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
-import { BRAKE, DRIFT, KART, driveKart, newKart } from "./kart.ts";
+import {
+  BRAKE,
+  DRIFT,
+  HELP,
+  KART,
+  driveKart,
+  helpedTurn,
+  newKart,
+  straighten,
+  turnRate,
+} from "./kart.ts";
 import type { Kart } from "./kart.ts";
 
 const DT = 1 / 60;
@@ -102,94 +112,109 @@ describe("driveKart steering", () => {
   });
 });
 
-/** A kart at speed with the gas held and the stick at `steer`, after `seconds`. */
-function turning(steer: number, speed = KART.maxSpeed, seconds = 0.5): Kart {
+/** A kart at speed with the gas held, the stick at `steer` and maybe the brake, after `seconds`. */
+function turning(steer: number, brake = false, speed = KART.maxSpeed, seconds = 0.3): Kart {
   const k = kartAt(speed);
-  k.controls = { steer, gas: true, brake: false };
+  k.controls = { steer, gas: true, brake };
   run(k, seconds);
   return k;
 }
 
-describe("driveKart drifting", () => {
-  it("drifts to the side the stick is pushed past the threshold at speed", () => {
-    expect(turning(1).drift).toBe(1);
-    expect(turning(-1).drift).toBe(-1);
-  });
-
-  it("does not drift on a gentler turn or when slow", () => {
-    expect(turning(DRIFT.on - 0.05).drift).toBe(0);
-    const slow = kartAt(DRIFT.speed - 6);
-    slow.controls = { steer: 1, gas: false, brake: false };
-    driveKart(slow, DT, false);
-    expect(slow.drift).toBe(0);
-  });
-
-  it("holds the drift while the stick stays over, and ends it when eased back", () => {
-    const k = turning(1);
-    k.controls.steer = DRIFT.off + 0.05;
-    run(k, 0.2);
-    expect(k.drift).toBe(1);
+describe("driveKart answering the stick", () => {
+  it("goes where it is steered from the first moment, and stops turning when let go", () => {
+    const k = turning(1, false, KART.maxSpeed, 0.1);
+    const course = () => {
+      const before = { ...k.pos };
+      driveKart(k, DT, false);
+      return Math.atan2(k.pos.y - before.y, k.pos.x - before.x);
+    };
+    expect(course()).toBeGreaterThan(0.1);
     k.controls.steer = 0;
+    const straight = course();
     run(k, 0.5);
+    expect(course()).toBeCloseTo(straight);
+  });
+
+  it("never drifts by the stick alone, however far it is pushed", () => {
+    const k = turning(1, false, KART.maxSpeed, 2);
     expect(k.drift).toBe(0);
+    expect(k.slip).toBe(0);
+    expect(k.speed).toBe(KART.maxSpeed);
+  });
+});
+
+describe("driveKart drifting", () => {
+  it("drifts to the side of the stick while the brake is held at speed", () => {
+    expect(turning(1, true).drift).toBe(1);
+    expect(turning(-1, true).drift).toBe(-1);
+    expect(turning(1, true, DRIFT.speed - 6, DT).drift).toBe(0);
+    expect(turning(0, true).drift).toBe(0);
+  });
+
+  it("ends when the brake is let go, and straightens its nose", () => {
+    const k = turning(1, true);
+    k.controls.brake = false;
+    driveKart(k, DT, false);
+    expect(k.drift).toBe(0);
+    run(k, 0.3);
     expect(k.slip).toBe(0);
   });
 
-  it("ends the drift when the stick goes over to the other side", () => {
-    const k = turning(1);
-    k.controls.steer = -0.7;
-    driveKart(k, DT, false);
-    expect(k.drift).toBe(0);
-  });
-
-  it("turns harder than gripping would and slides outward of where it points", () => {
-    const k = turning(1);
+  it("turns harder than gripping would, and points further in than it goes", () => {
+    const k = turning(1, true);
     const before = { ...k.pos };
     const heading = k.heading;
+    const speed = k.speed - DRIFT.slow * DT;
     driveKart(k, DT, false);
-    expect(k.heading - heading).toBeCloseTo(KART.turnHigh * DRIFT.turn * DT);
+    expect(k.heading - heading).toBeCloseTo(turnRate(speed) * DRIFT.turn * DT);
     expect(k.slip).toBeCloseTo(DRIFT.slip);
-    const course = Math.atan2(k.pos.y - before.y, k.pos.x - before.x);
-    expect(k.heading - course).toBeCloseTo(DRIFT.slip);
+    expect(Math.atan2(k.pos.y - before.y, k.pos.x - before.x)).toBeCloseTo(k.heading);
   });
 
-  it("stops drifting when spun out", () => {
-    const k = turning(1);
+  it("costs little speed with the gas held, more without", () => {
+    const seconds = 0.3;
+    expect(turning(1, true).speed).toBeCloseTo(KART.maxSpeed - DRIFT.slow * seconds, 0);
+    const k = kartAt(KART.maxSpeed);
+    k.controls = { steer: 1, gas: false, brake: true };
+    run(k, seconds);
+    expect(k.speed).toBeCloseTo(KART.maxSpeed - BRAKE.slow * seconds);
+  });
+
+  it("stops when spun out", () => {
+    const k = turning(1, true);
     k.spin = 1;
     run(k, 0.3);
     expect(k.drift).toBe(0);
     expect(k.slip).toBe(0);
   });
-
-  it("keeps the same course through a jump", () => {
-    const k = turning(1);
-    k.air = 0.5;
-    const slip = k.slip;
-    k.controls.steer = 0;
-    run(k, 0.25);
-    expect(k.slip).toBe(slip);
-  });
 });
 
-describe("driveKart braking", () => {
-  it("slows gently and swings the tail out to the side of the stick", () => {
+describe("help for a player's hands", () => {
+  it("straightens a kart along the road once the stick is let go, not one far off it", () => {
     const k = kartAt(20);
-    k.controls = { steer: 0.7, gas: false, brake: true };
-    run(k, 0.5);
-    expect(k.speed).toBeCloseTo(20 - BRAKE.slow * 0.5);
-    expect(k.slip).toBeCloseTo(0.7 * BRAKE.slip);
+    for (let i = 0; i < 60; i++) {
+      straighten(k, 0.4, DT);
+    }
+    expect(k.heading).toBeCloseTo(0.4);
+    straighten(k, 0.4 + HELP.within + 0.1, DT);
+    expect(k.heading).toBeCloseTo(0.4);
   });
 
-  it("does not slide with the stick straight or when slow", () => {
-    for (const [speed, steer] of [
-      [20, 0],
-      [BRAKE.speed - 2, 1],
-    ]) {
-      const k = kartAt(speed);
-      k.controls = { steer, gas: false, brake: true };
-      driveKart(k, DT, false);
-      expect(k.slip).toBeLessThanOrEqual((steer * KART.slide * speed) / KART.maxSpeed);
-    }
+  it("leaves a steered kart alone", () => {
+    const k = kartAt(20);
+    k.controls.steer = 0.5;
+    straighten(k, 0.4, DT);
+    expect(k.heading).toBe(0);
+  });
+
+  it("softens only steering further off the road", () => {
+    const k = kartAt(20);
+    k.controls.steer = 1;
+    expect(helpedTurn(k, 0)).toBe(1);
+    k.heading = HELP.wide + 0.1;
+    expect(helpedTurn(k, 0)).toBe(HELP.share);
+    k.controls.steer = -1;
+    expect(helpedTurn(k, 0)).toBe(1);
   });
 });
 

@@ -9,16 +9,17 @@ describe("bounce", () => {
     ship.heading = Math.atan2(5, 10);
     ship.ramming = true;
     bounce(ship, -1, 0);
-    expect(ship.vel.x).toBeCloseTo(-9);
-    expect(ship.vel.y).toBeCloseTo(4.5);
+    expect(ship.vel.x).toBeCloseTo(-6);
+    expect(ship.vel.y).toBeCloseTo(3);
     expect(Math.cos(ship.heading)).toBeCloseTo(-10 / Math.hypot(10, 5));
     expect(Math.sin(ship.heading)).toBeCloseTo(5 / Math.hypot(10, 5));
     expect(ship.ramming).toBe(true);
+    expect(ship.stunned).toBe(0);
   });
 
-  it("only stops a slow ship at the wall", () => {
+  it("lets a slow ship slide along the wall", () => {
     const ship = newShip("a");
-    ship.vel = { x: 2.9, y: 5 };
+    ship.vel = { x: 5.9, y: 5 };
     bounce(ship, -1, 0);
     expect(ship.vel.x).toBeCloseTo(0);
     expect(ship.vel.y).toBe(5);
@@ -29,7 +30,7 @@ describe("bounce", () => {
     const ship = newShip("a");
     ship.vel = { x: -10, y: 0 };
     bounce(ship, 1, 0);
-    expect(ship.vel.x).toBeCloseTo(9);
+    expect(ship.vel.x).toBeCloseTo(6);
     expect(ship.heading).toBe(0);
   });
 });

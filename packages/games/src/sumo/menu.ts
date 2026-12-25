@@ -6,13 +6,13 @@ export const menu: Pick<GameDefinition, "manual" | "box"> = {
 Stick: walk and aim
 Tap A: slap
 Hold A: charge, let go to roll
-Charge too long: you are stunned
+Charge way too long: stunned
 
 The game
 Knock the others off the pizza.
 Most knockouts in 4 minutes wins.
 Hits fill your belt. Full: stunned.
-A fresh charge blocks a front roll.
+A fresh charge stops a roll.
 Roll into a stunned one to throw.
 
 Things

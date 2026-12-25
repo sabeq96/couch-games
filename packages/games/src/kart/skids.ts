@@ -20,7 +20,7 @@ export interface Skids {
   dispose(): void;
 }
 
-/** Sliding hard enough to leave rubber: in a spin, a tight turn at speed, or braking. */
+/** Sliding hard enough to leave rubber: in a spin, a drift, or braking. */
 function sliding(k: Kart): boolean {
   const fast = k.speed / KART.maxSpeed;
   return (k.spin > 0 && fast > 0.1) || k.drift !== 0 || (k.controls.brake && fast > 0.35);
@@ -60,7 +60,8 @@ export function createSkids(scene: Scene, race: Race): Skids {
           ends[i] = [null, null];
           return;
         }
-        const [c, s] = [Math.cos(k.heading), Math.sin(k.heading)];
+        const nose = k.heading + k.slip;
+        const [c, s] = [Math.cos(nose), Math.sin(nose)];
         const y = surfaceHeight(k.along, k.cut) + 0.1;
         const at = (right: number): P3 => [
           k.pos.x - c * 0.78 - s * right,

@@ -27,6 +27,8 @@ export interface Stage {
   camera?: FreeCamera;
   /** Whether to show what players read: names, points, bars. */
   hud: boolean;
+  /** Plays an effect of the game's `sound.ts` by its name; null is silence. */
+  play: (effect: string | null) => void;
 }
 
 /** A match under way, drawn in its stage. */
@@ -83,6 +85,7 @@ export function defineGame(spec: GameSpec): Game {
           entrants: [...ctx.players, ...bots],
           botIds: bots.map((b) => b.id),
           hud: true,
+          play: (effect) => effect !== null && ctx.play?.(effect),
         });
         const stop = frames((dt) => {
           if (match.update(dt)) {

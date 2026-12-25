@@ -1,4 +1,4 @@
-import { keepOff, sliceGap } from "./floor.ts";
+import { RADIUS, keepOff, sliceGap } from "./floor.ts";
 import { SUMO } from "./config.ts";
 
 export { SUMO };
@@ -29,11 +29,17 @@ export interface Wrestler {
   mode: Mode;
   /** Seconds spent in the mode. */
   modeTime: number;
+  /** s a stun lasts. */
+  stun: number;
   /** 0…1: charge so far, or the roll's launch charge. */
   power: number;
   /** Latest input. */
   stick: Vec2;
   dash: boolean;
+  /** s Dash is, or was last, held. */
+  dashTime: number;
+  /** s left in which a press he was too busy for still counts. */
+  asked: number;
   /** 0…1: how much he has taken; the fuller, the further every hit sends him. */
   meter: number;
   /** Seconds of poor grip left after a shove. */
@@ -67,9 +73,12 @@ export function newWrestler(id: string): Wrestler {
     heading: 0,
     mode: "walk",
     modeTime: 0,
+    stun: SUMO.stun.time,
     power: 0,
     stick: { x: 0, y: 0 },
     dash: false,
+    dashTime: 0,
+    asked: 0,
     meter: 0,
     knocked: 0,
     height: 0,
@@ -107,8 +116,12 @@ export function canCharge(w: Wrestler): boolean {
   return w.mode === "walk" && w.knocked === 0;
 }
 
+/** How fast a roll with `w`'s charge starts, m/s. */
+export const launchSpeed = (w: Wrestler): number =>
+  SUMO.launch.min + (SUMO.launch.max - SUMO.launch.min) * w.power;
+
 export function launch(w: Wrestler): void {
-  const speed = SUMO.launch.min + (SUMO.launch.max - SUMO.launch.min) * w.power;
+  const speed = launchSpeed(w);
   w.vel = { x: Math.cos(w.heading) * speed, y: Math.sin(w.heading) * speed };
   w.knocked = 0; // nothing left of an earlier shove
   setMode(w, "roll");
@@ -126,6 +139,10 @@ export function massOf(w: Wrestler, guarding: boolean): number {
   return (w.mode === "stunned" ? SUMO.stun.mass : 1) * (guarding ? SUMO.guard.mass : 1);
 }
 
+/** s until his feet find hold again at the speed he slides. */
+export const slideTime = (w: Wrestler): number =>
+  Math.max(0, Math.hypot(w.vel.x, w.vel.y) - SUMO.grip.found) / SUMO.grip.knocked;
+
 /** Applies a shove: caps the speed, breaks an unguarded charge, and takes his grip while he slides. */
 export function shove(w: Wrestler, dvx: number, dvy: number, guarding: boolean): void {
   w.vel.x += dvx;
@@ -135,7 +152,7 @@ export function shove(w: Wrestler, dvx: number, dvy: number, guarding: boolean):
     setMode(w, "walk");
   }
   if (w.mode !== "roll") {
-    w.knocked = Math.hypot(w.vel.x, w.vel.y) / SUMO.grip.knocked;
+    w.knocked = slideTime(w);
   }
 }
 
@@ -168,7 +185,8 @@ export function drive(
 ): void {
   if (w.mode === "roll") {
     const speed = Math.hypot(w.vel.x, w.vel.y);
-    const slower = Math.max(0, speed - SUMO.roll.drag * dt);
+    const drag = onBrink(w, limit) ? SUMO.roll.brake : SUMO.roll.drag;
+    const slower = Math.max(0, speed - drag * dt);
     if (speed > 0) {
       w.vel.x *= slower / speed;
       w.vel.y *= slower / speed;
@@ -187,6 +205,16 @@ export function drive(
   if (held || (w.mode !== "roll" && (w.knocked === 0 || w.touchedBy === null))) {
     holdInside(w, limit);
   }
+}
+
+/** Whether he is about to roll over an edge. */
+function onBrink(w: Wrestler, { gap }: Limit): boolean {
+  const { brink } = SUMO.roll;
+  const { pos, vel } = w;
+  const out = RADIUS - Math.hypot(pos.x, pos.y) < brink && pos.x * vel.x + pos.y * vel.y > 0;
+  const next = { x: pos.x + vel.x * SUMO.step, y: pos.y + vel.y * SUMO.step };
+  const cut = gap > -Infinity && sliceGap(pos) < brink && sliceGap(next) < sliceGap(pos);
+  return out || cut;
 }
 
 /** Turns toward the stick, and pulls the velocity toward what the feet want, as far as they grip. */

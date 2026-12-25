@@ -8,6 +8,8 @@ import type { GameSound } from "./types.ts";
 
 export { makeRoom, playSong } from "./band.ts";
 export type { Room } from "./band.ts";
+export { createSpeaker } from "./speaker.ts";
+export type { Speaker } from "./speaker.ts";
 export { chordAt, songLength } from "./song.ts";
 export type { SongEvent } from "./song.ts";
 export type { Effect, Engine, GameSound, Song } from "./types.ts";

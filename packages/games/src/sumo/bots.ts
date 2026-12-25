@@ -31,7 +31,7 @@ type Range = readonly [number, number];
 
 const BOT = {
   /** Seconds between looks; it acts on what it saw one look ago. */
-  reaction: [0.25, 0.48] as Range,
+  reaction: [0.34, 0.47] as Range,
   /** rad it expects to aim off, either way; attacks go wider, see `miss`. */
   aim: 0.16,
   /** Share of the target's movement it allows for. */
@@ -46,7 +46,7 @@ const BOT = {
   care: [1, 2.2] as Range,
   /** Chance to get carried away and hold Dash too long, and how long it then holds, s. */
   carriedAway: 0.09,
-  tooLong: 1.7,
+  tooLong: SUMO.charge.dizzyAfter + 0.2,
   /** How much a metre of floor behind a target counts against a metre of distance to him. */
   edge: 1,
   /** s for which a person counts `person` m further off than a bot, unless he just stands there. */
@@ -65,18 +65,21 @@ const BOT = {
   faceAt: 0.6,
   guardAt: 0.22,
   guardHold: 0.4,
+  /** Chances per look to slap a charge within reach, and to go for a stunned one. */
+  slap: 0.25,
+  grab: 0.2,
   /** m from which it goes for a stunned one. */
   grabSight: 11,
   /** s it sidesteps for. */
   dodge: 0.5,
   /** s: it does not attack where there is room for less. */
-  minHold: 0.25,
+  minHold: SUMO.slap.tap + 0.05,
   /** rad off within which it lets go. */
   facing: 0.08,
   /** Seconds before it lets go that it turns from where it pretended to aim. */
   turn: 0.45,
   /** rad off that a trickster pretends to aim. */
-  feint: 0.9,
+  feint: 0.7,
 };
 
 interface Style {
@@ -103,38 +106,38 @@ interface Style {
 
 const STYLES: Record<Temper, Style> = {
   bully: {
-    rest: [0.2, 1],
-    hold: [0.5, 1.05],
+    rest: [1.7, 2.5],
+    hold: [0.4, 0.7],
     range: 7,
-    miss: 0.65,
+    miss: 0.9,
     wary: 0,
-    guard: 0.15,
+    guard: 0.1,
     dodge: 0.25,
     strike: 0.2,
     roam: 6,
     whim: 1,
   },
   turtle: {
-    rest: [0.8, 2],
-    hold: [0.4, 0.8],
+    rest: [3.4, 5],
+    hold: [0.35, 0.5],
     range: 5,
-    miss: 0.8,
+    miss: 1.1,
     wary: 3,
-    guard: 0.6,
+    guard: 0.55,
     dodge: 0.1,
     strike: 0.15,
     roam: 2.5,
     whim: 4,
   },
   trickster: {
-    rest: [0.4, 1.4],
-    hold: [0.6, 1],
+    rest: [1.4, 2.3],
+    hold: [0.5, 0.7],
     range: 7,
     miss: 0.16,
     wary: 0,
-    guard: 0.15,
+    guard: 0.1,
     dodge: 0.5,
-    strike: 0.6,
+    strike: 0.5,
     roam: 6,
     whim: 4,
   },
@@ -511,7 +514,7 @@ export function createBots(
     }
 
     const prey = b.seen.find((s) => s.mode === "stunned");
-    if (prey) {
+    if (prey && random() < BOT.grab) {
       b.target = prey.id;
       const distance = gap(me.pos, prey.pos);
       const heading = angleTo(me.pos, prey.pos);
@@ -544,7 +547,7 @@ export function createBots(
         b.dodging = BOT.dodge;
       }
     }
-    if (slap(b) || b.dodging > 0) {
+    if ((random() < BOT.slap && slap(b)) || b.dodging > 0) {
       return;
     }
     if (b.rest > 0) {

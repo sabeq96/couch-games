@@ -7,7 +7,7 @@ import { PACE, createPacer, paceOf, saving } from "./pace.ts";
 function dived(x: number): VolleyMatch {
   const m = new VolleyMatch(["a", "b", "c", "d"], () => 0.5);
   m.input("a", { button: "a", down: true });
-  Object.assign(m.ball.pos, { x, y: 1.6, z: 0 });
+  Object.assign(m.ball.pos, { x, y: 1.5, z: 0 });
   Object.assign(m.ball.vel, { x: 0, y: -3, z: 0 });
   Object.assign(m.players[0], { pos: { x: -4, z: 0 }, mode: "dive", heading: { x: -1, z: 0 } });
   m.touches = { team: "right", count: 1, last: "b" };

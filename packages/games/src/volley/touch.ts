@@ -101,17 +101,17 @@ export function receive(p: Player, mate: Player, ball: Ball, shaken = false): Pa
   const dz = down.z - p.pos.z;
   const away = Math.hypot(dx, dz);
   const over = Math.max(0, away - TOUCH.sweet);
-  if (over === 0 && !shaken && p.stillFor >= TOUCH.still) {
+  if (over === 0 && !shaken) {
     const out = Math.min(mate.pos.x * side, TOUCH.netSpot);
     const to = passTarget(p, { pos: { x: side * out, z: mate.pos.z } });
     return { to, flight: TOUCH.perfectFlight, clean: true };
   }
   const to = passTarget(p, mate);
   if (over > 0) {
-    // Off their arms: on past them, and maybe over a line, but never over the net.
+    // Off their arms: on past them, but never over a line or the net.
     const far = Math.min(over * TOUCH.spray, TOUCH.most) / away;
-    to.x = side * clamp((to.x + dx * far) * side, NET_GAP, COURT.halfLength + 1);
-    to.z = clamp(to.z + dz * far, -COURT.halfWidth - 1, COURT.halfWidth + 1);
+    to.x = side * clamp((to.x + dx * far) * side, NET_GAP, COURT.halfLength);
+    to.z = clamp(to.z + dz * far, -COURT.halfWidth, COURT.halfWidth);
   }
   return { to, flight: Math.max(TOUCH.low, TOUCH.flight - over * TOUCH.lower), clean: false };
 }

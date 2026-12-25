@@ -92,7 +92,8 @@ const spread = (reach: number) => (Math.random() - 0.5) * 2 * reach;
 
 /** Point in the frame of a kart: `ahead`, `up` and `right` m from it. */
 const from = (k: Kart, lift: number, ahead: number, up: number, right: number) => {
-  const [c, s] = [Math.cos(k.heading), Math.sin(k.heading)];
+  const nose = k.heading + k.slip;
+  const [c, s] = [Math.cos(nose), Math.sin(nose)];
   return new Vector3(
     k.pos.x + c * ahead - s * right,
     surfaceHeight(k.along, k.cut) + lift + up,
